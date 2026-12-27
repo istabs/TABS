@@ -134,6 +134,7 @@
   // The reminders: [{id, before}] in minutes or [{id, at}], a moment with its zone, or "2027-01-08T09:00" as a form
   // gives it, in the time zone of the organisation. One with neither is left out.
   // @relation(ALR-0001, scope=function)
+  // @relation(ALR-0012, scope=function)
   function reminders(add, repo, m, raw, stored) {
     var used = new Set(), out = [];
     if (!Array.isArray(raw) && !C.blank(raw)) add('reminders', ['The reminders must be a list.']);

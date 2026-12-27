@@ -472,3 +472,11 @@ The task code shall reach ContractMgr2's kind of helpers only through the namesp
 and the documentation shall name every member of them that ContractMgr2 lacks. A folder
 with both applications' records shall open in each with no error.
 <<<
+
+[REQUIREMENT]
+UID: ALR-0012
+TITLE: Removing a reminder in the form of a task
+STATEMENT: >>>
+A reminder whose minutes and moment are both left empty in the form of a task shall be
+removed when the task is saved, and the form shall say so beside the reminders.
+<<<
