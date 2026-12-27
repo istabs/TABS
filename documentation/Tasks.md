@@ -1,6 +1,6 @@
 # Tasks
 
-The rules below are built (up to milestone M3); the pages that show tasks and change them arrive in M4. Every field is in [Data Format](Data%20Format.md).
+The rules below are built, with the pages that show and change tasks (up to milestone M4); the board and the calendar have no page yet. Every field is in [Data Format](Data%20Format.md).
 
 - **A task** has a title, and may have notes, a list, tags, a priority (low to urgent), a status (to do, doing, waiting, done), a start and a due date with a time, one assignee and a checklist in your own order.
 - **Lists** have a name, a colour and an order. A list no longer used is archived, and its tasks keep it. **Tags** exist while a task has them; "Legal" and "legal" are the same tag.
@@ -34,7 +34,7 @@ The rules below are built (up to milestone M3); the pages that show tasks and ch
 
 ## Writing a task in one line
 
-`Call the supplier !high #legal @abs ^work due:2027-01-05 14:00` (the page for it arrives in M4).
+`Call the supplier !high #legal @abs ^work due:2027-01-05 14:00`, typed in the box above each list of tasks.
 
 | Write | For |
 |---|---|
@@ -49,8 +49,9 @@ What cannot be understood (a person or list that does not exist, a day such as 3
 
 ## Finding tasks
 
-- **Today** holds what is overdue and what is due today; **Upcoming** what is due later; **Done** what was completed. Archived tasks are hidden unless you ask.
+- **Today** holds what is overdue and what is due today; **Upcoming** what is due later; **Overdue** what is late. These three show your tasks and those of nobody, and offer everyone's. **Done** holds what was completed. Archived tasks are hidden unless you ask.
 - **Search** looks for every word you type in titles, notes, tags and checklists; accents and capitals do not matter.
+- **Tasks** also filters by list, assignee, tag, priority and status, sorts (due date, priority, title, creation, board order, completion) and groups. All of it is in the address, so a view can be kept as a bookmark. Long lists come 50 to a page.
 
 ## Links in notes
 

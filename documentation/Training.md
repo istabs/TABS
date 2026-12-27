@@ -1,6 +1,6 @@
 # Training
 
-Two modules so far; more arrive with the pages of the application.
+Three modules so far; more arrive with the board, the calendar and the alerts.
 
 ## Module 1: Open and install
 
@@ -20,10 +20,25 @@ Two modules so far; more arrive with the pages of the application.
 
 **For:** whoever looks after the shared folder. **Needs:** module 1 and a text editor.
 
-1. Copy the project's `example` folder to your computer and choose the copy in TABS. Today says 10 tasks, 4 lists and 3 people.
+1. Copy the project's `example` folder to your computer and choose the copy in TABS. **Tasks**, with **Archived** ticked and **Filter** pressed, says 10 tasks.
 2. Open `tasks/items/5.toml` in the text editor and find its title, its due day and how it repeats, with [Data Format](Data%20Format.md) beside you.
 3. Change `due = 2027-01-02` to `due = 2027-02-30`, save, and go back to the page: it reads the folder again by itself. Open the problems from the header.
 4. Correct the day, change `every = 10` to `every = 0`, save and go back to the page.
 5. Put `every = 10` back, save and go back to the page.
 
-**Expected result:** step 3 reports a day that is not in the calendar and Today counts 9 tasks; step 4 reports `repeat.every` and counts 10; after step 5 the header shows no problem.
+**Expected result:** step 3 reports a day that is not in the calendar and the Tasks page (Archived ticked) counts 9 tasks; step 4 reports `repeat.every` and counts 10; after step 5 the header shows no problem.
+
+## Module 3: Plan a week of work
+
+**Objective:** add tasks, repeat one, complete and undo, and find them again.
+
+**For:** anyone who will use it. **Needs:** module 1; the demonstration is enough.
+
+1. Press **Try it with the example data** and choose a person in **Who am I?**
+2. In the box of Today, type `Call the supplier !high #legal due:tomorrow 10:00` and press Enter. Find it under **Upcoming**.
+3. Open it, press **Edit**, set **Every** 1 weeks, add two lines to the checklist and save.
+4. Tick the task. Read the message, then press **Undo**.
+5. Under **Tasks**, choose the tag `#legal` and group by list.
+6. Under **Lists and tags**, add a list and move it to the top.
+
+**Expected result:** step 4 names the next date and Undo brings back the old one; step 5 shows only tasks with that tag; step 6 keeps the new order.

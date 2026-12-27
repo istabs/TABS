@@ -1,8 +1,7 @@
-// The views of the shell: a page still to come, Today and Settings until their pages exist, an address that is no page,
+// The views of the shell: a page still to come, an address that is no page,
 // a page the role may not open, the problems of the folder; hostile values stay text.
 // @relation(STO-0014, scope=file)
 // @relation(STO-0034, scope=file)
-// @relation(STO-0041, scope=file)
 // @relation(UI-0019, scope=file)
 // @relation(UI-0020, scope=file)
 const test = require('node:test');
@@ -26,16 +25,6 @@ test('every route has a title, and a page to come says when', () => {
     assert.match(s(P.placeholder.render(c)), new RegExp('<h1>' + P.TITLES[r.name] + '</h1>[\\s\\S]*\\(milestone ' + r.milestone + '\\)'));
   }
   for (const name of ['nothing', 'constructor']) assert.equal(P.titleOf(name), 'TABS');
-});
-
-test('Today and Settings until their pages exist: none, one, many; the way to another folder', () => {
-  assert.match(s(P.today.render(ctx(M.build(files())))), /This folder holds 10 tasks, 4 lists and 3 people\./);
-  assert.match(s(P.today.render(ctx(M.build([]), { demo: true }))), /The example holds 0 tasks, 0 lists and 0 people\./);
-  assert.match(s(P.today.render({ model: { tasks: [1], lists: [1], people: [1] }, route: R.parse('#/') })), /1 task, 1 list and 1 person\./);
-  const out = s(P.settings.render(ctx(M.build([]), { folderName: HOSTILE })));
-  clean(out);
-  assert.match(out, /data-action="close-folder">Close this folder</);
-  assert.match(s(P.settings.render(ctx(M.build([]), { demo: true }))), />Leave the demonstration</);
 });
 
 test('an address that is no page leads back to Today', () => {

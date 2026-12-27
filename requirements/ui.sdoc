@@ -235,3 +235,21 @@ While an action that writes is running, a second press of a button or of Save sh
 nothing, and a box ticked meanwhile shall be saved after it. When the action takes longer than
 a quarter of a second the page shall show that it is working, and tell assistive technology so.
 <<<
+
+[REQUIREMENT]
+UID: UI-0035
+TITLE: A long list of tasks is shown in pages
+STATEMENT: >>>
+The list of tasks and the Done page shall show 50 tasks to a page, with links to the previous
+and next page and one that shows all of them, up to 2 000. The page shown is in the address.
+A page that does not exist shows the first or the last one.
+<<<
+
+[REQUIREMENT]
+UID: UI-0036
+TITLE: A role sees only the controls it may use
+STATEMENT: >>>
+The pages shall not offer what the role of the person chosen may not do, nor anything that
+writes while the folder is open for reading only. An address of a form the role may not open
+shall say that it is not allowed.
+<<<
