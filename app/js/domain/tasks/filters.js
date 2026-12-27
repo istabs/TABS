@@ -34,15 +34,15 @@
   }
 
   // opts: {view, now, q, list, tag, assignee, priority, status, link, archived}. `list` and `assignee` take 'none' for
-  // the tasks without one; archived tasks are left out unless `archived` is true.
+  // the tasks without one (unless a record has that id); archived tasks are left out unless `archived` is true.
   // @relation(TSK-0007, scope=function)
   function filter(m, opts) {
     var words = wordsOf(opts.q), tag = opts.tag ? N.name_key(opts.tag) : '';
     return m.tasks.filter(function (t) {
       if (t.archived && !opts.archived) return false;
       if (!inView(m, t, opts.view, opts.now)) return false;
-      if (opts.list && (opts.list === 'none' ? m.list.has(t.list) : t.list !== opts.list)) return false;
-      if (opts.assignee && (opts.assignee === 'none' ? m.person.has(t.assignee) : t.assignee !== opts.assignee)) return false;
+      if (opts.list && (opts.list === 'none' && !m.list.has('none') ? m.list.has(t.list) : t.list !== opts.list)) return false;
+      if (opts.assignee && (opts.assignee === 'none' && !m.person.has('none') ? m.person.has(t.assignee) : t.assignee !== opts.assignee)) return false;
       if (tag && !t.tags.some(function (x) { return N.name_key(x) === tag; })) return false;
       if (opts.priority && t.priority !== opts.priority) return false;
       if (opts.status && t.status !== opts.status) return false;

@@ -13,6 +13,7 @@
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; } /* also what a rule below gives a display to (UI-0020) */
 body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 system-ui, sans-serif; }
 main { max-width: 60rem; margin: 0 auto; padding: 1rem; }
 a { color: var(--accent); }
@@ -128,6 +129,7 @@ table.phases-form input { width: 100%; }
 
 details.collapsible > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: .5rem; }
 details.collapsible > summary::-webkit-details-marker { display: none; }
+/* @relation(UI-0006, scope=line) */
 /* The marker is a flat, slim chevron drawn with two borders: right when closed, down when open (UI-0006). It turns
    between the two, in 2D. It is
    centred on the line of the heading, whose margins are equal above and below for that. */
@@ -213,6 +215,7 @@ body.has-panel .split-layout { display: grid; grid-template-columns: minmax(0, 1
 .panel-bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: .5rem; }
 .panel-bar button { padding: .1rem .5rem; }
 tr.selected td { background: rgba(122, 162, 255, .15); }
+/* @relation(UI-0007, scope=line) */
 /* UI-0007: the row under the cursor is highlighted; a selected row keeps its own colour */
 table.data tbody tr:not(.selected):hover td, .budget-table tbody tr:not(.selected):hover td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 @media (max-width: 899px) { .mode-switch { display: none; } }

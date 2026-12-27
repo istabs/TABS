@@ -64,7 +64,7 @@
   // @relation(STO-0021, scope=function)
   // @relation(STO-0022, scope=function)
   // @relation(STO-0030, scope=function)
-  async function delete_person(repo, actor, id) {
+  async function delete_person(repo, actor, id, seen) {
     C.need(actor, 'admin');
     if (await shared(repo)) {
       throw C.ServiceError("This folder is also ContractMgr2's, whose contracts and tenders may name this person, and TABS does not read them. Delete the person in ContractMgr2.", { name: 'InUse' });
@@ -73,6 +73,7 @@
     var m = repo.model, p = C.existing(repo, m, 'person', id, 'person');
     if (!p) throw gone('person');
     var label = "'" + C.personLabel(p) + "'";
+    C.unchanged(repo, 'people', null, seen, 'The file of ' + label);
     C.needReadable(repo, m, ['task', 'settings'], label);
     var ids = new Set(m.refs.tasksOfPerson.list(p.id).concat(m.refs.tasksOfLink.list('person:' + p.id)));
     var tasks = Array.from(ids).map(function (t) { return m.task.get(t); });
@@ -103,11 +104,12 @@
   // A title is named only by the people of the file the delete writes: a problem in it refuses the save.
   // @relation(PPL-0002, scope=function)
   // @relation(STO-0030, scope=function)
-  async function delete_title(repo, actor, id) {
+  async function delete_title(repo, actor, id, seen) {
     C.need(actor, 'admin');
     await C.reread(repo);
     var m = repo.model, t = C.existing(repo, m, 'title', id, 'title');
     if (!t) throw gone('title');
+    C.unchanged(repo, 'people', null, seen, "The file of '" + t.name + "'");
     var holders = m.refs.peopleOfTitle.list(t.id).map(function (p) { return m.person.get(p); });
     if (holders.length) {
       throw C.ServiceError("'" + t.name + "' is held by " + C.count(holders.length, 'person', 'people') + ", so it can't be deleted.", { name: 'InUse', blockers: holders });

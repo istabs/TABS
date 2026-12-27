@@ -13,5 +13,5 @@ def create_config() -> ProjectConfig:
             "REQUIREMENT_TO_SOURCE_TRACEABILITY",
         ],
         include_doc_paths=["/requirements/**"],
-        include_source_paths=["/app/**/*.js", "/tests/**/*.js", "/tools/**/*.js", "/*.js"],
+        include_source_paths=["/app/**/*.js", "/tests/*.js", "/tools/*.js", "/*.js"],
     )

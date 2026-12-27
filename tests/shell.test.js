@@ -12,7 +12,7 @@ const ROOT = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const html = read('index.html');
 const csp = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(html)[1];
-const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
+const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script[^>]*>/gi)];
 const refs = [...html.matchAll(/<(?:script|link|img)\b[^>]*?(?:src|href)="([^"]+)"/g)].map((m) => m[1]);
 const cached = [...read('sw.js').split('var FILES = [')[1].split('];')[0].matchAll(/'([^']+)'/g)].map((m) => m[1]);
 
@@ -36,7 +36,7 @@ test('the policy allows no inline script and no eval', () => {
   assert.doesNotMatch(/script-src ([^;]+)/.exec(csp)[1], /unsafe|http|\*|data:|blob:/);
   assert.ok(scripts.length > 0);
   for (const [, attrs, body] of scripts) { assert.match(attrs, /\bsrc=/); assert.equal(body.trim(), ''); }
-  assert.doesNotMatch(html, /<[^>]+\son\w+=/);
+  assert.doesNotMatch(html, /<[^>]+[\s/"']on\w+\s*=/i);
 });
 
 // M9 (OWASP ZAP baseline): styles come from the application's files only; the page writes style attributes (bar
@@ -65,7 +65,32 @@ test('the policy: every directive as it must be, nothing else', () => {
   });
   assert.doesNotMatch(dirs['img-src'], /data:|https?:|\*/);
   assert.doesNotMatch(dirs['script-src'] + dirs['style-src'], /unsafe/);
-  assert.equal((html.match(/http-equiv="Content-Security-Policy"/g) || []).length, 1);
+  assert.equal((html.match(/content-security-policy/gi) || []).length, 1);
+  // each once: a browser keeps the first of two, which is not the one read above
+  const names = csp.split(';').map((d) => d.trim().split(/\s+/)[0]).filter(Boolean);
+  assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), []);
+});
+
+// A browser ignores a policy in a comment or outside <head>, and what comes before it is not under it
+// @relation(SEC-0001, scope=function)
+test('the policy is where a browser takes it: in <head>, in no comment, before any script, style or link', () => {
+  const live = html.replace(/<!--[\s\S]*?-->/g, ''), at = live.indexOf('<meta http-equiv="Content-Security-Policy"');
+  assert.doesNotMatch(live, /<!--|-->/);
+  assert.ok(at > live.indexOf('<head>') && at < live.indexOf('</head>'));
+  const before = live.slice(0, at);
+  assert.equal(before.replace(/\s+/g, ' '), '<!doctype html> <html lang="en"> <head> <meta charset="utf-8"> ');
+  assert.doesNotMatch(live, /<(?:base|iframe|object|embed|frame|svg[^>]*\sonload)\b/i);
+});
+
+// Recorded when the library was put here; a new version changes both, on purpose
+// @relation(STO-0002, scope=function)
+test('vendored libraries are the files that were put here, byte for byte', () => {
+  const KNOWN = { 'smol-toml/smol-toml.js': 'a7cdcdf5287e84dc4fc6e568fa257d7255afa36891cd89c47c8afc18c046d59f' };
+  const found = {};
+  for (const lib of fs.readdirSync(path.join(ROOT, 'vendor'))) for (const f of fs.readdirSync(path.join(ROOT, 'vendor', lib))) {
+    if (f !== 'LICENSE') found[lib + '/' + f] = require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(ROOT, 'vendor', lib, f))).digest('hex');
+  }
+  assert.deepEqual(found, KNOWN);
 });
 
 // @relation(STO-0002, scope=function)
@@ -165,4 +190,38 @@ test('the manifest is named only on http and https, not on file://', () => {
 test('the read-only banner says the folder is shown as it was when chosen, and that a reload asks for it again', () => {
   const main = read('app/js/main.js').replace(/\s+/g, ' ');
   assert.match(main, /The pages show the folder as it was when it was chosen: a change made to it since shows once it is chosen again, and reloading the page asks for it again\./);
+});
+
+// ---- the look that a requirement asks for, held by the rules of the stylesheets
+
+const css = ['app', 'toast', 'shell', 'tasks'].map((f) => read('app/css/' + f + '.css').replace(/\/\*[\s\S]*?\*\//g, '')).join('\n');
+
+// @relation(UI-0020, scope=function)
+test('what is hidden is not shown by a rule that gives it a display', () => {
+  assert.match(css, /^\[hidden\] \{ display: none !important; \}/m);
+  assert.doesNotMatch(css.replace('[hidden] { display: none !important; }', ''), /display:[^;}]*!important/);
+});
+
+// @relation(UI-0006, scope=function)
+test('the marker of a fold: a drawn chevron after the title, right when closed, down when open, in the accent colour', () => {
+  const rule = (sel) => { const at = css.indexOf(sel + ' {'); assert.ok(at >= 0, sel); return css.slice(at + sel.length, css.indexOf('}', at)); };
+  const marker = rule('details.collapsible > summary::before');
+  assert.match(marker, /content: ""/);
+  assert.match(marker, /order: 1/); // after the title, whose order is 0
+  assert.match(marker, /var\(--accent\)/);
+  assert.match(marker, /rotate\(-45deg\)/);
+  assert.match(rule('details.collapsible[open] > summary::before'), /rotate\(45deg\)/);
+  assert.match(css, /details\.collapsible > summary::-webkit-details-marker \{ display: none; \}/);
+});
+
+// @relation(UI-0007, scope=function)
+test('the row under the cursor: a tint of the accent colour, which each theme gives', () => {
+  assert.match(css, /table\.data tbody tr:not\(\.selected\):hover td[^{]*\{[^}]*color-mix\([^}]*var\(--accent\)/);
+});
+
+// @relation(UI-0027, scope=function)
+test('every page has the width of the window: the last rule of main says so, and forms keep theirs', () => {
+  const widths = [...css.matchAll(/(?:^|\n)main \{([^}]*)\}/g)].map((m) => /max-width: ([^;]+)/.exec(m[1])).filter(Boolean).map((m) => m[1]);
+  assert.equal(widths.at(-1), 'none');
+  assert.match(css, /form\.narrow \{ max-width: 22rem; \}/);
 });

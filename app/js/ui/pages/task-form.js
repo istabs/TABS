@@ -216,7 +216,7 @@
   // @relation(TSK-0012, scope=function)
   async function remove(ctx, to) {
     var id = ctx.route.params.id, t = ctx.model.task.get(id), title = t ? t.title : '';
-    var ok = await ctx.run(function (repo) { return V.delete_task(repo, ctx.actor, id); });
+    var ok = await ctx.run(function (repo) { return V.delete_task(repo, ctx.actor, id, ctx.shown('task', id)); });
     if (ok) ctx.done("Deleted '" + title + "'.", to);
   }
 
@@ -279,7 +279,7 @@
   ${fact('Completed', t.done_at ? TV.momentText(m, t.done_at, ctx.now) + (t.done_by ? ' by ' + TV.personName(m, t.done_by) : '') : '')}
 </dl>
 ${t.checklist.length ? html`<h2>Checklist</h2><ul class="plain checklist">${t.checklist.map(function (x) {
-    return html`<li><label><input type="checkbox" id="${prefix + 'item-' + x.id}" data-action="check" data-id="${t.id}" data-item="${x.id}"${attr('checked', x.done)}${attr('disabled', !edit)}> ${x.text}</label></li>`;
+    return html`<li><label><input type="checkbox" id="${prefix + 'item:' + x.id}" data-action="check" data-id="${t.id}" data-item="${x.id}"${attr('checked', x.done)}${attr('disabled', !edit)}> ${x.text}</label></li>`;
   })}</ul>` : ''}
 ${t.notes ? html`<h2>Notes</h2><div class="notes">${notesHtml(ctx, t.notes)}</div>` : ''}
 ${t.completions.length ? html`<h2>Past completions</h2><ul class="plain">${t.completions.slice().reverse().slice(0, 50).map(function (c) {
@@ -294,12 +294,12 @@ ${t.completions.length ? html`<h2>Past completions</h2><ul class="plain">${t.com
       toggle: TV.toggle,
       check: async function (ctx, el) {
         var id = el.getAttribute('data-id'), item = el.getAttribute('data-item');
-        if (await ctx.run(function (repo) { return V.check_item(repo, ctx.actor, id, item, el.checked); })) ctx.done();
+        if (await ctx.run(function (repo) { return V.check_item(repo, ctx.actor, id, item, el.checked, ctx.shown('task', id)); })) ctx.done();
       },
       archive: async function (ctx, el) {
         var id = el.getAttribute('data-id'), t = ctx.model.task.get(id);
         if (!t) return;
-        var saved = await ctx.run(function (repo) { return V.save_task(repo, ctx.actor, id, { archived: !t.archived }); });
+        var saved = await ctx.run(function (repo) { return V.save_task(repo, ctx.actor, id, { archived: !t.archived }, ctx.shown('task', id)); });
         if (saved) ctx.done((saved.archived ? "Archived '" : "Unarchived '") + saved.title + "'.");
       },
       delete: function (ctx) { return remove(ctx, ctx.panel ? null : ctx.backTo(ctx.href('tasks:list'))); }

@@ -118,10 +118,10 @@
   async function toggle(ctx, el) {
     var id = el.getAttribute('data-id');
     if (el.checked) {
-      var r = await ctx.run(function (repo) { return V.complete_task(repo, ctx.actor, id); });
+      var r = await ctx.run(function (repo) { return V.complete_task(repo, ctx.actor, id, ctx.shown('task', id)); });
       if (r) completed(ctx, r);
     } else {
-      var t = await ctx.run(function (repo) { return V.reopen_task(repo, ctx.actor, id); });
+      var t = await ctx.run(function (repo) { return V.reopen_task(repo, ctx.actor, id, ctx.shown('task', id)); });
       if (t) ctx.done("Reopened '" + t.title + "'.");
     }
   }

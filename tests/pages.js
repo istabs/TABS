@@ -30,6 +30,7 @@ async function pages(table, files, tasks) {
           if (!drawing) throw new Error('not asked when drawn: ' + key);
           return (texts[key] = w.repo.seen(kind, id));
         },
+        shown: (kind, id) => (view.over ? w.repo.seen.call({ files: view.over }, kind, id) : undefined),
         href: R.href, withQuery: (c, keep) => R.withQuery(route, c, keep), back: (h) => h, backTo: (h) => h,
         run: async (fn, o = {}) => {
           try { const r = await fn(w.repo); return r === undefined ? true : r; } catch (e) {
@@ -39,7 +40,7 @@ async function pages(table, files, tasks) {
             return false;
           }
         },
-        done: (text, to, tag, button) => { if (text) view.said.push(text); if (to) view.went.push(to); view.button = button; view.tag = tag; },
+        done: (text, to, tag, button) => { if (text) view.said.push(text); if (to) view.went.push(to); view.button = button; view.tag = tag; view.over = new Map(w.repo.files); /* the shell draws again */ },
         say: (t) => view.said.push(t), go: (h) => view.went.push(h), render: () => {}
       };
     };
@@ -47,6 +48,7 @@ async function pages(table, files, tasks) {
     view.render = () => {
       const c = context();
       drawing = true;
+      view.over = new Map(w.repo.files);
       try { view.title = view.page.title(c); view.html = view.page.render(c).text; } finally { drawing = false; }
       return view.html;
     };

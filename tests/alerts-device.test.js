@@ -96,7 +96,7 @@ test('a notification: the title as text, the due date, its buttons, one tag for 
   assert.deepEqual(V.notices([], 'f'), []);
   const [[title, o]] = V.notices([alert('a', NOW, { title: '<b>x</b>', due: '2027-01-08', due_time: '14:30' })], 'f', true);
   assert.deepEqual([title, o.body, o.tag, o.timestamp], ['<b>x</b>', 'Due Fri 8 Jan 2027, 14:30', 'tabs:f:a@' + NOW, Date.parse(NOW)]);
-  assert.deepEqual(o.data, { folder: 'f', demo: true, hash: '#/tasks/a', key: 'a@' + NOW });
+  assert.deepEqual(o.data, { folder: 'f', demo: true, hash: '#/tasks/a', key: 'a@' + NOW, alert: alert('a', NOW, { title: '<b>x</b>', due: '2027-01-08', due_time: '14:30' }) });
   assert.equal(o.renotify, true, 'put off and shown again, it calls again');
   assert.deepEqual(o.actions.map((a) => a.action), ['open', 'snooze']);
   assert.equal(V.notices([alert('a', NOW, { title: '' })], 'f')[0][0], '(no title)');
@@ -104,4 +104,29 @@ test('a notification: the title as text, the due date, its buttons, one tag for 
   assert.equal(new Set(n(3).map((x) => x[1].tag)).size, 3);
   assert.equal(n(4).length, 1);
   assert.deepEqual([n(4)[0][0], n(4)[0][1].body, n(4)[0][1].data], ['4 reminders', 'T t0\nT t1\nT t2\n…', { folder: 'f', demo: false, hash: '#/alerts' }]);
+});
+
+// @relation(ALR-0004, scope=function)
+test('what was noted while the clock was ahead is brought back to now; a snooze to come stays', () => {
+  const ahead = '2027-01-15T10:00:00Z', state = { since: ahead, shown: { a: ahead, b: SINCE }, dismissed: { a: ahead, constructor: ahead }, snoozed: { a: ahead }, missing: { a: ahead } };
+  for (const now of [NOW, new Date(NOW)]) assert.deepEqual(V.record({ state }, now).state, { since: NOW, shown: { a: NOW, b: SINCE }, dismissed: { a: NOW, constructor: NOW }, snoozed: { a: ahead }, missing: { a: NOW } });
+});
+
+// @relation(ALR-0004, scope=function)
+test('merge: nothing that either showed, dismissed or put off is lost; the choices kept stay unless changed here', () => {
+  const mine = { whose: 'all', before: 0, state: { since: NOW, shown: { a: NOW, b: SINCE }, snoozed: { a: NOW }, dismissed: { constructor: NOW }, missing: {} } };
+  const has = { whose: 'assigned', before: 10, state: { since: SINCE, shown: { a: SINCE, b: NOW, c: NOW }, snoozed: {}, dismissed: {}, missing: {} } };
+  const both = V.merge(has, mine, NOW, false);
+  assert.deepEqual([both.whose, both.before, both.state.since], ['assigned', 10, SINCE]);
+  assert.deepEqual([both.state.shown, both.state.snoozed, both.state.dismissed], [{ a: NOW, b: NOW, c: NOW }, { a: NOW }, { constructor: NOW }]);
+  assert.deepEqual([V.merge(has, mine, NOW, true).whose, V.merge(has, mine, NOW, true).before], ['all', 0]);
+  assert.equal('before' in V.merge(has, { whose: 'mine', state: mine.state }, NOW, true), false);
+  for (const none of [undefined, null]) assert.equal(V.merge(none, mine, NOW, false), mine);
+});
+
+// @relation(ALR-0007, scope=function)
+test('the alert of a notification put off goes back to the snapshot of its folder, once', () => {
+  const a = alert('a', NOW), b = alert('b', NOW), kept = { folder: 'f', alerts: [b] };
+  assert.deepEqual(V.withAlert(kept, 'f', a), { folder: 'f', alerts: [a, b] });
+  for (const args of [[kept, 'f', b], [kept, 'g', a], [kept, 'f', undefined], [null, 'f', a], [{ folder: 'f' }, 'f', a]]) assert.equal(V.withAlert(...args), undefined);
 });

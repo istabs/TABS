@@ -158,7 +158,8 @@ TITLE: What completing a task does
 STATEMENT: >>>
 Completing a repeating task shall, in the same file, give it its next date, set it to be
 done again, clear its checklist, and move its start date and its reminders at a fixed
-moment by as many days as its due date, at the same time of the day. Completing a task that
+moment by as many days as its due date, at the same time of the day (a time that the clock
+jumps over on that day becomes the next one that exists, and stays so). Completing a task that
 does not repeat, or that has no next date, shall mark it done, with when and by whom.
 <<<
 
@@ -204,7 +205,10 @@ passed while it was not running it shall show only the last, and none from befor
 began to alert. A task whose date changes has new alerts. What was shown and put off shall
 stay on the device, never in the data folder, and be forgotten only once its alert has been
 missing for 30 days, so that a file missing for a moment brings nothing back. Two pages of
-the same folder, or a page and the service worker, shall not both show an alert.
+the same folder, or a page and the service worker, shall not both show an alert. While the
+storage of the browser does not work, the page shall remember by itself, try the storage again
+each minute and then add to it what it noted; what was noted while the clock was ahead shall
+count as noted now.
 <<<
 
 [REQUIREMENT]
@@ -214,7 +218,8 @@ STATEMENT: >>>
 The system shall give the open tasks with a due date as a calendar file (iCalendar, RFC
 5545) of events or of to-dos, with their title, notes, tags, priority and reminders, in the
 time zone of the organisation. As an event, a task that repeats from its due date shall have
-in the calendar the same dates as in the system. No text of a task shall be able to add a
+in the calendar the same dates as in the system, and a reminder at a fixed moment as long before
+each of them. No text of a task shall be able to add a
 line of its own to the file.
 <<<
 
@@ -420,7 +425,8 @@ title of the task, its due day and time, and the buttons Open and Snooze. More t
 once shall be one. When nothing could be shown (a hidden page, notifications not allowed)
 the reminder shall wait until the page is seen. Open shall go to the task in the page that
 shows its folder, asking first when something typed would be lost; Snooze shall put it off
-by ten minutes. A notification whose reminder no longer waits shall be closed. The
+by ten minutes, also with no page open. A notification whose reminder no longer waits shall be
+closed; a hidden page closes only those of reminders it knew. The
 application shall look for what came due at its moment, at every change, when the window
 gets the focus and each minute, also after an error. Permission shall be asked for only when
 the person presses the button for it.
@@ -454,7 +460,8 @@ The page of alerts shall give the calendar file (ALR-0005) to download, with the
 the default reminder chosen on this device. An editor or an administrator shall be able to
 save it in the data folder as tasks/calendar.ics, with the tasks of everybody. It shall not
 be written again when it says the same, nor over a file that is not a calendar of the
-application, and it is written only when asked.
+application, and it is written only when asked, from the folder as it is at that moment and
+not while a file it needs is not understood.
 <<<
 
 [REQUIREMENT]

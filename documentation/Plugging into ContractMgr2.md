@@ -31,10 +31,10 @@ Add these to ContractMgr2's files (from TABS's):
 |---|---|
 | `util.js` | `isTime` |
 | `domain/days.js` | `MONTHS`, `DAYS`, `plain` |
-| `ui/forms.js` | `changes` |
+| `ui/forms.js` | `changes`, `putBack` |
 | `toml-io.js` | `STATUSES`, `PRIORITIES`, `COLOURS`, `UNITS`, `WEEKDAYS`, `LINK`, `FOLDERS`, `CALENDAR`, `notTextFile`, `problemList`, and the field types `time` and `strs` |
 | `model.js` | `LINK_KINDS`, `REMIND_AT` |
-| `services/common.js` | `MESSAGES`, `uniqueName`, `count`, `given`, `lookup`, `seenOf`, `blank`, `int`, `oneOf`, `personLabel`, `actorId` |
+| `services/common.js` | `MESSAGES`, `uniqueName`, `count`, `given`, `lookup`, `seenOf`, `unchanged`, `blank`, `int`, `oneOf`, `personLabel`, `actorId`, `isRecord` |
 
 `errors`, `who`, `html`, `names`, `router`, `table` and `detail-panel` have the same members; their behaviour may still differ, so run the tests of the pages after aliasing.
 

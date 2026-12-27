@@ -156,13 +156,22 @@
   // A list of problems that keeps, of each file, the first MAX_PROBLEMS errors and as many warnings, and counts the rest:
   // one file of 5 MB could give half a million, and a page no browser draws (Gate A). `close` adds the entries that say
   // how many were left out; an error is never hidden by warnings, nor the other way round.
-  var MAX_PROBLEMS = 100;
+  var MAX_PROBLEMS = 100, MAX_WHERE = 120;
   // @relation(STO-0014, scope=function)
   function problemList(list) {
     var counts = new Map();
+    // a list that already has the problems of the reader goes on with its counts, and says how many are left out once
+    for (var i = list.length - 1; i >= 0; i--) {
+      var p = list[i], more = p.where === '' && /^has (\d+) more (?:error|warning)s?, not listed$/.exec(p.message);
+      if (!counts.has(p.file)) counts.set(p.file, { error: 0, warning: 0 });
+      counts.get(p.file)[p.level] += more ? +more[1] : 1;
+      if (more) list.splice(i, 1);
+    }
     return {
       add: function (level, file, where, message) {
         if (!counts.has(file)) counts.set(file, { error: 0, warning: 0 });
+        // the place names a key or an id as the file gives it, which can be as long as the file
+        if (where.length > MAX_WHERE) where = where.slice(0, MAX_WHERE) + '…';
         if (++counts.get(file)[level] <= MAX_PROBLEMS) list.push({ level: level, file: file, where: where, message: message });
       },
       close: function () {
@@ -467,6 +476,33 @@
   }
 
   // Read one file of the data folder. `path` is relative to the folder ("tasks/items/12.toml").
+  // The line of a key of more than MAX_PARTS parts, or 0. The parser makes a table of each part, so one key of a file
+  // under 5 MB took more than 1 GB (M8 audit). Dots inside texts and comments are not parts of a key.
+  var MAX_PARTS = 32;
+  // @relation(STO-0014, scope=function)
+  function tooDeep(text) {
+    var parts = 0, line = 1, i = 0, n = text.length;
+    while (i < n) {
+      var c = text[i];
+      if (c === '"' || c === "'") {
+        var three = text.startsWith(c + c + c, i), end = three ? c + c + c : c;
+        for (i += end.length; i < n && !text.startsWith(end, i); i++) {
+          if (text[i] === '\n') { if (!three) { end = ''; break; } line++; } // a text of one line left open: the parser says so
+          else if (c === '"' && text[i] === '\\') { i++; if (text[i] === '\n') line++; }
+        }
+        i += end.length;
+        // a text of several lines may end with one or two quotes of its own
+        while (three && text[i] === c) i++;
+        continue;
+      }
+      if (c === '#') { while (i < n && text[i] !== '\n') i++; continue; }
+      if (c === '\n') { line++; parts = 0; } else if (c === '=' || c === ',' || c === '{') parts = 0;
+      else if (c === '.' && ++parts >= MAX_PARTS) return line;
+      i++;
+    }
+    return 0;
+  }
+
   // @relation(STO-0014, scope=function)
   function parseFile(path, text) {
     var what = kindOf(path), problems = [], found = problemList(problems), blocked = false;
@@ -489,9 +525,17 @@
     // the marks git leaves where two changes meet: inside a text of several lines the file would still be valid TOML, and
     // read as if nothing had happened
     // @relation(SYN-0002, scope=line)
-    var mark = /^(<{7}|>{7})( |$)/m.exec(text);
+    // a line ends with a line feed and nothing else, as for git: `^` with the flag m would also begin one after U+2028
+    // and U+2029, inside a text of one line, and refuse a file this application wrote
+    var mark = /(^|\n)(<{7}|>{7})(?=[ \n]|$)/.exec(text);
     if (mark) {
-      report('error', 'line ' + text.slice(0, mark.index).split('\n').length, 'has the marks of a git merge that was not finished: keep what is right of both versions, remove the lines that begin with <<<<<<<, ======= and >>>>>>>, and save the file');
+      report('error', 'line ' + text.slice(0, mark.index + mark[1].length).split('\n').length, 'has the marks of a git merge that was not finished: keep what is right of both versions, remove the lines that begin with <<<<<<<, ======= and >>>>>>>, and save the file');
+      result.blocked = true;
+      return result;
+    }
+    var deep = tooDeep(text);
+    if (deep) {
+      report('error', 'line ' + deep, 'has a key of more than ' + MAX_PARTS + ' parts (a.b.c…), which no file of the application has');
       result.blocked = true;
       return result;
     }
@@ -544,7 +588,7 @@
   // @relation(SYN-0002, scope=function)
   function mq(s) {
     return '"""\n' + wellFormed(s).replace(/[\\\u0000-\u0008\u000b-\u001f\u007f]/g, esc).replace(/"""/g, '""\\"')
-      .replace(/^(?=(<{7}|>{7})( |$))./gm, function (c) { return c === '<' ? '\\u003C' : '\\u003E'; }) + '\\\n"""';
+      .replace(/(^|\n)([<>])(?=\2{6}(?:[ \n]|$))/g, function (all, start, c) { return start + (c === '<' ? '\\u003C' : '\\u003E'); }) + '\\\n"""';
   }
   function key(k) { return /^[A-Za-z0-9_-]+$/.test(k) ? k : q(k); }
 

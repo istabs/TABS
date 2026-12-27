@@ -41,6 +41,7 @@ test('refuses other methods, other hosts and broken addresses', async () => {
   assert.equal((await get('/', { host: 'localhost.evil.example' })).status, 421);
   assert.equal((await get('/%ZZ')).status, 400);
   assert.equal((await get('/%00')).status, 400);
+  for (const p of ['//evil.example/', '//evil.example/..%2f/?demo', '/%2fevil.example/', '//']) assert.equal((await get(p)).status, 400, p);
 });
 
 // Security review of M5: the folders remembered by the browser belong to the address, so the default port is one that
@@ -52,6 +53,7 @@ test('the default port is 8438, not the 8000 other local servers use', () => {
   assert.equal(portOf([], {}), 8438);
   assert.equal(portOf(['9000'], { PORT: '9100' }), 9000);
   assert.equal(portOf([], { PORT: '9100' }), 9100);
+  assert.deepEqual(['0', '65535', 'abc', '65536', '-1', '80.5', '1e3', ' '].map((p) => portOf([p], {})), [0, 65535, null, null, null, null, null, null]);
 });
 
 // M9 (OWASP ZAP baseline): an error answer says what it is, plain text in UTF-8, with the protective headers, so that
@@ -104,4 +106,45 @@ test('a hidden name inside a served folder is refused, whether or not it exists'
   for (const p of ['/app/.hidden.js', '/app/js/.eslintrc', '/vendor/.git/config', '/example/.DS_Store', '/app/%2Ehidden', '/.well-known/x']) {
     assert.equal((await get(p)).status, 403, p);
   }
+});
+
+// @relation(STO-0009, scope=function)
+test('of the names at the top of the project only those of the application are served', async () => {
+  const fs = require('node:fs'), path = require('node:path'), root = path.join(__dirname, '..');
+  const served = [];
+  for (const name of fs.readdirSync(root)) {
+    const folder = fs.statSync(path.join(root, name)).isDirectory();
+    const status = (await get('/' + encodeURIComponent(name) + (folder ? '/absent' : ''))).status;
+    if (status !== 403) served.push(name);
+  }
+  assert.deepEqual(served.sort(), ['app', 'assets', 'index.html', 'manifest.webmanifest', 'sw.js', 'vendor']);
+});
+
+// @relation(STO-0009, scope=function)
+test('a link inside a served folder is not followed, to a file or to a folder', async (t) => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tabs-serve-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, 'app')); fs.mkdirSync(path.join(dir, 'private'));
+  fs.copyFileSync(path.join(__dirname, '..', 'serve.js'), path.join(dir, 'serve.js'));
+  fs.writeFileSync(path.join(dir, 'private', 'x.js'), 'secret'); fs.writeFileSync(path.join(dir, 'app', 'a.js'), 'mine');
+  fs.symlinkSync(path.join(dir, 'private', 'x.js'), path.join(dir, 'app', 'x.js'));
+  fs.symlinkSync(path.join(dir, 'private'), path.join(dir, 'app', 'folder'));
+  const other = require(path.join(dir, 'serve.js')).createServer(), mine = port;
+  await new Promise((r) => other.listen(0, '127.0.0.1', r));
+  t.after(() => { port = mine; other.close(); });
+  port = other.address().port;
+  assert.deepEqual([(await get('/app/a.js')).body, (await get('/app/x.js')).status, (await get('/app/folder/x.js')).status], ['mine', 403, 403]);
+});
+
+// @relation(STO-0009, scope=function)
+test('node serve.js: a port that is none is said; 0 prints the port the system gave', async () => {
+  const { spawn, spawnSync } = require('node:child_process'), path = require('node:path'), file = path.join(__dirname, '..', 'serve.js');
+  const bad = spawnSync(process.execPath, [file, 'abc'], { encoding: 'utf8', env: { ...process.env, NO_OPEN: '1' } });
+  assert.equal(bad.status, 1); assert.match(bad.stderr, /^Not a port/);
+  const child = spawn(process.execPath, [file, '0'], { env: { ...process.env, NO_OPEN: '1' } });
+  try {
+    const line = await new Promise((r) => child.stdout.once('data', (d) => r(String(d))));
+    assert.match(line, /http:\/\/localhost:[1-9]\d*\//);
+  } finally { child.kill(); }
 });

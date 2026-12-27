@@ -16,6 +16,7 @@
 // @relation(STO-0034, scope=file)
 // @relation(STO-0035, scope=file)
 // @relation(STO-0045, scope=file)
+// @relation(STO-0047, scope=file)
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -102,11 +103,11 @@ async function shell(files, opts = {}) {
   const session = {}, local = Object.assign({}, opts.local);
   const store = (o) => ({ getItem: (k) => (k in o ? o[k] : null), setItem: (k, v) => { o[k] = String(v); }, removeItem: (k) => { delete o[k]; } });
   const waited = [], conflicts = [], choices = [], asked = [], askedOptions = [], answers = [], scrolls = [], log = [], reopened = [], reloads = [];
-  const intervals = [];
+  const intervals = [], closed = [], hold = { on: false, end: null, closes: true }; // a question left open
   const opened = {}, storage = opts.storage || new MemoryStorage(files, 'example');
   if (opts.readOnly) storage.readOnly = true;
   const panel = { reopen: (url, o) => { reopened.push(url); log.push('reopen ' + url); return true; }, state: () => null, close() {} };
-  const pageCalls = [];
+  const pageCalls = [], picks = [];
   const behaviour = { action: null, form: null, render: null };
   const generic = {
     title: (ctx) => ctx.route.name,
@@ -120,9 +121,9 @@ async function shell(files, opts = {}) {
     html: H, router: require('../app/js/ui/router.js'), who: require('../app/js/ui/who.js'), errors: require('../app/js/ui/errors.js'),
     forms: require('../app/js/ui/forms.js'), repo: require('../app/js/repo.js'), names: require('../app/js/domain/names.js'),
     services: { common: require('../app/js/services/common.js'), tasks: require('../app/js/services/tasks.js') },
-    dialog: { confirm: (text, o) => { asked.push(text); askedOptions.push(o || null); return Promise.resolve(answers.length ? answers.shift() : false); }, conflict: (text, overwrite) => { conflicts.push([text, overwrite]); waited.push(body.classList.contains('working')); return Promise.resolve(choices.length ? choices.shift() : null); } },
+    dialog: { close: () => { closed.push(1); if (hold.end && hold.closes) hold.end(null); }, confirm: (text, o) => { asked.push(text); askedOptions.push(o || null); if (hold.on) return new Promise((r) => { hold.end = (v) => { hold.end = null; r(v === true); }; }); return Promise.resolve(answers.length ? answers.shift() : false); }, conflict: (text, overwrite) => { conflicts.push([text, overwrite]); waited.push(body.classList.contains('working')); if (hold.on) return new Promise((r) => { hold.end = (v) => { hold.end = null; r(v); }; }); return Promise.resolve(choices.length ? choices.shift() : null); } },
     detailPanel: { wire: () => (opts.panel ? panel : null), layout: () => '', bar: () => H.html`` },
-    folders: { load: () => Promise.resolve(opts.remembered ? [opts.remembered] : []), pick: () => Promise.reject(Object.assign(new Error('x'), { name: 'AbortError' })), permission: () => Promise.resolve('prompt') },
+    folders: { load: () => Promise.resolve(opts.remembered ? [opts.remembered] : []), pick: () => { picks.push(1); return Promise.reject(Object.assign(new Error('x'), { name: 'AbortError' })); }, permission: () => Promise.resolve('prompt') },
     storage: { canPick: opts.canPick !== false, demoStorage: (d) => { Object.assign(opened, d.files); return storage; }, MemoryStorage },
     exampleData: { files }, alerts: require('../app/js/alerts.js'),
     pages: { placeholder: generic, notfound: generic, constructor: generic }
@@ -136,11 +137,12 @@ async function shell(files, opts = {}) {
     CustomEvent, URLSearchParams, console, setTimeout: (fn, ms) => setTimeout(fn, ms).unref(), clearTimeout, Promise, dialogOpen: false, auto: false
   };
   w.window = w;
+  if (opts.top) w.top = opts.top === 'self' ? w : opts.top;
   vm.runInNewContext(MAIN, w);
   await settle();
   const messages = () => ids.messages.kids.map((k) => k.outerHTML);
   return {
-    w, ids, TABS, body, root, storage, asked, askedOptions, answers, scrolls, log, reopened, reloads, pageCalls, behaviour, messages,
+    w, ids, TABS, hold, closed, key: () => fire(docListeners)('keydown'), body, root, storage, asked, askedOptions, answers, scrolls, log, reopened, reloads, pageCalls, behaviour, messages,
     updateReady: () => fire(docListeners)('tabs-update'),
     click: (attrs) => fire(docListeners)('click', { target: target(attrs), button: 0 }),
     submit: (form) => fire(docListeners)('submit', { target: form }),
@@ -257,7 +259,7 @@ test('menubar: files the application could not use give the problems link, count
 test('the banner: the demonstration with the way out, a folder open for reading only, none for a folder', async () => {
   const s = await shell(texts());
   assert.match(s.ids.banner.innerHTML, /<p class="banner demo" role="note"><strong>Demonstration\.<\/strong> The example data, in memory/);
-  assert.match(s.ids.banner.innerHTML, /<a href="\/index\.html">Leave the demonstration<\/a>/);
+  assert.match(s.ids.banner.innerHTML, /<a href="\?">Leave the demonstration<\/a>/);
   assert.equal((await shell(texts(), { demo: false })).ids.banner.innerHTML, '');
   const ro = await shell(texts(), { readOnly: true });
   assert.deepEqual(plain(ro.last().ctx.can), { edit: false, admin: false }, 'an administrator changes nothing here');
@@ -576,7 +578,7 @@ test('a form being typed in: a link, who I am, closing the folder or the page as
   assert.equal(s.last().name, 'tasks:list');
   assert.equal(s.w.TABS.shell.dirty, false);
   await s.click({ 'data-action': 'close-folder' });
-  assert.equal(s.location.href, '/index.html', 'the demonstration is left without a question');
+  assert.equal(s.location.href, '?', 'the demonstration is left without a question');
 });
 
 // ---- navigation (UI-0019, UI-0014)
@@ -826,6 +828,7 @@ test('alerts: the page of alerts is drawn again when what waits changes, unless 
   const drawn = () => s.pageCalls.length;
   let n = drawn(); await s.focus(); assert.equal(drawn(), n, 'nothing new, not drawn');
   await ahead(s, 60); assert.ok(drawn() > n);
+  s.w.document.activeElement = Object.assign(new El('select'), { inView: true, closest: () => null });
   n = drawn(); await s.input(formEl('choices', { whose: ['mine', 'all'] })); await s.last().ctx.alerts.dismiss(['r1']);
   assert.equal(drawn(), n, 'typing');
   assert.equal(s.ids['bell-count'].innerHTML, '', 'the bell knows');
@@ -905,7 +908,7 @@ test('a drag that began while the folder was read: the view is drawn at a later 
 });
 
 // @relation(SYN-0001, scope=function)
-test('an action started while the folder is being read waits for it, and saves on what was read', async () => {
+test('an action started while the folder is being read waits for it, and is given what was read', async () => {
   const s = await shell(texts()), list = s.storage.list;
   let go; const held = new Promise((r) => { go = r; });
   outside(s, T1, /title = "[^"]*"/, 'title = "New"');
@@ -931,4 +934,185 @@ test('one reading at a time, and a failure that lasts is the same message, not o
   await s.minute(); assert.equal(s.ids.messages.kids.length, 1); assert.equal(s.ids.messages.kids[0], first, 'not said again');
   s.storage.list = () => Promise.reject(new Error('busy'));
   await s.minute(); assert.match(s.messages().join(''), /busy/); assert.equal(s.ids.messages.kids.length, 1);
+});
+
+// ---- the findings of the M8 audit
+
+const tickOf = (s, id) => { s.behaviour.action = async (ctx) => { s.result = await ctx.run((repo) => S.complete_task(repo, ctx.actor, id, ctx.shown('task', id))); if (s.result) ctx.done(); }; };
+
+// @relation(STO-0047, scope=function)
+test('a row older than the folder: the view was not drawn while a box had the keyboard; the tick is refused and the view drawn', async () => {
+  const s = await shell(texts(), { hash: '#/tasks' });
+  tickOf(s, '1');
+  s.w.document.activeElement = Object.assign(new El('input'), { type: 'text', inView: true, closest: () => null });
+  outside(s, T1, /title = "[^"]*"/, 'title = "New"');
+  let n = s.pageCalls.length;
+  await s.focus();
+  assert.equal(s.pageCalls.length, n, 'not drawn: the keyboard is in a box');
+  assert.equal(s.w.TABS.shell.repo.model.task.get('1').title, 'New');
+  const text = s.storage.files[T1].text;
+  await s.change({ 'data-action': 'act' }, 'INPUT');
+  assert.equal(s.result, false);
+  assert.equal(s.storage.files[T1].text, text, 'nothing written');
+  assert.match(s.messages().join(''), /&#39;New&#39; was changed since this page showed it, so nothing was done/);
+  assert.equal(s.pageCalls.length, n + 1, 'drawn as it is now');
+  await s.change({ 'data-action': 'act' }, 'INPUT');
+  assert.equal(s.result.task.id, '1', 'done again on what is shown');
+});
+
+// @relation(STO-0047, scope=function)
+test('a row pressed while the folder is being read is compared with what the page showed when it was pressed', async () => {
+  const s = await shell(texts(), { hash: '#/tasks' }), list = s.storage.list;
+  tickOf(s, '1');
+  let go; const held = new Promise((r) => { go = r; });
+  outside(s, T1, /title = "[^"]*"/, 'title = "New"');
+  s.storage.list = async (...a) => { await held; return list.apply(s.storage, a); };
+  const reading = s.focus(), acting = s.change({ 'data-action': 'act' }, 'INPUT');
+  s.storage.list = list; go(); await Promise.all([reading, acting]);
+  assert.equal(s.result, false);
+  assert.match(s.messages().join(''), /was changed since this page showed it/);
+});
+
+// @relation(UI-0022, scope=function)
+test('a question answered after the page changed does nothing, for a button and for a form; an open one is closed', async () => {
+  for (const send of [(s) => s.click({ 'data-action': 'act', 'data-confirm': 'Delete?' }), (s) => s.submit(formEl('f', {}, { 'data-confirm': 'Delete?' }))]) {
+    for (const closes of [true, false]) {
+      const s = await shell(texts(), { hash: '#/tasks/2' });
+      let acted = 0;
+      s.behaviour.action = s.behaviour.form = () => { acted++; };
+      s.hold.on = true; s.hold.closes = closes;
+      const asked = send(s);
+      await settle();
+      const n = s.closed.length;
+      await s.hash('#/tasks/1');
+      assert.equal(s.closed.length, n + 1);
+      if (!closes) s.hold.end(true);
+      await asked;
+      assert.equal(acted, 0);
+      if (!closes) assert.match(s.messages().join(''), /The page changed while the question was open, so nothing was done/);
+      s.hold.on = false; s.answers.push(true); await send(s);
+      assert.equal(acted, 1);
+    }
+  }
+});
+
+// @relation(STO-0006, scope=function)
+test('a conflict answered after the page changed: nothing is written and no error of the program is shown', async () => {
+  const s = await shell(texts(), { hash: '#/tasks/1/edit' });
+  taskForm(s, '1'); await s.hash('#/tasks/1/edit');
+  outside(s, T1, /title = "[^"]*"/, 'title = "New"');
+  s.hold.on = true; s.hold.closes = false;
+  const sent = s.submit(formEl('f', { title: ['a', 'Mine'] }));
+  await settle();
+  assert.equal(s.conflicts.length, 1);
+  s.behaviour.render = null;
+  await s.hash('#/tasks/2');
+  s.hold.end('overwrite');
+  await sent;
+  assert.match(s.storage.files[T1].text, /title = "New"/);
+  assert.deepEqual(s.messages(), []);
+});
+
+// Three forms on a page, as Settings: `now` are its elements, new ones each time it is drawn.
+function manyForms(s, stored) {
+  const page = { now: {} };
+  s.behaviour.render = (ctx) => {
+    for (const name of ['f', 'g']) { const v = ctx.fill(name, { a: stored[name] }).a; page.now[name] = formEl(name, { a: v }); }
+    return H.html`<p>forms</p>`;
+  };
+  s.ids.view.find = (q) => (q.startsWith('form[data-form]') ? Object.values(page.now) : []);
+  s.TABS.pages.constructor.forms.g = (ctx, v) => s.behaviour.form(ctx, v);
+  page.type = async (name, v) => { page.now[name].elements[0].value = v; await s.input(page.now[name]); };
+  page.value = (name) => page.now[name].elements[0].value;
+  return page;
+}
+
+// @relation(UI-0032, scope=function)
+test('several forms on a page: saving or refusing one keeps what is typed in the others, which is still not saved', async () => {
+  const stored = { f: 'one', g: 'two' }, s = await shell(texts(), { hash: '#/settings' }), page = manyForms(s, stored);
+  s.w.TABS.shell.drawn = null; await s.hash('#/settings');
+  await page.type('f', 'typed'); await page.type('g', 'new');
+  s.behaviour.form = async (ctx, v) => { if (await ctx.run(() => { throw C.formError({ a: ['No.'] }); }, { form: 'g', values: v, fields: ['a'] })) ctx.done('Saved.'); };
+  await s.submit(page.now.g);
+  assert.deepEqual([page.value('f'), page.value('g'), s.w.TABS.shell.dirty], ['typed', 'new', true]);
+  // the other refused after it: the first refused keeps what was typed too
+  s.behaviour.form = async (ctx, v) => { await ctx.run(() => { throw C.formError({ a: ['No.'] }); }, { form: 'f', values: v, fields: ['a'] }); };
+  await s.submit(page.now.f);
+  assert.deepEqual([page.value('f'), page.value('g'), s.w.TABS.shell.dirty], ['typed', 'new', true]);
+  s.behaviour.form = async (ctx, v) => { if (await ctx.run(() => { stored.g = v.a; })) ctx.done('Saved.'); };
+  await s.submit(page.now.g);
+  assert.deepEqual([page.value('f'), page.value('g'), s.w.TABS.shell.dirty], ['typed', 'new', true]);
+  s.behaviour.form = async (ctx, v) => { if (await ctx.run(() => { stored.f = v.a; })) ctx.done('Saved.'); };
+  await s.submit(page.now.f);
+  assert.deepEqual([page.value('f'), page.value('g'), s.w.TABS.shell.dirty], ['typed', 'new', false]);
+});
+
+// @relation(UI-0033, scope=function)
+test('Undo beside a form being typed in leaves the form as it is; pressed while another action runs it waits', async () => {
+  const s = await shell(texts());
+  s.behaviour.action = async (ctx) => {
+    const r = await ctx.run((repo) => S.complete_task(repo, ctx.actor, '1'));
+    if (r) ctx.done('Completed.', null, 'success', { label: 'Undo', run: async (c) => { if (await c.run((repo) => S.undo_complete(repo, c.actor, r.undo))) c.done('Undone.'); } });
+  };
+  const undo = () => /data-offer="(\d+)"/.exec(s.messages().join(''))[1], status = () => s.w.TABS.shell.repo.model.task.get('1').status;
+  await s.click({ 'data-action': 'act' });
+  let n = undo();
+  await s.hash('#/tasks/2/edit');
+  await s.input(formEl('f', { title: 'typing' }));
+  const drawn = s.pageCalls.length;
+  await s.click({ 'data-action': 'offer', 'data-offer': n });
+  assert.deepEqual([status(), s.pageCalls.length, s.w.TABS.shell.dirty], ['doing', drawn, true]);
+  s.w.TABS.shell.dirty = false;
+  await s.click({ 'data-action': 'act' });
+  n = undo();
+  let end; s.behaviour.action = (ctx) => ctx.run(() => new Promise((r) => { end = r; }));
+  const slow = s.click({ 'data-action': 'act' }); await settle();
+  const pressed = s.click({ 'data-action': 'offer', 'data-offer': n }); await settle();
+  assert.equal(status(), 'done');
+  end(); await Promise.all([slow, pressed]);
+  assert.equal(status(), 'doing');
+});
+
+// @relation(UI-0032, scope=function)
+test('"Lose them" answered and the folder chooser then closed: the form is still guarded', async () => {
+  const s = await shell(texts(), { hash: '#/tasks/1/edit' });
+  await s.input(formEl('f', { title: 'typing' }));
+  s.answers.push(true);
+  await s.click({ 'data-action': 'choose-folder' });
+  assert.equal(s.w.TABS.shell.dirty, true);
+  assert.equal((await s.unload()).defaultPrevented, true);
+});
+
+// @relation(UI-0020, scope=function)
+test('a folder closed: nobody of it is left in "Who am I?"', async () => {
+  const s = await shell(texts());
+  assert.match(s.ids.who.innerHTML, /<option/);
+  s.w.TABS.shell.demo = false;
+  await s.click({ 'data-action': 'close-folder' });
+  assert.equal(s.w.TABS.shell.repo, null);
+  assert.equal(s.ids.who.innerHTML, '');
+});
+
+// @relation(SYN-0001, scope=function)
+test('a list of choices left with the keyboard after the choice does not hold back the reading; one being used does', async () => {
+  const s = await shell(texts());
+  const box = Object.assign(new El('select'), { closest: () => null });
+  s.w.document.activeElement = box;
+  const title = () => s.w.TABS.shell.repo.model.task.get('1').title;
+  outside(s, T1, /title = "[^"]*"/, 'title = "A"');
+  await s.minute(); assert.notEqual(title(), 'A', 'open under the hand');
+  await s.change({ 'data-who': '', value: '2' }, 'SELECT');
+  await s.minute(); assert.equal(title(), 'A');
+  outside(s, T1, /title = "[^"]*"/, 'title = "B"');
+  await s.key(); await s.minute(); assert.equal(title(), 'A', 'touched again');
+});
+
+// @relation(SEC-0007, scope=function)
+test('inside the frame of another page nothing is opened, not even the demonstration', async () => {
+  const s = await shell(texts(), { top: {} });
+  assert.equal(s.w.TABS.shell.repo, null);
+  assert.match(s.ids.view.innerHTML, /does not run inside another page/);
+  assert.match(s.ids.view.innerHTML, /<a href="\.\/" target="_blank" rel="noopener">/);
+  assert.equal(s.ids['main-nav'].hidden, true);
+  assert.ok((await shell(texts(), { top: 'self' })).w.TABS.shell.repo);
 });

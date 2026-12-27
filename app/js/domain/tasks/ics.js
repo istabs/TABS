@@ -132,22 +132,24 @@
     return 'RRULE:' + parts.join(';');
   }
 
-  function alarms(m, t, opts, todo, moments) {
+  // A reminder at a moment: in an entry that repeats it would come once, so there it counts from the due date and comes
+  // at each, as the application moves it when the task is completed (REC-0004).
+  function alarms(m, t, opts, todo, repeats) {
     var out = [], clock = t.due_time || m.defaults.remind_at;
     // an entry of a whole day starts at midnight, and the reminder counts from the hour of the folder
     var start = t.due_time ? 0 : +clock.slice(0, 2) * 60 + +clock.slice(3, 5);
     A.remindersOf(m, t, opts.before).forEach(function (x) {
-      if (x.at && !moments) return;
+      var fixed = x.at && !repeats;
+      var before = x.at ? Math.round((Date.parse(S.momentBefore(m, t.due, clock, 0)) - Date.parse(x.at)) / 60000) : x.before;
       out.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + title(t),
-        x.at ? 'TRIGGER;VALUE=DATE-TIME:' + compact(x.at) : 'TRIGGER' + (todo ? ';RELATED=END' : '') + ':' + duration(start - x.before), 'END:VALARM');
+        fixed ? 'TRIGGER;VALUE=DATE-TIME:' + compact(x.at) : 'TRIGGER' + (todo ? ';RELATED=END' : '') + ':' + duration(start - before), 'END:VALARM');
     });
     return out;
   }
   function title(t) { return U.collapse(t.title) ? text(t.title) : '(no title)'; }
 
-  // One entry of a task on the day `due`, with its repetition or without; `pattern`: the second entry of a task, which
-  // leaves the reminders at a fixed moment to the first.
-  function entry(m, t, opts, uid, due, repeats, pattern) {
+  // One entry of a task on the day `due`, with its repetition or without.
+  function entry(m, t, opts, uid, due, repeats) {
     var todo = opts.kind === 'todos', name = todo ? 'VTODO' : 'VEVENT', zone = zoneName(m.timeZone);
     var when = t.due_time ? ';TZID=' + (/[:;,]/.test(zone) ? '"' + zone + '"' : zone) + ':' + compact(due) + 'T' + compact(t.due_time) + '00' : ';VALUE=DATE:' + compact(due);
     var out = ['BEGIN:' + name, 'UID:' + uid + '@tabs', 'DTSTAMP:' + compact(U.instantOf(new Date(opts.now)))];
@@ -160,7 +162,7 @@
     if (PRIORITY[t.priority]) out.push('PRIORITY:' + PRIORITY[t.priority]);
     if (todo) out.push('STATUS:' + (t.status === 'doing' ? 'IN-PROCESS' : 'NEEDS-ACTION'));
     else out.push('TRANSP:TRANSPARENT'); // a task does not make the person busy
-    return out.concat(alarms(m, t, opts, todo, !pattern), 'END:' + name);
+    return out.concat(alarms(m, t, opts, todo, repeats), 'END:' + name);
   }
 
   function task(m, t, opts) {
@@ -171,7 +173,7 @@
     // a due date moved by hand out of the pattern (a Wednesday of a task of Fridays) can't start the rule, which would
     // count it as one of its dates or not, as the program likes: it is an entry of its own, and the pattern another
     if (inPattern(t)) return entry(m, t, opts, uid, t.due, true);
-    return entry(m, t, opts, uid, t.due, false).concat(entry(m, t, opts, uid + '.next', next, true, true));
+    return entry(m, t, opts, uid, t.due, false).concat(entry(m, t, opts, uid + '.next', next, true));
   }
   function inPattern(t) {
     var r = t.repeat, day = +t.due.slice(8, 10);

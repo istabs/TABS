@@ -238,3 +238,63 @@ test('a file to download has its name and text', async () => {
   const w = await world(); w.a.download('tasks.ics', 'text/calendar', 'BEGIN');
   assert.deepEqual(w.files, [['tasks.ics', 'blob:BEGIN']]);
 });
+
+// @relation(ALR-0004, scope=function)
+test('the storage fails once and works again: a minute later what this page noted is kept, with what another page did', async () => {
+  for (const fail of ['open', 'write']) {
+    const w = await world({ tasks: [task('a', 5), task('b', 5), task('c', 300)] });
+    w.focused = false;
+    w.db.fail = fail; await w.at(5); await w.fire();
+    await w.a.dismiss(['a']); await w.a.choose('all', 0);
+    assert.equal(w.db.data.get('alerts:f').whose, 'mine', fail);
+    w.db.fail = null;
+    await w.look(); assert.equal(w.db.data.get('alerts:f').whose, 'mine', 'not tried at every look');
+    const theirs = structuredClone(w.db.data.get('alerts:f')); theirs.state.dismissed.b = later(6); w.db.data.set('alerts:f', theirs);
+    await w.at(66); await w.fire();
+    const kept = w.db.data.get('alerts:f');
+    assert.deepEqual([kept.whose, kept.before, Object.keys(kept.state.dismissed).sort(), Object.keys(kept.state.shown).length], ['all', 0, ['a', 'b'], 2], fail);
+    assert.deepEqual(w.db.data.get('alerts').alerts.map((x) => x.task), ['c'], 'the worker knows it too');
+    const other = await world({ tasks: [task('a', 5), task('b', 5)], db: w.db, open: false });
+    await other.at(70); await other.a.open(other.folder); await tick();
+    assert.deepEqual([w.shown.length, texts(other), w.errors], [2, [], []], 'nothing twice');
+  }
+});
+
+// @relation(ALR-0004, scope=function)
+test('the storage fails while the folder opens: the choices kept before are not lost', async () => {
+  const one = await world({ tasks: [task('a', 5)] });
+  await one.a.choose('assigned', 10);
+  one.db.fail = 'open';
+  const w = await world({ tasks: [task('a', 5)], db: one.db });
+  w.db.fail = null; await w.at(61); await w.fire(); await w.fire();
+  assert.deepEqual([w.a.view().whose, w.a.view().before, w.db.data.get('alerts:f').whose], ['assigned', 10, 'assigned']);
+});
+
+// @relation(ALR-0008, scope=function)
+test('the tasks change while the look waits for the storage: what was counted as shown is shown, once', async () => {
+  const w = await world({ tasks: [task('a', 5), task('b', 5)] });
+  await w.at(5);
+  const looking = w.a.look();
+  w.set([task('a', 5, { title: 'Renamed' }), task('b', 5, { status: 'done' }), task('c', 90)]);
+  await looking; await tick();
+  assert.deepEqual(texts(w), ['Reminder: Renamed']);
+});
+
+// @relation(ALR-0008, scope=function)
+test('a hidden page leaves the notification another page shows of a task it does not know; seen, it knows', async () => {
+  const w = await world({ tasks: [task('a', 5)] });
+  w.visible = w.focused = false;
+  w.notices.push({ data: { folder: 'f', key: 'new@' + later(3) }, close() { w.notices = w.notices.filter((x) => x !== this); } });
+  await w.look(); assert.equal(w.notices.length, 1);
+  await w.at(5); await w.fire(); assert.equal(w.notices.length, 2);
+  w.set([]); await w.look(); assert.deepEqual(w.notices.map((n) => n.data.key), ['new@' + later(3)], 'its own it closes');
+  w.visible = true; await w.look(); assert.equal(w.notices.length, 0);
+});
+
+// @relation(ALR-0008, scope=function)
+test('an error in the work of each minute does not stop the reminders', async () => {
+  const w = await world({ tasks: [task('a', 5)] });
+  Object.defineProperty(w, 'minutes', { get() { throw new Error('minute'); }, set() {} });
+  await w.at(5); await w.fire();
+  assert.deepEqual([texts(w), w.errors.map((e) => e.message)], [['Reminder: T a'], ['minute']]);
+});

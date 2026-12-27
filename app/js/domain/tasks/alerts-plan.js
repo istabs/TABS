@@ -74,6 +74,10 @@
   // device began to alert.
   function momentOf(a, state) { return state.snoozed[a.key] || (state.since && a.at < state.since ? null : a.at); }
 
+  // When the person last dealt with the task, '' for never. The state is a plain object, as IndexedDB gives it back, and a
+  // task may be called `constructor`.
+  function dismissedAt(state, task) { return Object.prototype.hasOwnProperty.call(state.dismissed, task) ? state.dismissed[task] : ''; }
+
   // An alert is shown once, when its moment comes or as soon after it as the application runs; put off, once more at the
   // moment it was put off to. Of several of one task that passed meanwhile only the last is shown.
   // @relation(ALR-0004, scope=function)
@@ -87,7 +91,7 @@
         if (!out.next || at < out.next) out.next = at;
         return;
       }
-      if ((shown && shown >= at) || state.dismissed[a.task] >= at) {
+      if ((shown && shown >= at) || dismissedAt(state, a.task) >= at) {
         if (!(last.get(a.task) >= at)) last.set(a.task, at);
         return;
       }
@@ -107,8 +111,8 @@
     return out;
   }
 
-  // The last alert that came due of each task, unless the person dealt with it: opened the task from it, dismissed it or
-  // put it off. Shown or not: a notification that nobody saw still waits here.
+  // The last alert that came due of each task, unless the person dealt with it: dismissed it or put it off (opening
+  // the task from it does not). Shown or not: a notification that nobody saw still waits here.
   // @relation(ALR-0007, scope=function)
   function waiting(alerts, state, now) {
     now = U.instantOf(new Date(now));
@@ -117,7 +121,7 @@
       var at = momentOf(a, state), known = last.get(a.task);
       if (at && at <= now && !(known && known.at > at)) last.set(a.task, { alert: a, at: at });
     });
-    return inOrder(Array.from(last.values()).filter(function (x) { return !(state.dismissed[x.alert.task] >= x.at); }));
+    return inOrder(Array.from(last.values()).filter(function (x) { return !(dismissedAt(state, x.alert.task) >= x.at); }));
   }
   // @relation(ALR-0007, scope=function)
   function coming(alerts, state, now) {
@@ -191,5 +195,5 @@
   // @relation(ALR-0008, scope=function)
   function dueText(a) { return a.due ? 'Due ' + D.plain(a.due) + (a.due_time ? ', ' + a.due_time : '') : 'Reminder'; }
 
-  return { plan: plan, ofPerson: ofPerson, check: check, waiting: waiting, coming: coming, dismiss: dismiss, dueText: dueText, momentOf: momentOf, newState: newState, shown: shown, snooze: snooze, prune: prune, counts: counts, remindersOf: remindersOf };
+  return { plan: plan, ofPerson: ofPerson, check: check, waiting: waiting, coming: coming, dismissedAt: dismissedAt, dismiss: dismiss, dueText: dueText, momentOf: momentOf, newState: newState, shown: shown, snooze: snooze, prune: prune, counts: counts, remindersOf: remindersOf };
 });

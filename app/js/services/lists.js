@@ -73,11 +73,12 @@
   // @relation(LST-0003, scope=function)
   // @relation(STO-0022, scope=function)
   // @relation(STO-0030, scope=function)
-  async function delete_list(repo, actor, id) {
+  async function delete_list(repo, actor, id, seen) {
     C.need(actor, 'admin');
     await C.reread(repo);
     var m = repo.model, self = C.existing(repo, m, 'list', id, 'list');
     if (!self) throw C.ServiceError('That list no longer exists.', { name: 'NotFound' });
+    C.unchanged(repo, 'lists', null, seen, "The file of '" + self.name + "'");
     C.needReadable(repo, m, ['task'], "'" + self.name + "'");
     var tasks = m.refs.tasksOfList.list(self.id).map(function (t) { return m.task.get(t); });
     if (tasks.length) {
