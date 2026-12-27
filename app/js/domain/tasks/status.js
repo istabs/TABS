@@ -46,5 +46,17 @@
     return whose !== 'assigned' && (!t.assignee || !m.person.has(t.assignee));
   }
 
-  return { today: today, isOpen: isOpen, momentBefore: momentBefore, dueMoment: dueMoment, dueState: dueState, concerns: concerns };
+  // How many open tasks of `person` (or of nobody: 'mine' above) there are to do now: {overdue, today}. What the menubar
+  // shows beside Today, and what that page must list (UI-0031).
+  // @relation(UI-0031, scope=function)
+  function counts(m, person, now) {
+    var n = { overdue: 0, today: 0 };
+    m.tasks.forEach(function (t) {
+      var s = dueState(m, t, now);
+      if ((s === 'overdue' || s === 'today') && concerns(m, t, person, 'mine')) n[s]++;
+    });
+    return n;
+  }
+
+  return { counts: counts, today: today, isOpen: isOpen, momentBefore: momentBefore, dueMoment: dueMoment, dueState: dueState, concerns: concerns };
 });

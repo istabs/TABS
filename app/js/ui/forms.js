@@ -14,6 +14,7 @@
  *                                  form of its own with data-confirm; opts: {form, canDelete, deleteMessage}
  *   values(form)                   {name: value} of a form of the page (browser): text as typed, a checkbox
  *                                  present only when ticked, a multiple select as a list
+ *   changes(form, also)            {name: value} of the fields changed since the form was drawn (browser)
  *   keepStored(options, stored, labelOf)  the choices with the stored links that are not among them (STO-0040)
  */
 // @relation(UI-0010, scope=file)
@@ -121,5 +122,25 @@ ${opts.canDelete ? html`<form id="record-delete-form" method="post" data-form="d
     return out;
   }
 
-  return { BLANK: BLANK, field: field, form: form, names: names, actions: actions, values: values, keepStored: keepStored };
+  // Browser: the fields the person changed since the form was drawn, {name: value}, with false for a box unticked and
+  // `also` (names) counted as changed. What a form drawn again over a newer record puts back (UI-0032).
+  // @relation(UI-0032, scope=function)
+  function changes(formEl, also) {
+    var now = values(formEl), out = {};
+    Array.prototype.forEach.call(formEl.elements, function (el) {
+      if (!el.name || el.disabled || el.type === 'submit' || el.type === 'button') return;
+      var changed = el.type === 'checkbox' || el.type === 'radio' ? el.checked !== el.defaultChecked
+        : el.tagName === 'SELECT' ? selectChanged(el) : el.value !== el.defaultValue;
+      if (changed || (also && also.indexOf(el.name) >= 0)) out[el.name] = Object.prototype.hasOwnProperty.call(now, el.name) ? now[el.name] : false;
+    });
+    return out;
+  }
+  // A select whose markup selects nothing shows its first choice: that is what it was.
+  function selectChanged(el) {
+    var options = Array.prototype.slice.call(el.options), was = options.filter(function (o) { return o.defaultSelected; });
+    if (!was.length && !el.multiple) was = options.slice(0, 1);
+    return options.some(function (o) { return o.selected !== (was.indexOf(o) >= 0); });
+  }
+
+  return { changes: changes, BLANK: BLANK, field: field, form: form, names: names, actions: actions, values: values, keepStored: keepStored };
 });

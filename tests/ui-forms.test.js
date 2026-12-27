@@ -101,3 +101,19 @@ test('keepStored: the stored ids that are not among the choices are added once, 
   assert.deepEqual(F.keepStored(options, 'z', () => null), [options[0], { value: 'z', label: 'z (not found)' }]);
   assert.equal(options.length, 1, 'the choices given are not changed');
 });
+
+// @relation(UI-0032, scope=function)
+test('changes: the fields the person changed, an unticked box as false, a select whose markup selects nothing', () => {
+  const o = (value, was, now) => ({ value, defaultSelected: was, selected: now });
+  const el = (name, more) => Object.assign({ name, type: 'text', tagName: 'INPUT', value: 'a', defaultValue: 'a' }, more);
+  const sel = (name, options, multiple) => ({ name, type: 'select', tagName: 'SELECT', multiple: !!multiple, options, value: (options.find((x) => x.selected) || {}).value });
+  const form = { elements: [el('same'), el('text', { value: 'b' }), el('emptied', { value: '' }), el('', { value: 'b' }), el('off', { value: 'b', disabled: true }),
+    el('go', { type: 'submit', value: 'b' }),
+    el('ticked', { type: 'checkbox', checked: true, defaultChecked: false, value: 'on' }), el('unticked', { type: 'checkbox', checked: false, defaultChecked: true, value: 'on' }),
+    el('left', { type: 'checkbox', checked: true, defaultChecked: true, value: 'on' }),
+    sel('first', [o('1', false, true), o('2', false, false)]), sel('chosen', [o('1', false, false), o('2', false, true)]), sel('kept', [o('1', false, false), o('2', true, true)]),
+    sel('many', [o('1', true, true), o('2', false, true)], true), sel('none', [o('1', false, false)], true)] };
+  assert.deepEqual(F.changes(form), { text: 'b', emptied: '', ticked: 'on', unticked: false, chosen: '2', many: ['1', '2'] });
+  assert.equal(F.changes(form, ['same', 'gone']).same, 'a', 'changed before the form was drawn again');
+  assert.deepEqual(F.changes({ elements: [] }, ['x']), {});
+});

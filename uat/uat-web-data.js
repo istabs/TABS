@@ -33,7 +33,13 @@ window.UAT_DATA = {
           expected: "Today says 0 tasks, 0 lists and 3 people, and no problem shows in the header." },
         { id: "WEB-STO-008", title: "A file in another encoding",
           steps: ["In a copy of the example folder, open tasks/items/1.toml in a text editor, write ação in its title and save it with the encoding Windows 1252 or ISO 8859-1", "Choose that folder and press the problems link in the header", "Save the file again as UTF-8 and go back to the page"],
-          expected: "The list says that tasks/items/1.toml is not UTF-8 text. After saving it as UTF-8 the problem is gone." }
+          expected: "The list says that tasks/items/1.toml is not UTF-8 text. After saving it as UTF-8 the problem is gone." },
+        { id: "WEB-STO-009", title: "A change made elsewhere is shown",
+          steps: ["Choose a copy of the example folder", "In a text editor, write a wrong day (2027-02-30) as the due date of tasks/items/5.toml and save", "Go back to the page", "Correct the day, save and go back again"],
+          expected: "Without reloading, a notice says that the folder changed and the header shows 1 problem; after the correction it is gone." },
+        { id: "WEB-STO-010", title: "Who am I?",
+          steps: ["In a copy of the example folder, choose CSA, then JPM, then RMS in the header", "Reload the page"],
+          expected: "The header says Administrator, Editor and Viewer in turn; the last choice is kept after reloading. No file of the folder has changed." }
       ]
     },
     {
@@ -48,7 +54,16 @@ window.UAT_DATA = {
           expected: "Each entry shows its placeholder with the milestone; #/nothing says Not found." },
         { id: "WEB-UI-003", title: "Install and open offline",
           steps: ["Served by npm start, install the app from the address bar", "Stop the server and open the installed app"],
-          expected: "The app has the TABS icon and opens to its start page without the server." }
+          expected: "The app has the TABS icon and opens to its start page without the server." },
+        { id: "WEB-UI-004", title: "What there is to do now",
+          steps: ["Open the demonstration", "Choose JPM, then nobody (Who am I?) in the header", "Point at the number beside Today"],
+          expected: "The number beside Today is red, changes with the person, and its tip says how many tasks are overdue and how many are due today." },
+        { id: "WEB-UI-005", title: "Close the folder",
+          steps: ["With a folder open, open Settings and press Close this folder"],
+          expected: "The start page shows, offering to reopen the folder by its name." },
+        { id: "WEB-UI-006", title: "A narrow window",
+          steps: ["Open the demonstration and make the window as narrow as a phone"],
+          expected: "The menu wraps onto more lines and nothing scrolls sideways." }
       ]
     }
   ]

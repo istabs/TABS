@@ -59,3 +59,15 @@ test('whose a task is: mine and of nobody, only mine, everybody\'s; nobody chose
   assert.deepEqual(of('all'), [true, true, true, true]);
   assert.deepEqual(of('mine', null), [true, true, true, true]);
 });
+
+// @relation(UI-0031, scope=function)
+test('counts: overdue and due today, of the person and of nobody; done, archived, undated and later ones are not', () => {
+  const now = '2027-01-08T10:00:00Z';
+  assert.deepEqual(S.counts(model([]), null, now), { overdue: 0, today: 0 });
+  const m = model([{ id: 'a', due: '2027-01-07', assignee: '1' }, { id: 'b', due: '2027-01-08' }, { id: 'c', due: '2027-01-08', due_time: '09:59', assignee: '2' },
+    { id: 'd', due: '2027-01-09' }, { id: 'e' }, { id: 'f', due: '2027-01-07', status: 'done' }, { id: 'g', due: '2027-01-07', archived: true },
+    { id: 'h', due: '2027-01-08', assignee: 'gone' }], { people: ['1', '2'] });
+  assert.deepEqual(S.counts(m, null, now), { overdue: 2, today: 2 });
+  assert.deepEqual(S.counts(m, '1', now), { overdue: 1, today: 2 });
+  assert.deepEqual(S.counts(m, '2', now), { overdue: 1, today: 2 });
+});

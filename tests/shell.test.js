@@ -133,7 +133,7 @@ test('the page has the menubar and the places the shell fills', () => {
   const nav = /<nav class="main-nav" id="main-nav" hidden>([\s\S]*?)<\/nav>/.exec(html)[1];
   assert.deepEqual([...nav.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[1], m[2]]),
     [['#/', 'Today'], ['#/upcoming', 'Upcoming'], ['#/tasks', 'Tasks'], ['#/board', 'Board'], ['#/calendar', 'Calendar'], ['#/settings', 'Settings']]);
-  for (const id of ['tenant', 'who', 'problems-link', 'banner', 'messages', 'view']) assert.match(html, new RegExp('id="' + id + '"'), id);
+  for (const id of ['tenant', 'who', 'problems-link', 'banner', 'messages', 'view', 'update', 'nav-today']) assert.match(html, new RegExp('id="' + id + '"'), id);
   assert.match(html, /data-theme-select/);
 });
 

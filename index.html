@@ -27,7 +27,7 @@
   <span class="tenant" id="tenant" hidden></span>
   <!-- @relation(UI-0020, scope=line) -->
   <nav class="main-nav" id="main-nav" hidden>
-    <a href="#/">Today</a>
+    <a href="#/" id="nav-today">Today</a><!-- @relation(UI-0031, scope=line) -->
     <a href="#/upcoming">Upcoming</a>
     <a href="#/tasks">Tasks</a>
     <a href="#/board">Board</a>
@@ -70,6 +70,7 @@
 <script src="app/js/domain/tasks/filters.js" defer></script>
 <script src="app/js/domain/tasks/board.js" defer></script>
 <script src="app/js/domain/tasks/calendar.js" defer></script>
+<script src="app/js/domain/tasks/demo-dates.js" defer></script>
 <script src="app/js/services/common.js" defer></script>
 <script src="app/js/services/settings.js" defer></script>
 <script src="app/js/services/people.js" defer></script>
@@ -82,10 +83,12 @@
 <script src="app/js/ui/html.js" defer></script>
 <script src="app/js/ui/router.js" defer></script>
 <script src="app/js/ui/who.js" defer></script>
+<script src="app/js/ui/errors.js" defer></script>
 <script src="app/js/ui/forms.js" defer></script>
 <script src="app/js/ui/dialog.js" defer></script>
 <script src="app/js/ui/detail-panel.js" defer></script>
 <script src="app/js/ui/folders.js" defer></script>
+<script src="app/js/ui/pages/shell-pages.js" defer></script>
 <script src="app/js/main.js" defer></script>
 <script src="app/js/sw-register.js" defer></script>
 </body>

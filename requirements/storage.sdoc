@@ -336,6 +336,16 @@ show who is chosen and that person's role, as the original shows the person sign
 <<<
 
 [REQUIREMENT]
+UID: STO-0034
+TITLE: The problems of the folder can be seen from every page
+STATEMENT: >>>
+When the data folder has problems (STO-0014), the menubar of every page shall show how many,
+marked when one is an error, and lead to a page that lists each with its level, its file, the
+place in the file and the message, errors first, every value shown as text. The list shall
+follow the folder as it is read again.
+<<<
+
+[REQUIREMENT]
 UID: STO-0035
 TITLE: A change made elsewhere is shown when the window gets the focus
 STATEMENT: >>>
@@ -439,4 +449,15 @@ A form shall be able to keep the text of the file it was drawn from and give it 
 save. When the system knows another text of that file by then, because another action or the
 window getting the focus read the folder again, the save shall write nothing and ask, as for
 a file changed elsewhere (STO-0006), whether to reload or to overwrite.
+<<<
+
+[REQUIREMENT]
+UID: STO-0046
+TITLE: The demonstration is always about today
+STATEMENT: >>>
+The dates and moments of the example data shall be moved when the demonstration opens, all by
+the same number of days, so that it always has tasks that are overdue, due today and to come.
+The clock times stay as written, the days of a repetition follow its dates, and no file of the
+example gets a problem from it. When the example gives roles, the demonstration shall start as
+one of its administrators, until the person chooses someone else in "Who am I?".
 <<<
