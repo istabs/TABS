@@ -135,6 +135,18 @@ ${opts.canDelete ? html`<form id="record-delete-form" method="post" data-form="d
     });
     return out;
   }
+  // Browser: puts values changed() gave back into the same form drawn again.
+  // @relation(UI-0032, scope=function)
+  function putBack(formEl, given) {
+    Array.prototype.forEach.call(formEl.elements, function (el) {
+      if (!el.name || el.disabled || !Object.prototype.hasOwnProperty.call(given, el.name)) return;
+      var v = given[el.name];
+      if (el.type === 'checkbox') el.checked = v !== false;
+      else if (el.type === 'radio') el.checked = el.value === v;
+      else if (el.tagName === 'SELECT' && el.multiple) Array.prototype.forEach.call(el.options, function (o) { o.selected = list(v).indexOf(o.value) >= 0; });
+      else el.value = str(v);
+    });
+  }
   // A select whose markup selects nothing shows its first choice: that is what it was.
   function selectChanged(el) {
     var options = Array.prototype.slice.call(el.options), was = options.filter(function (o) { return o.defaultSelected; });
@@ -142,5 +154,5 @@ ${opts.canDelete ? html`<form id="record-delete-form" method="post" data-form="d
     return options.some(function (o) { return o.selected !== (was.indexOf(o) >= 0); });
   }
 
-  return { changes: changes, BLANK: BLANK, field: field, form: form, names: names, actions: actions, values: values, keepStored: keepStored };
+  return { changes: changes, putBack: putBack, BLANK: BLANK, field: field, form: form, names: names, actions: actions, values: values, keepStored: keepStored };
 });

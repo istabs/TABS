@@ -32,6 +32,7 @@ test('the manifest is a standalone application started from its own folder', () 
   assert.deepEqual([m.name, m.start_url, m.scope, m.display], ['TABS', './', './', 'standalone']);
 });
 
+// @relation(PWA-0001, scope=function)
 test('the manifest icons exist with the declared size, 192 and 512, one of them maskable', () => {
   const m = JSON.parse(read('manifest.webmanifest'));
   const sizes = new Set(m.icons.map((i) => i.sizes));
@@ -99,9 +100,10 @@ function worker(network, keys, have) {
     install: () => life('install'),
     activate: () => life('activate'),
     message(data, ports) { listeners.message({ data, ports }); },
-    get(url, method) {
+    get(url, method, mode) {
       let answer = null;
-      listeners.fetch({ request: { url, method: method || 'GET' }, respondWith: (p) => { answer = p; } });
+      this.more = null;
+      listeners.fetch({ request: { url, method: method || 'GET', mode }, respondWith: (p) => { answer = p; }, waitUntil: (p) => { this.more = p; } });
       return answer;
     }
   };
@@ -353,7 +355,7 @@ test('woken by the browser: what came due while no page was open is shown once; 
   w.db.data.get('alerts:f').state.shown[list[1].key] = moment(-5);
   assert.equal(await w.fire('periodicsync', { tag: 'another' }), false);
   assert.equal(await w.fire('periodicsync', { tag: 'tabs-alerts' }), true);
-  assert.deepEqual(plain(w.shown.map(([title, o]) => [title, o.data])), [['T a', { folder: 'f', demo: false, hash: '#/tasks/a', key: list[0].key }]]);
+  assert.deepEqual(plain(w.shown.map(([title, o]) => [title, o.data])), [['T a', { folder: 'f', demo: false, hash: '#/tasks/a', key: list[0].key, alert: list[0] }]]);
   await w.fire('periodicsync', { tag: 'tabs-alerts' });
   assert.equal(w.shown.length, 1);
   assert.equal(w.db.data.get('alerts:f').whose, 'all', 'the choices of the person stay');
@@ -425,4 +427,71 @@ test('Snooze: by the page that shows the folder; with none open, kept for ten mi
   assert.deepEqual([d.db.writes, d.windows], [0, []]);
   await click(d, { folder: 'f', demo: false, hash: '#/alerts' }, 'snooze');
   assert.deepEqual(d.windows, ['https://example.org/app/#/alerts']);
+});
+
+// ---- the findings of the M8 audit
+
+// @relation(SEC-0006, scope=function)
+test('Open follows only an address of the application, whatever the notification carries', async () => {
+  for (const hash of ['../other/', 'https://evil.example/', '#x', undefined, 5, { indexOf: () => 0 }]) {
+    const w = worker(true);
+    await click(w, Object.assign({}, DATA, { hash }));
+    assert.deepEqual(w.windows, ['https://example.org/app/#/'], String(hash));
+    const page = client(w, 'https://example.org/app/', 'here');
+    await click(w, Object.assign({}, DATA, { hash }));
+    assert.deepEqual(page.got, [{ tabs: 'open', hash: '#/' }]);
+  }
+});
+
+// @relation(ALR-0007, scope=function)
+test('Snooze with no page open: shown again once its ten minutes passed, though the page had taken it out of the snapshot', async () => {
+  const w = worker(true), a = due('a', -5);
+  w.db.data.set('alerts', { folder: 'f', alerts: [due('b', 600)] });
+  w.db.data.set('alerts:f', memory(moment(-600)));
+  w.db.data.get('alerts:f').state.shown[a.key] = moment(-5);
+  await click(w, Object.assign({}, DATA, { key: a.key, alert: a }), 'snooze');
+  await w.fire('periodicsync', { tag: 'tabs-alerts' });
+  assert.deepEqual(w.shown, []);
+  w.db.data.get('alerts:f').state.snoozed[a.key] = moment(-1); // the ten minutes passed
+  w.db.data.get('alerts:f').state.dismissed.a = moment(-11);
+  await w.fire('periodicsync', { tag: 'tabs-alerts' }); await w.fire('periodicsync', { tag: 'tabs-alerts' });
+  assert.deepEqual(plain(w.shown.map(([title]) => title)), ['T a']);
+});
+
+test('a file of a neighbour folder of the same length is not answered nor kept', () => {
+  const w = worker(true);
+  for (const p of ['/xyz/index.html', '/ap/xindex.html', '/']) assert.equal(w.get('https://example.org' + p), null, p);
+});
+
+// @relation(UI-0029, scope=function)
+test('files gone from the cache are fetched again when the page is opened, only while the server has this version', async () => {
+  const build = stamp.written().sw, app = 'https://example.org/app/', files = stamp.files().length;
+  const open = async (text, have) => {
+    const w = worker(text === null ? false : { text: async () => text }, [], have);
+    const page = w.get(app, 'GET', 'navigate');
+    if (page) await page.catch(() => {});
+    await w.more;
+    return w;
+  };
+  const some = await open("TABS.build = '" + build + "';", ALL);
+  assert.equal(some.added.length, files - ALL.length);
+  assert.ok(some.added.every((r) => r.cache === 'reload'));
+  assert.equal((await open("TABS.build = 'other';", ALL)).added.length, 0, 'another version on the server');
+  assert.equal((await open(null, ALL)).added.length, 0, 'offline');
+  const whole = worker(true, [], ALL); // any other request does not look
+  await whole.get(app + 'index.html'); assert.equal(whole.more, null);
+});
+
+// @relation(PWA-0001, scope=function)
+test('the script that draws the icons needs no package and gives the same pictures again', () => {
+  const src = read('tools/gen-icons.js');
+  assert.deepEqual([...src.matchAll(/require\('([^']+)'\)/g)].map((m) => m[1]).filter((m) => !m.startsWith('node:')), []);
+  const before = ['favicon-32.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'favicon.svg'].map((f) => fs.readFileSync(path.join(__dirname, '../assets/icons', f)));
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'tabs-icons-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'tools')); fs.mkdirSync(path.join(dir, 'assets/icons'), { recursive: true });
+    fs.copyFileSync(path.join(__dirname, '../tools/gen-icons.js'), path.join(dir, 'tools/gen-icons.js'));
+    require('node:child_process').execFileSync(process.execPath, [path.join(dir, 'tools/gen-icons.js')], { cwd: dir });
+    for (const [i, f] of ['favicon-32.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'favicon.svg'].entries()) assert.ok(before[i].equals(fs.readFileSync(path.join(dir, 'assets/icons', f))), f);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

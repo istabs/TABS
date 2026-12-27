@@ -79,7 +79,7 @@ ${more ? html`<p><a href="${ctx.href('tasks:list', {}, { status: c.status, q: q.
   }
 
   async function moveTo(ctx, el, id, to) {
-    var r = await ctx.run(function (repo) { return V.move_task(repo, ctx.actor, id, to.status, to.before); });
+    var r = await ctx.run(function (repo) { return V.move_task(repo, ctx.actor, id, to.status, to.before, ctx.shown('task', id)); });
     if (!r) return;
     if (r.undo) TV.completed(ctx, r); else ctx.done();
     TV.keepFocus(el, 'card-' + id);

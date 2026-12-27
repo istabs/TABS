@@ -35,7 +35,13 @@ This needs TABS opened from an address (`npm start`, or a site with https). Open
 
 ## How punctual it is
 
-With TABS open, a reminder comes at its moment. In a tab that has been in the background for some minutes, browsers slow the clock and it can come up to a minute late. A browser that saves memory or battery can put such a tab to sleep: then the reminder comes when you go back to it.
+With TABS open, a reminder comes at its moment. While its window is hidden it does not read the folder again: what others change meanwhile is known when you go back to it, so a task completed elsewhere may still remind you, and one added elsewhere may not.
+
+A task added after the moment its reminder would have come does not remind: with *Remind before: 1 day*, one added today for tomorrow morning gives no reminder. Give it a reminder of its own.
+
+A reminder at a moment, in a task that repeats, keeps its time of day; if that time does not exist on one of the dates (the night the clock goes forward), it moves one hour later and stays there.
+
+In a tab that has been in the background for some minutes, browsers slow the clock and it can come up to a minute late. A browser that saves memory or battery can put such a tab to sleep: then the reminder comes when you go back to it.
 
 ## The calendar file
 
@@ -43,10 +49,14 @@ With TABS open, a reminder comes at its moment. In a tab that has been in the ba
 
 - It holds the open tasks with a due date, as events (all day when there is no time) or as to-dos.
 - A task that repeats from its due date repeats in the calendar on the same dates. One that repeats from its completion shows only the date it has now, and so do all to-dos.
+- A reminder at a moment comes, for a task that repeats, as long before each date.
+- It is not written to the data folder while a file it needs is not understood (*Problems* says which).
 - The file is a picture of the tasks when it was made. Make it again after the tasks change: a task completed later stays in the calendar until then.
 - Some programs, Google Calendar among them, may leave out the alarms of an imported file and use their own.
 - The alarm of a task without a due time can come one hour early or late on a day when the clock changes.
 
 ## What stays in the browser
+
+If the browser's storage is full or does not answer, TABS remembers by itself while it is open, and tries again every minute.
 
 The choices of this device, which reminders it showed and, once notifications are allowed, the titles and dates of the coming ones, so that they can show while TABS is closed. Notifications show the title of the task: on a shared or locked screen, others can read it. To remove all of it, clear the data of the site in the browser.

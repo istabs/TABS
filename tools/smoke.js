@@ -195,6 +195,22 @@ async function main() {
       if (hash === '#/calendar') ok('month and week on a phone', await val("document.querySelectorAll('.calendar-span a').length && document.querySelector('.calendar-span').getClientRects().length > 0"), true);
       if (/board|calendar$|alerts/.test(hash)) await shot('narrow-' + hash.slice(2));
     }
+    await send('Emulation.clearDeviceMetricsOverride');
+
+    // several forms on a page: saving one keeps what is typed in another (UI-0032)
+    await go('#/settings');
+    const typed = "document.querySelector('#view [name=organisation]')";
+    await val(`(() => { const e = ${typed}; e.value = 'Typed'; e.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    const forms = await val("[...document.querySelectorAll('#view form[data-form]')].map((f) => f.dataset.form)");
+    await val("document.querySelector('#view form[data-form]:not(:has([name=organisation]))').requestSubmit()");
+    await sleep(400);
+    ok('kept while another form is saved', [forms.length > 1, await val(typed + '.value'), await val('TABS.shell.dirty')], [true, 'Typed', true]);
+    await val('TABS.shell.dirty = false');
+
+    // the start view: nothing of the folder is left in the header (UI-0020)
+    await send('Page.navigate', { url: url.replace('?demo', '') });
+    await sleep(800);
+    ok('the start view shows no menu', await val("['main-nav', 'who', 'bell', 'tenant', 'problems-link'].filter((i) => document.getElementById(i).getClientRects().length)"), []);
     ok('console and security policy', problems, []);
   } finally {
     if (ws) ws.close();

@@ -205,8 +205,8 @@ test('the demonstration of the real example data opens with no error', async () 
 });
 
 // A file of the folder replaced by a folder of the same name. The browser answers TypeMismatchError
-// for the file asked of it; the storage reads that as "no such file", so the repository's check before a save sees
-// the file as changed (gone) and asks, and nothing is written over the folder.
+// for the file asked of it; the storage reads that as "no such file", so the repository's check before a save finds
+// the problem of the folder and says it, and nothing is written over it.
 // @relation(STO-0006, scope=function)
 test('folder: a file replaced by a folder of the same name reads as no file; nothing is written over it', async () => {
   const mismatch = () => Object.assign(new Error('a folder'), { name: 'TypeMismatchError' });
@@ -226,7 +226,7 @@ test('folder: a file replaced by a folder of the same name reads as no file; not
   delete mem.files['people.toml'];
   mem.files['people.toml/inside.toml'] = { text: 'x', lastModified: 9 };
   await assert.rejects(repo.save([{ kind: 'people', data: { titles: [], people: [{ id: '1', ref: 'A' }] } }]),
-    (e) => e instanceof RepoError && e.code === 'conflict' && e.paths.join() === 'people.toml');
+    (e) => e instanceof RepoError && e.code === 'blocked' && /is a folder/.test(e.message));
   assert.equal(mem.files['people.toml'], undefined);
 });
 

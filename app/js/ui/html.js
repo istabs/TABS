@@ -44,13 +44,15 @@
   function SafeAttr(text) { this.text = text; }
   SafeAttr.prototype.toString = function () { return this.text; };
   function attr(name, value) {
-    if (!/^[a-zA-Z_:][-a-zA-Z0-9_:.]*$/.test(name) || /^on/i.test(name)) throw new Error('attr: not an attribute name: ' + name);
+    if (!/^[a-zA-Z_:][-a-zA-Z0-9_:.]*$/.test(name) || /^(?:on.*|style|srcdoc)$/i.test(name)) throw new Error('attr: not an attribute name: ' + name);
     if (value === null || value === undefined || value === false || value === '') return new SafeAttr('');
     if (value === true) return new SafeAttr(' ' + name);
     var v = isSafe(value) ? value.text : String(value);
-    if (URL_ATTRS.test(name)) v = safeUrl(v, name.toLowerCase() === 'src' ? 'src' : 'href');
+    if (URL_ATTRS.test(name)) v = safeUrl(v, kindOf(name));
     return new SafeAttr(' ' + name + '="' + escape(v) + '"');
   }
+  // What loads by itself may come only from the application (and blob:); what the person follows, from more.
+  function kindOf(name) { return /^(?:src|srcset|poster)$/i.test(name) ? 'src' : 'href'; }
   function raw(text) { return new SafeHtml(text === null || text === undefined ? '' : text); }
 
   var ENTITY = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -132,7 +134,7 @@
   // A value at the start of an address (after `prefix`, slashes only), checked with what is before it: one the check
   // refuses gives nothing, or the rest of it.
   function urlValue(value, ctx) {
-    var kind = ctx.attr === 'src' ? 'src' : 'href';
+    var kind = kindOf(ctx.attr);
     var s = isSafe(value) ? value.text : String(value);
     if (!ctx.prefix) return escape(safeUrl(s, kind));
     return safeUrl(ctx.prefix + s, kind) === BLOCKED ? '' : escape(s);

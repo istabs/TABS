@@ -63,7 +63,16 @@ window.UAT_DATA = {
           expected: "The start page shows, offering to reopen the folder by its name." },
         { id: "WEB-UI-006", title: "A narrow window",
           steps: ["Open the demonstration and make the window as narrow as a phone"],
-          expected: "The menu wraps onto more lines and nothing scrolls sideways." }
+          expected: "The menu wraps onto more lines and nothing scrolls sideways." },
+        { id: "WEB-UI-007", title: "A question and the Back button",
+          steps: ["In the demonstration open one task, then another, and press Delete", "With the question open, press the Back button of the browser"],
+          expected: "The question closes and the first task shows. Both tasks are still in Tasks." },
+        { id: "WEB-UI-008", title: "Several forms in Settings",
+          steps: ["In the demonstration, in Settings, type another name for the organisation and do not save it", "Change Remind before and save it", "Press Close this folder"],
+          expected: "The name typed is still there after the save, and closing asks before losing it." },
+        { id: "WEB-UI-009", title: "After closing a folder",
+          steps: ["Open a folder, then Settings, Close this folder"],
+          expected: "The start page shows the name TABS, the version and the theme in the header: no menu, no bell and no Who am I?" }
       ]
     },
     {
@@ -165,7 +174,10 @@ window.UAT_DATA = {
           expected: "The open tasks with a due date are in the calendar with their alarms; the folder has tasks/calendar.ics, and the second time the page says it already says the same." },
         { id: "WEB-ALR-008", title: "With the application closed",
           steps: ["In the installed application, with notifications allowed, add a task with a reminder in one hour and close it", "Leave the computer on until the next day"],
-          expected: "The notification may come some hours late, or only when the application is opened again; it does not come twice." }
+          expected: "The notification may come some hours late, or only when the application is opened again; it does not come twice." },
+        { id: "WEB-ALR-009", title: "The calendar and a file with a problem",
+          steps: ["In a copy of the example folder, change schema = 1 to schema = 9 in one file of tasks/items", "In Alerts press Save in the data folder", "Undo the change and press it again"],
+          expected: "The first time nothing is saved and the message names the file; the second time tasks/calendar.ics is saved." }
       ]
     },
     {
@@ -183,7 +195,10 @@ window.UAT_DATA = {
           expected: "Both are reported: the first is not read, the second is read and called a likely copy." },
         { id: "WEB-SYN-004", title: "A disconnected drive",
           steps: ["Open a folder on a network or removable drive, disconnect it and wait three minutes, then reconnect"],
-          expected: "One message says the folder could not be read; the page keeps showing the tasks and carries on after." }
+          expected: "One message says the folder could not be read; the page keeps showing the tasks and carries on after." },
+        { id: "WEB-SYN-005", title: "A task changed while the page showed it",
+          steps: ["Open a folder and go to Tasks; put the keyboard in Search", "Change the title of a listed task in a text editor and save, then click on the TABS window without leaving Search", "Tick that task"],
+          expected: "Nothing is completed: a message says that the task was changed, and the list shows its new title. A second tick completes it." }
       ]
     }
   ]

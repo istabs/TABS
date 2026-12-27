@@ -48,11 +48,11 @@ test('ContractMgr2 opens a folder that also has the tasks of TABS with no proble
 
 // What "Plugging into ContractMgr2" says is to be carried over: when it changes, so does that page.
 const MISSING = {
-  'util.js': ['isTime'], 'domain/days.js': ['MONTHS', 'DAYS', 'plain'], 'domain/names.js': [], 'ui/html.js': [], 'ui/forms.js': ['changes'], 'ui/router.js': [],
+  'util.js': ['isTime'], 'domain/days.js': ['MONTHS', 'DAYS', 'plain'], 'domain/names.js': [], 'ui/html.js': [], 'ui/forms.js': ['changes', 'putBack'], 'ui/router.js': [],
   'ui/table.js': [], 'ui/detail-panel.js': [], 'ui/errors.js': [], 'ui/who.js': [],
   'toml-io.js': ['STATUSES', 'PRIORITIES', 'COLOURS', 'UNITS', 'WEEKDAYS', 'LINK', 'FOLDERS', 'CALENDAR', 'notTextFile', 'problemList'],
   'model.js': ['LINK_KINDS', 'REMIND_AT'],
-  'services/common.js': ['MESSAGES', 'uniqueName', 'count', 'given', 'lookup', 'seenOf', 'blank', 'int', 'oneOf', 'personLabel', 'actorId']
+  'services/common.js': ['MESSAGES', 'uniqueName', 'count', 'given', 'lookup', 'seenOf', 'unchanged', 'blank', 'int', 'oneOf', 'personLabel', 'actorId', 'isRecord']
 };
 
 test('the helpers the task code borrows: ContractMgr2 has them all but those the plugging guide names', opts, () => {

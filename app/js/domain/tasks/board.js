@@ -15,11 +15,14 @@
   var STEP = 1024;
   var MOST = Number.MAX_SAFE_INTEGER;
 
-  // Lower position first; records without one last; equal ones by id.
+  function byText(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
+
+  // Lower position first; records without one last, in the order they were created, so that a new one is last; equal
+  // ones by id.
   // @relation(BRD-0001, scope=function)
   function compare(a, b) {
     var x = a.position, y = b.position;
-    if (x === null || y === null) return (x === null ? 1 : 0) - (y === null ? 1 : 0) || U.compareIds(a.id, b.id);
+    if (x === null || y === null) return (x === null ? 1 : 0) - (y === null ? 1 : 0) || byText(a.created_at || '', b.created_at || '') || U.compareIds(a.id, b.id);
     return x - y || U.compareIds(a.id, b.id);
   }
 

@@ -56,7 +56,7 @@ test('requirements and acceptance tests named in the documents exist', () => {
 
 test('every @relation in the sources names a requirement that exists', () => {
   const sources = ['app', 'tests', 'tools'].flatMap((d) => walk(path.join(ROOT, d))).concat(
-    ['sw.js', 'serve.js', 'index.html'].map((f) => path.join(ROOT, f))).filter((f) => /\.(js|html)$/.test(f));
+    ['sw.js', 'serve.js', 'index.html'].map((f) => path.join(ROOT, f))).filter((f) => /\.(js|html|css)$/.test(f));
   const dangling = [];
   let found = 0;
   for (const file of sources) {
@@ -67,6 +67,22 @@ test('every @relation in the sources names a requirement that exists', () => {
   }
   assert.ok(found > 20);
   assert.deepEqual(dangling, []);
+});
+
+// The criterion of the plan: nothing asked for is without code, and nothing asked for is without a test.
+test('every requirement has code and a test', () => {
+  const named = (list) => new Set(list.filter((f) => /\.(js|html|css)$/.test(f)).flatMap((f) => [...read(f).matchAll(/@relation\(([A-Za-z0-9_-]+)/g)].map((m) => m[1])));
+  const code = named([...walk(path.join(ROOT, 'app')), ...walk(path.join(ROOT, 'tools')), ...['sw.js', 'serve.js', 'index.html'].map((f) => path.join(ROOT, f))]);
+  const tests = named(walk(path.join(ROOT, 'tests')));
+  assert.deepEqual([uids.filter((u) => !code.has(u)), uids.filter((u) => !tests.has(u))], [[], []]);
+});
+
+// StrictDoc reads the files these patterns match, and says nothing of one that matches none
+test('the traceability export reads every test, tool and script', () => {
+  const patterns = [.../"(\/[^"]*\.js)"/g[Symbol.matchAll](read(path.join(ROOT, 'strictdoc_config.py')))].map((m) => m[1]);
+  assert.deepEqual(patterns, ['/app/**/*.js', '/tests/*.js', '/tools/*.js', '/*.js']);
+  for (const d of ['tests', 'tools']) for (const f of walk(path.join(ROOT, d)).filter((x) => x.endsWith('.js'))) assert.equal(path.dirname(f), path.join(ROOT, d), 'a sub-folder needs its own pattern');
+  assert.deepEqual(fs.readdirSync(path.join(ROOT, 'app')).filter((f) => f.endsWith('.js')), []);
 });
 
 test('no document is empty or left with a placeholder', () => {

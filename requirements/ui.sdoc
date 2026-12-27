@@ -119,7 +119,7 @@ name of the organisation or, without one, of the folder, the entries Today, Upco
 Board, Calendar and Settings with the one the page is under marked, the
 choice of theme and "Who am I?". Before a folder is open the page shall offer to choose one,
 to reopen the last one, to open one for reading only in a browser that cannot write it, and
-show the version.
+show the version, and nothing of a folder closed before.
 <<<
 
 [REQUIREMENT]
@@ -184,7 +184,8 @@ the theme runs first, before the page is drawn. When served over HTTP or HTTPS, 
 service worker has the files of a version, the page shall start from that worker's cache
 without any request to the server, also when the network is slow or down, and the service
 worker shall answer only with files of its own version. The network is asked only for a file
-the cache does not have. A new version is then announced as UI-0028 says.
+the cache does not have. When files are gone from the cache, opening the page shall fetch them
+again, unless the server already has another version. A new version is then announced as UI-0028 says.
 <<<
 
 [REQUIREMENT]
@@ -215,7 +216,8 @@ link of the page, a change of "Who am I?", another folder, closing the folder or
 page loses them. When a save finds that the record was changed elsewhere and the person chooses
 to reload, the page shall show the record as it is now and offer to put back what the person
 had changed: only the fields they changed, so that the other fields keep what was changed
-elsewhere. The browser's Back and Forward are not asked about.
+elsewhere. Saving or refusing one form of a page, or an action beside it such as Undo, shall keep
+what is typed in its other forms. The browser's Back and Forward are not asked about.
 <<<
 
 [REQUIREMENT]
@@ -223,7 +225,8 @@ UID: UI-0033
 TITLE: A confirmation may offer to undo
 STATEMENT: >>>
 A message that confirms an action may offer one thing to do about it, such as Undo, as a
-button in the toast, which can be used once. Such a toast stays ten seconds, and longer while
+button in the toast, which can be used once; pressed while another action runs, it waits for it.
+Such a toast stays ten seconds, and longer while
 the pointer is over it or it has the keyboard focus.
 <<<
 

@@ -55,3 +55,12 @@ reminders not shown yet of the folder last open. It shall keep no notes, people 
 content. The service worker shall load only scripts of the application, at fixed addresses,
 and follow from a notification only an address of the application.
 <<<
+
+[REQUIREMENT]
+UID: SEC-0007
+TITLE: The application does not run inside another page
+STATEMENT: >>>
+Shown in a frame of another page, the system shall open no folder and no demonstration, say
+so, and offer to open itself in a window of its own. This holds wherever it is published,
+also where the server sends no header that forbids frames.
+<<<

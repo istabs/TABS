@@ -14,7 +14,7 @@ A static page: HTML, CSS and classic scripts in the namespace `TABS`, no build s
 |---|---|
 | `ui/router.js` | TABS's routes |
 | `ui/folders.js` | no WABS folders |
-| `ui/forms.js` (M4) | `changes(form)`: the fields changed since the form was drawn |
+| `ui/forms.js` (M4, M8) | `changes(form)`: the fields changed since the form was drawn; `putBack(form, changes)`: into the same form drawn again |
 | `ui/errors.js` | a conflict may be overwritten only when it says `overwrite: true` (without it ContractMgr2 allows it); `blocked` with `changed` draws the page again, as `busy` does, and both keep what was typed; the links are to tasks, lists and people |
 | `ui/pages/shell-pages.js` | TABS's titles and texts; at most 500 problems on the page |
 | `ui/table.js` (M4) | only `paginate` and `pager`; sorting and searching are `domain/tasks/filters.js` |
@@ -26,7 +26,9 @@ A static page: HTML, CSS and classic scripts in the namespace `TABS`, no build s
 | `toast.js` | a toast may hold one button (Undo), and then stays ten seconds |
 | `main.js` | the frame is ContractMgr2's. Added: `ctx.seen`, `fill`, `errors` and `now`; `ctx.done` with a button; "Put back what I typed"; questions before what is typed is lost; the count beside Today; the entry of the menu marked; the "working" sign, and boxes that wait their turn; the focus and quick add kept when a view is drawn again. An action that ends after the person left its view does not take them back. Left out: pictures, `shell.invoke`, `shell.settled` |
 | `sw.js` | TABS's files; only `tabs-` caches are deleted |
-| `serve.js` | port 8438; `.ics` served as a calendar |
+| `serve.js` (M8) | port 8438; `.ics` served as a calendar; links are not followed; a path that begins with `//` and a port that is none are refused |
+| `.github/workflows/pages.yml` (M8) | the actions named by commit; its test (`tests/pages-workflow.test.js`) compares everything a job may do |
+| `ui/html.js` (M8) | `attr` refuses `style` and `srcdoc`; `srcset` and `poster` are checked as `src` |
 | `shell.css` | without the rules of tenders and journals; the menu wraps on a phone, toasts are below the menubar |
 | `storage.js` (Gate A) | a file that is not UTF-8 gives no text and `notText`, instead of a text with U+FFFD in it; a write that succeeded is not reported as failed when the time of the file can't be read after it |
 | `util.js` | `isTime`, a time of the day HH:MM; `instantOf` refuses a moment whose year in UTC is not 1 to 9999 (Gate A) |
@@ -41,7 +43,7 @@ A static page: HTML, CSS and classic scripts in the namespace `TABS`, no build s
 | `services/common.js` (Gate B) | `given` (a field given as `undefined` is not), `lookup` (a record whose file is not understood is not "gone"); a role must be a text; `existing` takes the repository and the kind |
 | `repo.js` (Gate B) | "overwrite" never writes over a file that is no longer understood, nor over a file of many records (`settings.toml`, `people.toml`, `tasks/tasks.toml`): the conflict says `overwrite: false`. Nothing is saved to a name another file has in other capitals |
 | `toml-io.js` (Gate B) | a file of the application in other capitals (`People.toml`) is said to be that, not a copy |
-| `ui/dialog.js` (Gate B) | `conflict(text, false)` offers only to reload |
+| `ui/dialog.js` (Gate B, M8) | `conflict(text, false)` offers only to reload; `close()` ends an open question without an answer when its page is left |
 | `model.js` (M3) | `remind_at_given`: the hour as the file gives it, so that a save of the lists does not write the default |
 | `repo.js` | walks `tasks/` and `tasks/items/`; a file where a folder should be is reported; no pictures; the lock is `tabs-save` |
 | `toml-io.js` (M7) | a file with git's merge marks is reported and blocked; a line of a text that looks like one is written with its first character escaped (SYN-0002) |
@@ -89,7 +91,7 @@ The only code that writes. Each function is `(repo, actor, …)`, with `actor = 
 | `settings.js` | `save_settings`, `set_roles` |
 | `alerts.js` | `calendar` (the text), `save_calendar` (`tasks/calendar.ics`, through `repo.saveCalendar`, as it is no record) |
 
-- **What changed meanwhile.** A save that chooses a link to another record, and every delete, reads the folder again first. The file being changed is still compared with the text its form was drawn from, so a change made elsewhere is asked about, never lost.
+- **What changed meanwhile.** A save that chooses a link to another record, and every delete, reads the folder again first. The file being changed is still compared with the text its form was drawn from, so a change made elsewhere is asked about, never lost. An action of a row (a tick, a move, a delete) is compared with what the page showed and refused if it changed (`C.unchanged`, STO-0047): made again on the newer record it would be another action, such as completing a repeating task twice.
 - **Files not understood.** A list or a person is not deleted while a file that may name them can't be read whole. A task is: a link to a task that is gone is only a warning.
 - **Undoing a completion** needs what `complete_task` or `move_task` returned in `undo`: the text of the task's file before and after. The page keeps it, so it ends when the page closes; it is refused once the task has changed, and what it gives back is read as any file of the folder is before it is written.
 - **Overwriting after a conflict.** The page runs the same service again on a repository whose saves are forced, only when the conflict says `overwrite: true`. A move on the board reads its neighbours again first, so "overwrite" there concerns the task moved and no other.
@@ -129,6 +131,7 @@ What `ctx` gives:
 | `model`, `repo`, `route`, `actor`, `now`, `today()` | what to draw, and who acts |
 | `can.edit`, `can.admin` | the only test of what to show. A page the role may not open returns `TABS.pages.forbidden.render(ctx)` |
 | `seen(kind, id)` | the text of the file the form is drawn from. Ask for it in `render`, and give it to the save with the same words; asked for only when the form is sent, it throws |
+| `shown(kind, id)` | the text of the file the view was drawn from. An action of a row gives it to the service as the last argument (`complete_task`, `reopen_task`, `check_item`, `move_task`, `move_to_day`, the deletes) |
 | `fill(name, stored)`, `errors(name)` | the values and messages a form shows: the record's, or what was typed when it was refused |
 | `run(fn, {form, values, fields})` | calls `fn(repo)` and shows any refusal. Gives the result, or `false` when it was refused |
 | `done(text, hash, tag, {label, run})` | the confirmation, the view to go to (none: this one, drawn again) and what it may offer, such as Undo; `run(ctx)` receives a new `ctx` |
@@ -150,6 +153,7 @@ forms: { task: async function (ctx, values) {
 ```
 
 - **`values` in `run` are those of the form as sent**, not what the page made of them: they are what the form shows again.
+- **Several forms on a page** (Settings): give each its own `data-form`, and its name to `run`, so that the shell knows which one is done and keeps what is typed in the others.
 - **A filter** is `<form data-form="table-filter">`: the shell puts its fields in the address.
 - **Quick add** has `data-keep` on its form: it is not something to lose, and it survives the view being drawn again. Empty it with `form.reset()` once the task is added.
 - **Give an `id` to what may have the focus** when the view is drawn again (the button that completes a task), so that the keyboard stays there.

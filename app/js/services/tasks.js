@@ -9,6 +9,7 @@
  */
 // @relation(TSK-0010, scope=file)
 // @relation(TSK-0011, scope=file)
+// @relation(LNK-0004, scope=file)
 (function (root, factory) {
   var node = typeof module === 'object' && module.exports;
   var api = factory(node ? require('../util.js') : root.TABS.util, node ? require('../toml-io.js') : root.TABS.tomlIo,
@@ -260,13 +261,21 @@
     return { task: await save_task(repo, actor, null, fields), unknown: q.unknown };
   }
 
+  // The task of an action of the page, as the page showed it (`seen`, C.unchanged), or a refusal.
+  // @relation(STO-0047, scope=function)
+  function shownTask(repo, id, seen) {
+    var t = taskOf(repo, repo.model, id);
+    C.unchanged(repo, 'task', t.id, seen, "'" + t.title + "'");
+    return t;
+  }
+
   // Completes a task: {task, next, undo}. `next` is {due, skipped} when it repeats and moved on; `undo` is for
   // undo_complete, while the page is open. A task already done is refused: it was completed in another tab.
   // @relation(TSK-0011, scope=function)
   // @relation(REC-0004, scope=function)
-  async function complete_task(repo, actor, id) {
+  async function complete_task(repo, actor, id, seen) {
     C.need(actor, 'editor');
-    var m = repo.model, self = taskOf(repo, m, id);
+    var m = repo.model, self = shownTask(repo, id, seen);
     if (self.status === 'done') throw C.ServiceError("'" + self.title + "' is already done.", { name: 'TaskError' });
     var r = withStatus(repo, m, actor, self, 'done');
     var saved = await put(repo, self, r.task);
@@ -291,18 +300,18 @@
 
   // Opens a task that is done again.
   // @relation(TSK-0011, scope=function)
-  async function reopen_task(repo, actor, id) {
+  async function reopen_task(repo, actor, id, seen) {
     C.need(actor, 'editor');
-    var self = taskOf(repo, repo.model, id);
+    var self = shownTask(repo, id, seen);
     if (self.status !== 'done') throw C.ServiceError("'" + self.title + "' is not done.", { name: 'TaskError' });
     return put(repo, self, withStatus(repo, repo.model, actor, self, 'todo').task);
   }
 
   // Ticks one line of the checklist, or clears it.
   // @relation(TSK-0003, scope=function)
-  async function check_item(repo, actor, id, item, done) {
+  async function check_item(repo, actor, id, item, done, seen) {
     C.need(actor, 'editor');
-    var self = taskOf(repo, repo.model, id);
+    var self = shownTask(repo, id, seen);
     if (!self.checklist.some(function (x) { return x.id === item; })) throw C.ServiceError('That line of the checklist no longer exists.', { name: 'NotFound' });
     return put(repo, self, Object.assign({}, self, { checklist: self.checklist.map(function (x) { return x.id === item ? Object.assign({}, x, { done: !!done }) : x; }) }));
   }
@@ -318,9 +327,9 @@
   // @relation(BRD-0003, scope=function)
   // @relation(TSK-0011, scope=function)
   // @relation(STO-0020, scope=function)
-  async function move_task(repo, actor, id, status, before) {
+  async function move_task(repo, actor, id, status, before, seen) {
     C.need(actor, 'editor');
-    var m = repo.model, self = taskOf(repo, m, id);
+    var m = repo.model, self = shownTask(repo, id, seen);
     if (IO.STATUSES.indexOf(status) < 0) throw C.ServiceError('That column does not exist.', { name: 'TaskError' });
     if (before === id) {
       if (status === self.status) return { task: self, next: null, undo: null };
@@ -358,9 +367,9 @@
 
   // Moves a task to another day of the calendar.
   // @relation(CAL-0002, scope=function)
-  async function move_to_day(repo, actor, id, day) {
+  async function move_to_day(repo, actor, id, day, seen) {
     C.need(actor, 'editor');
-    var self = taskOf(repo, repo.model, id);
+    var self = shownTask(repo, id, seen);
     if (!U.isDate(day)) throw C.ServiceError(C.MESSAGES.date, { name: 'TaskError' });
     var t = Object.assign({}, self, K.moveTo(self, day) || {});
     C.form(function (add) { rules(add, t, self); });
@@ -371,10 +380,10 @@
   // or a person: a link to a task that is gone is only a warning.
   // @relation(TSK-0012, scope=function)
   // @relation(STO-0030, scope=function)
-  async function delete_task(repo, actor, id) {
+  async function delete_task(repo, actor, id, seen) {
     C.need(actor, 'editor');
     await C.reread(repo);
-    var m = repo.model, self = taskOf(repo, m, id);
+    var m = repo.model, self = shownTask(repo, id, seen);
     var users = m.refs.tasksOfLink.list('task:' + self.id).map(function (t) { return m.task.get(t); });
     if (users.length) {
       throw C.ServiceError("'" + self.title + "' is linked from " + C.count(users.length, 'task', 'tasks') + ", so it can't be deleted. Remove the link first, or archive this task.",

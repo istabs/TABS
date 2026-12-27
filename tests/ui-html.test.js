@@ -143,3 +143,20 @@ test('no value can go into srcdoc or style', () => {
   assert.throws(() => H.html`<b style="${'color:red'}">x</b>`, /style/);
   assert.throws(() => H.html`<b STYLE="color: ${'red'}">x</b>`, /style/);
 });
+
+// @relation(SEC-0004, scope=function)
+test('attr refuses what a template refuses; what loads by itself is checked as src', () => {
+  for (const n of ['style', 'srcdoc', 'STYLE', 'onclick']) assert.throws(() => H.attr(n, 'x'), /not an attribute name/, n);
+  for (const n of ['src', 'srcset', 'poster']) {
+    assert.equal(String(H.attr(n, 'http://evil.example/x.png')), ' ' + n + '="about:invalid"');
+    assert.match(H.html`<img ${H.attr(n, 'a.png')}>`.text, /="a.png"/);
+  }
+  assert.doesNotMatch(H.html`<video poster="${'https://evil.example/x.png'}"></video>`.text, /evil/);
+  assert.match(H.html`<a href="${'https://example.org/'}">x</a>`.text, /https:\/\/example\.org/);
+});
+
+// @relation(SEC-0001, scope=function)
+test('an address broken by tabs or line ends is read as a browser reads it: without them', () => {
+  assert.equal(H.safeUrl('a\n/b\t.html\r'), 'a/b.html');
+  assert.equal(H.safeUrl('java\nscript:alert(1)'), H.BLOCKED);
+});

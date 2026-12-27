@@ -115,7 +115,7 @@ ${DP.layout(html`<table class="calendar${at.week ? ' one-week' : ''}">
   async function moveTo(ctx, el, id, day) {
     var was = ctx.model.task.get(id);
     if (!day || (was && was.due === day)) return;
-    var t = await ctx.run(function (repo) { return V.move_to_day(repo, ctx.actor, id, day); });
+    var t = await ctx.run(function (repo) { return V.move_to_day(repo, ctx.actor, id, day, ctx.shown('task', id)); });
     if (!t) return;
     var seen = weeksOf(ctx).some(function (w) { return w.some(function (d) { return d.date === day; }); });
     var said = was && was.start !== t.start ? 'Its start moved to the same day.' : '';

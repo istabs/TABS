@@ -122,6 +122,15 @@
     return o;
   }
 
+  // Refuses what a person asks of a record that is no longer as the page showed it. `seen`: what repo.seen(kind, id) gave
+  // when the page was drawn (undefined: not asked). A form asks whether to overwrite; an action of a row (a tick, a move,
+  // a delete) made again on what is there now would be another action: a repeating task completed twice (STO-0047).
+  // @relation(STO-0047, scope=function)
+  function unchanged(repo, kind, id, seen, label) {
+    if (seen === undefined || seen === repo.seen(kind, id)) return;
+    throw ServiceError(label + " was changed since this page showed it, so nothing was done. The page shows it now as it is: do it again if it is still right.", { name: 'Changed' });
+  }
+
   // A form: `checks(add)` returns the values and adds errors (field -> [message]); refused when any field has one.
   function form(checks, extra) {
     var errors = {};
@@ -291,6 +300,9 @@
     }).sort();
   }
 
+  // Is `path` a file a record is read from (not a copy of one, whose name is no id)?
+  function isRecord(path) { var k = IO.kindOf(path); return !!k && (k.id === null || U.isId(k.id)); }
+
   // A record is deleted only when nothing uses it. A file that may use it and is not fully known (not understood,
   // read with a field left out, or in use by another program for now) may name it, so the delete waits for it
   // (STO-0022). `kinds`: the kinds of file that can refer to the one deleted.
@@ -323,7 +335,7 @@
   }
 
   return { ServiceError: ServiceError, need: need, MESSAGES: MESSAGES, charField: charField, cleanName: cleanName, sameName: sameName,
-    uniqueName: uniqueName, formError: formError, count: count, has: has, given: given, field: field, lookup: lookup, existing: existing, seenOf: seenOf, form: form, text: text,
+    uniqueName: uniqueName, formError: formError, count: count, has: has, given: given, field: field, lookup: lookup, existing: existing, seenOf: seenOf, unchanged: unchanged, form: form, text: text,
     blank: blank, date: date, time: time, int: int, bool: bool, oneOf: oneOf, personLabel: personLabel, actorId: actorId, current: current,
-    reread: reread, waitFor: waitFor, blockedFiles: blockedFiles, needReadable: needReadable, unknown: unknown, link: link };
+    reread: reread, waitFor: waitFor, blockedFiles: blockedFiles, isRecord: isRecord, needReadable: needReadable, unknown: unknown, link: link };
 });

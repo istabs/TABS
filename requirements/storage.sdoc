@@ -16,7 +16,7 @@ UID: STO-0002
 TITLE: A static page that needs no build step
 STATEMENT: >>>
 The application shall be a static page made of HTML, CSS and classic scripts, with every
-library vendored at a pinned version with its licence. It shall work when opened by double
+library vendored at a pinned version, byte for byte, with its licence. It shall work when opened by double
 click and when served by a web server, without a build step.
 <<<
 
@@ -76,7 +76,7 @@ TITLE: The local server serves only the application
 STATEMENT: >>>
 The local server shall listen on the loopback address only, answer only GET and HEAD
 requests addressed to the local host, serve only the files of the application (never tests,
-tools, documentation or hidden files), and forbid content-type sniffing, referrers and
+tools, documentation or hidden files, nor what a link leads to), and forbid content-type sniffing, referrers and
 framing. An error answer (400, 403, 404, 405, 421) shall be its status as plain text in
 UTF-8, with the same headers.
 <<<
@@ -469,7 +469,7 @@ STATEMENT: >>>
 While the page is visible, the system shall read the data folder again each minute, so that
 what others change in a shared folder reaches the views and the reminders. It shall not do
 so while a task is dragged, a list of choices or a text box has the keyboard (the box that
-adds a task apart), a question is open or an action runs; and it shall not draw the view
+adds a task, and a list left after a choice, apart), a question is open or an action runs; and it shall not draw the view
 again over a form with changes not saved (STO-0035). A folder that cannot be read shall be
 said once while it lasts. An action started while the folder is being read shall wait for it.
 <<<
@@ -482,4 +482,15 @@ A file with a line that begins with seven "<" or ">" followed by a space or the 
 line, as git leaves where a merge was not finished, shall be reported as such, with its line,
 and neither read nor written, also when it is otherwise valid. The system shall write such a
 line of a text of its own so that it is not taken for a mark, and read it back as typed.
+<<<
+
+[REQUIREMENT]
+UID: STO-0047
+TITLE: An action is applied only to what the page showed
+STATEMENT: >>>
+Completing, reopening, moving, ticking a line of or deleting a record from a page shall be
+refused, with nothing written, when the system knows another text of its file than the one the
+page was drawn from. The refusal shall say that the record was changed, and the page shall be
+drawn again as it is now, so that the person decides again. A question that waits for its
+answer shall end, without an answer, when the page it was asked on is left.
 <<<

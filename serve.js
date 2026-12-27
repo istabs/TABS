@@ -34,22 +34,31 @@ function handle(req, res) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return answer(res, 405, { Allow: 'GET, HEAD' });
   let p;
   try { p = decodeURIComponent(req.url.split('?')[0]); } catch (e) { return answer(res, 400); }
-  if (p.includes('\0')) return answer(res, 400);
+  if (p.includes('\0') || p.startsWith('//')) return answer(res, 400); // `//site/` read as an address is another site
   if (p.endsWith('/')) p += 'index.html';
   const file = path.join(ROOT, p);
   if (!file.startsWith(ROOT + path.sep)) return answer(res, 403);
   // only the application itself: not tests/, tools/, .git, documentation or package.json
   const parts = path.relative(ROOT, file).split(path.sep);
   if (!PUBLIC.has(parts[0]) || parts.some((s) => s.startsWith('.'))) return answer(res, 403);
-  fs.readFile(file, (err, data) => {
-    if (err) return answer(res, 404);
-    answer(res, 200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' }, req.method === 'HEAD' ? '' : data);
+  fs.realpath(file, (gone, real) => {
+    if (gone) return answer(res, 404);
+    // a link inside a served folder is not followed: it could lead to any file of the computer
+    if (real !== path.join(fs.realpathSync(ROOT), ...parts)) return answer(res, 403);
+    fs.readFile(real, (err, data) => {
+      if (err) return answer(res, 404);
+      answer(res, 200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' }, req.method === 'HEAD' ? '' : data);
+    });
   });
 }
 
 const createServer = () => http.createServer(handle);
 const DEFAULT_PORT = 8438;
-const portOf = (argv, env) => Number(argv[0] || env.PORT || DEFAULT_PORT);
+// The port asked for, or null when it is none.
+const portOf = (argv, env) => {
+  const asked = String(argv[0] || env.PORT || DEFAULT_PORT);
+  return /^\d{1,5}$/.test(asked) && Number(asked) <= 65535 ? Number(asked) : null;
+};
 // Only on the loopback address: nobody else on the network can reach the page or the files it serves.
 // @relation(STO-0009, scope=function)
 const HOST = '127.0.0.1';
@@ -58,8 +67,12 @@ module.exports = { createServer, listen, HOST, DEFAULT_PORT, portOf };
 
 if (require.main === module) {
   const port = portOf(process.argv.slice(2), process.env);
+  if (port === null) {
+    console.error('Not a port: give a number from 0 to 65535, as in `node serve.js 9000`');
+    process.exit(1);
+  }
   const server = listen(port, () => {
-    const url = 'http://localhost:' + port + '/';
+    const url = 'http://localhost:' + server.address().port + '/'; // 0: one the system chose
     console.log('TABS at ' + url + '  (Ctrl+C to stop)');
     if (!process.env.NO_OPEN) exec((process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start ""' : 'xdg-open') + ' ' + url);
   });

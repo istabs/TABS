@@ -4,7 +4,7 @@ This version shows and changes tasks, lists, tags, people and settings in a data
 
 ## Start
 
-Open the application and press **Choose a folder…** (Chrome or Edge ask to allow the changes). The browser remembers the folder and offers **Reopen folder** next time. In Safari or Firefox, **Open a folder (read only)…** shows a folder without changing it.
+Open the application and press **Choose a folder…** (Chrome or Edge ask to allow the changes). The browser remembers the folder and offers **Reopen folder** next time, at the same address only: opened from another address (or by double click), TABS does not know it, and any other application served from this same address could reach it. In Safari or Firefox, **Open a folder (read only)…** shows a folder without changing it.
 
 **Try it with the example data** opens a demonstration in memory: nothing is saved, and reloading starts again. Its dates are always around today, and it starts as an administrator of the example.
 
@@ -89,6 +89,7 @@ The choice is kept in this browser, for this folder. It is not a sign-in: whoeve
 
 - When you come back to the window, and every minute while you have it in view, TABS reads the folder again and shows what others changed. It waits while you are typing, dragging or have something not saved. More in [Shared Folder and Git](Shared%20Folder%20and%20Git.md).
 - If someone changed a record while you were changing it, TABS asks before it saves. **Reload** shows the record as it is now, and **Put back what I typed** then puts your changes, and only those, over it. **Overwrite** keeps yours instead of theirs; it is not offered for lists, people and settings, which share one file.
+- If a task changed since the page showed it, ticking, moving or deleting it does nothing: TABS says so and shows it as it is now, so that you can decide again.
 - Leaving a form with something not saved asks first. The browser's Back button does not ask.
 
 ## Another folder

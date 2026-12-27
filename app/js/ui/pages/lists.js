@@ -79,7 +79,7 @@ ${F.actions({ canDelete: !!l && ctx.can.admin, deleteMessage: 'Delete this list?
 
   async function remove(ctx) {
     var id = ctx.route.params.id, l = ctx.model.list.get(id), name = l ? l.name : '';
-    if (await ctx.run(function (repo) { return L.delete_list(repo, ctx.actor, id).then(function () { return true; }); })) ctx.done("Deleted '" + name + "'.", ctx.href('lists:list'));
+    if (await ctx.run(function (repo) { return L.delete_list(repo, ctx.actor, id, ctx.shown('lists')).then(function () { return true; }); })) ctx.done("Deleted '" + name + "'.", ctx.href('lists:list'));
   }
 
   var list = {

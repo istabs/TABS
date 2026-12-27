@@ -43,13 +43,53 @@
       return visible ? 'toast' : null;
     }
 
+    /* ---------- what is kept ---------- */
+
+    // The browser's storage, or this page's memory while that does not work: full, blocked, or slow after the computer
+    // slept. It is tried again after a minute, and then gets what this page noted meanwhile, so that nothing shown,
+    // dismissed or put off is lost, nor the worker left with an old snapshot.
+    // @relation(ALR-0004, scope=function)
+    function keeper(me) {
+      var memory = I.memory(), again = null, key = V.keyOf(me.key);
+      function ready() { return again === null || Date.parse(env.now()) >= again; }
+      function lost() { if (again === null) me.chose = false; again = Date.parse(env.now()) + MINUTE; }
+      return {
+        get: async function (k) {
+          try { return await I.get(k); } catch (e) { await memory.put(key, me.record); lost(); throw e; }
+        },
+        put: async function (k, value) {
+          if (again !== null) throw new Error('The browser\'s storage did not work a moment ago.');
+          await I.put(k, value);
+        },
+        update: async function (k, fn) {
+          if (ready()) {
+            var mine = again === null ? null : await memory.get(key);
+            try {
+              await I.update(k, function (kept) {
+                if (!mine) return fn(kept);
+                var both = V.merge(kept, mine, env.now(), me.chose), next = fn(both);
+                return next === undefined ? both : next;
+              });
+              again = null;
+              return;
+            } catch (e) {
+              if (again === null) await memory.put(key, me.record);
+              lost();
+            }
+          }
+          await memory.update(k, fn);
+        }
+      };
+    }
+
     /* ---------- the folder open ---------- */
 
     // folder: {repo, key, demo, person() (the id of "Who am I?" or null)}
     async function open(folder) {
-      cur = Object.assign({}, folder, { store: folder.demo ? I.memory() : I, record: V.record(null, env.now()), waiting: [], coming: [], snapshot: null, badge: null });
+      cur = Object.assign({}, folder, { record: V.record(null, env.now()), waiting: [], coming: [], waited: new Set(), snapshot: null, badge: null });
       var me = cur;
-      try { me.record = V.record(await me.store.get(V.keyOf(me.key)), env.now()); } catch (e) { me.store = I.memory(); }
+      me.store = folder.demo ? I.memory() : keeper(me);
+      try { me.record = V.record(await me.store.get(V.keyOf(me.key)), env.now()); } catch (e) { /* in memory for now */ }
       if (cur !== me) return;
       await look();
       await register();
@@ -85,18 +125,17 @@
     async function once() {
       var me = cur;
       if (!me) return;
-      var p = planned(me), now = env.now(), how = way(), opts = { can: !!how, all: p.all }, out;
-      try { out = await V.claim(me.store, me.key, p.mine, now, opts); } catch (e) {
-        // the browser keeps nothing (its storage is full or blocked): this page remembers until it is closed
-        var kept = me.record;
-        me.store = I.memory();
-        await me.store.put(V.keyOf(me.key), kept);
-        out = await V.claim(me.store, me.key, p.mine, now, opts);
-      }
+      var p = planned(me), now = env.now(), how = way(), out = await V.claim(me.store, me.key, p.mine, now, { can: !!how, all: p.all });
       if (cur !== me) return; // what was counted as shown still waits under the bell
       me.record = out.record;
-      if (planned(me) !== p) { await once(); return; } // another tab changed the choices, or the tasks changed
+      if (planned(me) !== p) { // another tab changed the choices, or the tasks changed
+        // what was counted as shown is shown, unless it is no longer to be
+        await show(me, me.planned.mine.filter(function (a) { return out.show.some(function (x) { return x.key === a.key; }); }), how);
+        await once();
+        return;
+      }
       me.waiting = P.waiting(p.mine, me.record.state, now);
+      me.waiting.forEach(function (x) { me.waited.add(x.alert.key); });
       me.coming = P.coming(p.mine, me.record.state, now);
       wait(out.next, now);
       env.changed(me.waiting.length);
@@ -109,7 +148,7 @@
 
     function wait(next, now) {
       root.clearTimeout(timer);
-      timer = root.setTimeout(function () { env.minute(); look(); }, Math.min(MINUTE, next ? Math.max(0, Date.parse(next) - Date.parse(now)) : MINUTE));
+      timer = root.setTimeout(function () { try { env.minute(); } catch (e) { root.console.error(e); } look(); }, Math.min(MINUTE, next ? Math.max(0, Date.parse(next) - Date.parse(now)) : MINUTE));
     }
 
     // @relation(ALR-0008, scope=function)
@@ -140,12 +179,15 @@
     }
 
     // A notification whose alert no longer waits (the task was completed, moved or dismissed) says something untrue.
+    // A hidden page knows the tasks as it last read them: it closes only what it knew, not what another page shows now.
     // @relation(ALR-0008, scope=function)
     async function tidy(me) {
       if (permission() === 'none') return;
+      var hidden = doc.visibilityState !== 'visible';
       try {
         (await reg.getNotifications()).forEach(function (n) {
           if (!n.data || n.data.folder !== me.key || n.data.test) return;
+          if (hidden && (n.data.key ? !me.waited.has(n.data.key) : !me.waited.size)) return;
           if (n.data.key ? !me.waiting.some(function (x) { return x.alert.key === n.data.key; }) : !me.waiting.length) n.close();
         });
       } catch (e) { /* they stay until the person closes them */ }
@@ -191,11 +233,7 @@
     async function change(fn) {
       var me = cur;
       if (!me) return;
-      try { me.record = await V.change(me.store, me.key, env.now(), fn); } catch (e) {
-        me.store = I.memory();
-        me.record = fn(me.record);
-        await me.store.put(V.keyOf(me.key), me.record);
-      }
+      me.record = await V.change(me.store, me.key, env.now(), fn);
       await look();
     }
 
@@ -215,7 +253,9 @@
       },
       // @relation(ALR-0003, scope=function)
       choose: function (whose, before) {
-        return change(function (r) { var out = { whose: whose, state: r.state }; if (before !== undefined) out.before = before; return out; });
+        return change(function (r) {
+          if (cur) cur.chose = true;
+          var out = { whose: whose, state: r.state }; if (before !== undefined) out.before = before; return out; });
       },
       // Asks the browser (needs a click); the answer is the new permission.
       ask: async function () {

@@ -46,7 +46,7 @@ test('refused: over a file that is not a calendar of TABS, or a folder that is n
     await refused(V.save_calendar(w.repo, ADMIN, 'events'), 'blocked', /is not a calendar that TABS wrote/);
     assert.equal(await text(w), other);
   }
-  const read = w.storage.read; w.storage.read = async () => ({ text: null, notText: true, size: 3, lastModified: 1 });
+  const read = w.storage.read; w.storage.read = (p, max) => p === PATH ? Promise.resolve({ text: null, notText: true, size: 3, lastModified: 1 }) : read.call(w.storage, p, max);
   await refused(V.save_calendar(w.repo, ADMIN, 'events'), 'blocked'); w.storage.read = read;
   await w.storage.remove(PATH);
   await w.storage.write('Tasks/x.toml', '');
@@ -58,7 +58,7 @@ test('refused: over a file that is not a calendar of TABS, or a folder that is n
 
 test('a read or a write that fails, and the other tabs that can\'t be held back, are said; the next one works', async () => {
   const w = await world({}, TASKS), s = w.storage, { read, write } = s;
-  s.read = async () => { throw new Error('busy.'); };
+  s.read = (p, max) => p === PATH ? Promise.reject(new Error('busy.')) : read.call(s, p, max);
   await refused(V.save_calendar(w.repo, ADMIN, 'events'), 'write', /could not be read to check it before saving, so nothing was saved: busy$/); s.read = read;
   s.write = async () => { throw new Error('disk full'); };
   await refused(V.save_calendar(w.repo, ADMIN, 'events'), 'write', /could not be saved: disk full/); s.write = write;

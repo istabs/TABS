@@ -401,8 +401,9 @@
     if (removed.length || created) {
       var scan = await this._scan();
       this._notEmptied(scan);
-      // a new file is not written either where a problem of the folder appeared since the last reading (STO-0042)
-      for (var j = 0; created && j < plan.length; j++) {
+      // a new file, or one deleted outside and written again, is not written either where a problem of the folder appeared since the last reading (STO-0042)
+      for (var j = 0; j < plan.length; j++) {
+        if (plan[j].remove) continue;
         var wrong = folderProblem(scan.problems, plan[j].path);
         if (!wrong) continue;
         try { await this._refresh(); } catch (e) { /* the next refresh reads it again */ }

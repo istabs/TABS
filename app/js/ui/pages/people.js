@@ -97,11 +97,11 @@ ${F.actions({ canDelete: !!t && ctx.can.admin, deleteMessage: 'Delete this recor
   }
   async function removePerson(ctx) {
     var p = ctx.model.person.get(ctx.route.params.id), name = p ? label(p) : '';
-    if (await ctx.run(function (repo) { return L.delete_person(repo, ctx.actor, ctx.route.params.id).then(function () { return true; }); })) ctx.done("Deleted '" + name + "'.", ctx.href('people:list'));
+    if (await ctx.run(function (repo) { return L.delete_person(repo, ctx.actor, ctx.route.params.id, ctx.shown('people')).then(function () { return true; }); })) ctx.done("Deleted '" + name + "'.", ctx.href('people:list'));
   }
   async function removeTitle(ctx) {
     var t = ctx.model.title.get(ctx.route.params.id), name = t ? t.name : '';
-    if (await ctx.run(function (repo) { return L.delete_title(repo, ctx.actor, ctx.route.params.id).then(function () { return true; }); })) ctx.done("Deleted '" + name + "'.", ctx.href('titles:list'));
+    if (await ctx.run(function (repo) { return L.delete_title(repo, ctx.actor, ctx.route.params.id, ctx.shown('people')).then(function () { return true; }); })) ctx.done("Deleted '" + name + "'.", ctx.href('titles:list'));
   }
 
   function newPage(title, draw, forms) {

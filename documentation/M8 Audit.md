@@ -113,3 +113,39 @@ These are choices of the owner, not corrections the fix row can make alone.
 - The library was not compared with its upstream release; it is equal, byte for byte, to ContractMgr2's copy.
 - The manuals, the training and the acceptance tests were not compared line by line with the behaviour: that is the third row of M8.
 - The reviewers' scripts are not in the repository. Each finding above says how to see it, and its fix begins with a test that shows it.
+
+## What was done about it (M8, second row, 27 December 2026)
+
+Each fix began with a test that failed. All are on the branch `fix/m8-audit`; the reports are the [SAST](security/sast-report-2026-12-27-m8-fixes.md) and the [DAST report](security/dast-report-2026-12-27-m8-fixes.md) of the fixes.
+
+| # | State | How |
+|---|---|---|
+| 1 | fixed | the reader and the writer have one definition of a line, so U+2028 and U+2029 begin none |
+| 2, 5 | fixed | every action of a row, and every delete, carries what the page showed and is refused if it changed (STO-0047). Finding 5 follows the recommendation: it is not lost without a word |
+| 3, 31, 43 | fixed | the page and record are taken when the person acts; an open question closes when its page is left; a late answer does nothing. A form is guarded again when the folder chooser is cancelled |
+| 4 | **in part** | the worker fetches again what is gone from its cache, the first time the page is opened with a network; the User Manual and Installation say what an address shares. **Where TABS is published is still to be decided** |
+| 6 | fixed | the folder is read again first; refused while a file the calendar needs is not understood |
+| 7 | fixed | what is typed in the other forms of a page is kept; Undo leaves a form as it is |
+| 8 | fixed | the offer waits for the action that runs |
+| 9 | fixed | `[hidden]` wins over any `display`; "Who am I?" is emptied; the smoke run sees the start view |
+| 10 | fixed | tried again each minute, and what was noted meanwhile is merged |
+| 11 | **in part** | a hidden page no longer closes what another shows; [Alerts](Alerts.md) says that it does not read the folder. **To decide** whether it should |
+| 12 | **documented** | in [Alerts](Alerts.md). **To decide** whether such a task should remind |
+| 13 | fixed | the export reads the tests and tools (112 source pages); `docs.test.js` fails on a requirement without code or without a test |
+| 14 | fixed | the place of the policy, each directive once, every script loaded, the hash of the library, the requests of the worker, comments included |
+| 15 | fixed | `tests/pages-workflow.test.js`; actions by commit; the two sections of [Installation](Installation.md) |
+| 16 | fixed | a fixed relative address; the server refuses `//` |
+| 17 | fixed | TABS does not start inside a frame (SEC-0007). The other missing headers are the hosting's |
+| 18, 37 | fixed | the worker checks the address of a notification and the start of the path |
+| 19, 20, 21, 22, 38 | fixed | the reminder put off goes back to the worker's list; what was counted is shown; a moment ahead of the clock counts as now; own properties only; an error does not stop the clock |
+| 23 | fixed | in a repeating entry the reminder counts from the date |
+| 24 | **not fixed** | the file keeps a moment, not the time meant; said in REC-0004 and [Alerts](Alerts.md) |
+| 25, 26, 27, 28, 42 | fixed | the folder's own problems are checked before a deleted file is written again; tasks without a position are in the order they were created; one count of warnings; a key of more than 32 parts is refused before it is read; the place of a problem is cut at 120 characters |
+| 29, 30 | fixed | a list left after a choice does not hold back the reading; the Alerts page is drawn again and keeps its choices |
+| 32, 33 | fixed | each name at the top of the project, links and ports are tested; a test for each guard |
+| 34, 35 | **to decide** | nothing was changed |
+| 36 | for the third row | |
+| 39 | noted | the worker's repair (4) checks the version first; the installation still does not check the set |
+| 40, 41 | fixed | `style` and `srcdoc` refused; ids that can't collide; `none` is the id of a list that has it |
+| 44 | in part | the comment is corrected; old records and shared UIDs stay |
+| 45 | noted | not seen again |

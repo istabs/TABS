@@ -32,7 +32,31 @@
     r.state = P.newState(now);
     if (has && kept.state && typeof kept.state.since === 'string') {
       Object.keys(r.state).forEach(function (k) { if (typeof kept.state[k] === typeof r.state[k] && kept.state[k]) r.state[k] = kept.state[k]; });
+      // noted while the clock was ahead, it would cover every reminder until that moment: it is brought back to now
+      var at = P.newState(now).since, back = function (v) { return typeof v === 'string' && v > at ? at : v; };
+      r.state.since = back(r.state.since);
+      ['shown', 'dismissed', 'missing'].forEach(function (k) {
+        var map = {};
+        Object.keys(r.state[k]).forEach(function (x) { map[x] = back(r.state[k][x]); });
+        r.state[k] = map;
+      });
     }
+    return r;
+  }
+
+  // What the browser kept (`kept`) with what this page noted while the browser's storage did not work (`mine`): nothing
+  // either of them showed is shown again. `chose`: the choices of this device were changed in the meantime.
+  // @relation(ALR-0004, scope=function)
+  function merge(kept, mine, now, chose) {
+    var r = record(kept, now), state = {};
+    if (kept === undefined || kept === null) return mine;
+    if (chose) { r.whose = mine.whose; delete r.before; if (mine.before !== undefined) r.before = mine.before; }
+    state.since = r.state.since < mine.state.since ? r.state.since : mine.state.since;
+    ['shown', 'snoozed', 'dismissed', 'missing'].forEach(function (k) {
+      state[k] = Object.assign({}, r.state[k]);
+      Object.keys(mine.state[k]).forEach(function (x) { if (!Object.prototype.hasOwnProperty.call(state[k], x) || state[k][x] < mine.state[k][x]) state[k][x] = mine.state[k][x]; });
+    });
+    r.state = state;
     return r;
   }
 
@@ -75,8 +99,15 @@
   function snapshot(folder, alerts, state) {
     return { folder: folder, alerts: alerts.filter(function (a) {
       var at = P.momentOf(a, state);
-      return at && !(state.shown[a.key] >= at) && !(state.dismissed[a.task] >= at);
+      return at && !(state.shown[a.key] >= at) && !(P.dismissedAt(state, a.task) >= at);
     }).slice(0, 1000) };
+  }
+
+  // The snapshot with the alert of a notification put off while no page is open: the page took it out when it was shown.
+  // @relation(ALR-0007, scope=function)
+  function withAlert(kept, folder, a) {
+    if (!kept || kept.folder !== folder || !Array.isArray(kept.alerts) || !a || kept.alerts.some(function (x) { return x.key === a.key; })) return undefined;
+    return { folder: folder, alerts: [a].concat(kept.alerts) };
   }
 
   // The notifications for the alerts `list`: [[title, options]]. One for each, or one for all when they are many. The
@@ -90,12 +121,12 @@
     }
     return list.map(function (a) {
       return [titleOf(a), { body: P.dueText(a), tag: 'tabs:' + folder + ':' + a.key, renotify: true, icon: icon, timestamp: Date.parse(a.at),
-        data: { folder: folder, demo: !!demo, hash: '#/tasks/' + encodeURIComponent(a.task), key: a.key },
+        data: { folder: folder, demo: !!demo, hash: '#/tasks/' + encodeURIComponent(a.task), key: a.key, alert: a },
         actions: [{ action: 'open', title: 'Open' }, { action: 'snooze', title: 'Snooze ' + SNOOZE + ' min' }] }];
     });
   }
   function titleOf(a) { return a.title || '(no title)'; }
 
-  return { SNAPSHOT: SNAPSHOT, SYNC: SYNC, WHOSE: WHOSE, SNOOZE: SNOOZE, MANY: MANY, keyOf: keyOf, record: record, change: change, claim: claim, putOff: putOff,
+  return { SNAPSHOT: SNAPSHOT, SYNC: SYNC, WHOSE: WHOSE, SNOOZE: SNOOZE, MANY: MANY, keyOf: keyOf, record: record, merge: merge, withAlert: withAlert, change: change, claim: claim, putOff: putOff,
     snapshot: snapshot, notices: notices, titleOf: titleOf };
 });

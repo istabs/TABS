@@ -9,7 +9,7 @@
  * BUILD is the fingerprint of those files (npm run stamp, tools/stamp.js; tests/pwa.test.js fails while it is stale):
  * a change to any file changes this file, so the browser installs the new worker, which replaces the old cache.
  * It also answers the buttons of a notification, and shows what came due when the browser wakes it while no page is open. */
-var BUILD = '5c2932d9fbe73255';
+var BUILD = '7a22ed9d0bb95a3a';
 var CACHE = 'tabs-' + BUILD;
 var FILES = [
   './',
@@ -105,8 +105,11 @@ self.addEventListener('activate', function (e) {
 self.addEventListener('fetch', function (e) {
   var req = e.request, url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin) return;
-  var path = url.pathname.slice(new URL('./', location.href).pathname.length);
+  var base = new URL('./', location.href).pathname;
+  if (url.pathname.indexOf(base) !== 0) return; // another application of the same site
+  var path = url.pathname.slice(base.length);
   if (FILES.indexOf(path || './') < 0) return;
+  if (req.mode === 'navigate') e.waitUntil(mend().catch(function () { /* offline: the next opening */ }));
   // the cache of this version only: never a file of another version, so the page runs one version whole (UI-0028)
   // @relation(UI-0029, scope=function)
   e.respondWith(caches.open(CACHE).then(function (c) {
@@ -118,6 +121,18 @@ self.addEventListener('fetch', function (e) {
     });
   }));
 });
+// Another application of the same address, or the browser short of space, may have deleted the files: they are fetched
+// again when the page is opened, all of them, so that it opens offline the next time too. Only while the server still has
+// this version: files of two versions are never mixed.
+// @relation(UI-0029, scope=function)
+async function mend() {
+  var c = await caches.open(CACHE), found = await Promise.all(FILES.map(function (f) { return c.match(fresh(f, 'no-cache'), { ignoreSearch: true }); }));
+  var missing = FILES.filter(function (f, i) { return !found[i]; });
+  if (!missing.length) return;
+  var res = await fetch(fresh('app/js/build.js', 'no-cache'));
+  if (!res.ok || (await res.text()).indexOf("'" + BUILD + "'") < 0) return;
+  await c.addAll(missing.map(function (f) { return fresh(f, 'reload'); }));
+}
 // The page asks which version this worker brings (app/js/sw-register.js): the answer is BUILD, nothing else.
 // @relation(UI-0028, scope=function)
 self.addEventListener('message', function (e) {
@@ -161,10 +176,12 @@ async function pagesFor(data) {
 // Open: the page that shows the folder, else one on its start view, else a new one.
 // @relation(ALR-0008, scope=function)
 async function openFrom(data) {
+  // only an address of the application, whatever the notification carries (SEC-0006)
+  var hash = typeof data.hash === 'string' && data.hash.indexOf('#/') === 0 ? data.hash : '#/';
   var pages = await pagesFor(data), page = pages.first('here') || pages.first('none');
-  if (!page) { await self.clients.openWindow(self.registration.scope + (data.demo ? '?demo' : '') + data.hash); return; }
+  if (!page) { await self.clients.openWindow(self.registration.scope + (data.demo ? '?demo' : '') + hash); return; }
   await page.focus();
-  page.postMessage({ tabs: 'open', hash: data.hash });
+  page.postMessage({ tabs: 'open', hash: hash });
 }
 // Snooze: by the page that shows the folder, which sets its clock; with none open, noted for the next look.
 // @relation(ALR-0007, scope=function)
@@ -172,7 +189,10 @@ async function snoozeFrom(data) {
   var V = TABS.alertsDevice, now = new Date(), until = new Date(now.getTime() + V.SNOOZE * 60000);
   var page = (await pagesFor(data)).first('here');
   if (page) page.postMessage({ tabs: 'snooze', key: data.key });
-  else if (!data.demo) await V.change(TABS.idb, data.folder, now, function (r) { return V.putOff(r, data.key, until, now); });
+  else if (!data.demo) {
+    await V.change(TABS.idb, data.folder, now, function (r) { return V.putOff(r, data.key, until, now); });
+    await TABS.idb.update(V.SNAPSHOT, function (kept) { return V.withAlert(kept, data.folder, data.alert); });
+  }
 }
 self.addEventListener('notificationclick', function (e) {
   var data = e.notification.data;

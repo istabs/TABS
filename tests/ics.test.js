@@ -148,11 +148,13 @@ test('the dates of the calendar are the dates of the task, for every kind of rep
   assert.equal(checked, shapes.length * 14);
 });
 
-test('a due date moved out of its pattern is an entry of its own, and a reminder at a moment is in one of the two', () => {
+test('a due date moved out of its pattern is an entry of its own, and a reminder at a moment is that moment in the first and as long before in the second', () => {
   const [one, rest, ...none] = entries([{ id: 'a', due: '2027-01-06', repeat: { unit: 'weeks', weekdays: ['fri'] }, reminders: [{ id: '1', before: null, at: '2027-01-05T09:00:00Z' }, { id: '2', before: 0, at: null }] }]);
   assert.equal(none.length, 0);
   assert.deepEqual([get(one, 'UID'), get(one, 'DTSTART'), get(one, 'RRULE'), one.parts.length], ['a@tabs', '20270106', undefined, 2]);
-  assert.deepEqual([get(rest, 'UID'), get(rest, 'DTSTART'), get(rest, 'RRULE'), rest.parts.length], ['a.next@tabs', '20270108', 'FREQ=WEEKLY;INTERVAL=1;BYDAY=FR;WKST=MO', 1]);
+  assert.deepEqual([get(rest, 'UID'), get(rest, 'DTSTART'), get(rest, 'RRULE'), rest.parts.length], ['a.next@tabs', '20270108', 'FREQ=WEEKLY;INTERVAL=1;BYDAY=FR;WKST=MO', 2]);
+  assert.equal(get(one.parts[0], 'TRIGGER'), '20270105T090000Z');
+  assert.equal(get(rest.parts[0], 'TRIGGER'), '-PT15H'); // 09:00 of the day before a day that starts at midnight
 });
 
 test('no rule for what counts from the completion or has no other date; the last moment is in UTC when there is a time', () => {
