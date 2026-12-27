@@ -26,8 +26,6 @@
   var UNIT = { days: 'day', weeks: 'week', months: 'month', years: 'year' };
   var SORTS = [['due', 'Due date'], ['priority', 'Priority'], ['title', 'Title'], ['created', 'Created'], ['position', 'Board order'], ['done', 'Completed']];
   var GROUPS = [['', 'No groups'], ['due', 'Due date'], ['list', 'List'], ['assignee', 'Assignee'], ['priority', 'Priority'], ['status', 'Status']];
-  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  var DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
   // "Today", "Tomorrow", "Yesterday", else "Fri 8 Jan 2027".
   // @relation(TSK-0006, scope=function)
@@ -37,10 +35,7 @@
     if (n === 0) return 'Today';
     if (n === 1) return 'Tomorrow';
     if (n === -1) return 'Yesterday';
-    return plainDay(day);
-  }
-  function plainDay(day) {
-    return DAYS[D.weekday(day)] + ' ' + Number(day.slice(8)) + ' ' + MONTHS[D.month(day) - 1] + ' ' + D.year(day);
+    return D.plain(day);
   }
 
   // A moment of the folder's time zone: "Fri 8 Jan 2027, 14:30".
@@ -193,6 +188,6 @@
   }
 
   return { SORTS: SORTS, GROUPS: GROUPS, quickAdd: quickAdd, addQuick: addQuick, queryOf: queryOf, select: select, picks: picks, picked: picked,
-    keepFocus: keepFocus, plainDay: plainDay, MONTHS: MONTHS, DAYS: DAYS, STATUS: STATUS, PRIORITY: PRIORITY, WEEKDAY: WEEKDAY, dayText: dayText, momentText: momentText, repeatText: repeatText,
+    keepFocus: keepFocus, plainDay: D.plain, MONTHS: D.MONTHS, DAYS: D.DAYS, STATUS: STATUS, PRIORITY: PRIORITY, WEEKDAY: WEEKDAY, dayText: dayText, momentText: momentText, repeatText: repeatText,
     personName: personName, listName: listName, dot: dot, tick: tick, dueCell: dueCell, table: table, completed: completed, toggle: toggle };
 });

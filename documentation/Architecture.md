@@ -1,6 +1,6 @@
 # Architecture
 
-As built (M5: the shell, the pages, the board and the calendar). The intended design is in [PLAN.md](../PLAN.md).
+As built (M6: the shell, the pages, the board, the calendar and the alerts). The intended design is in [PLAN.md](../PLAN.md).
 
 A static page: HTML, CSS and classic scripts in the namespace `TABS`, no build step. A service worker (`sw.js`) keeps only the application's own files in a cache named `tabs-<fingerprint>` and drops only caches of that prefix, so that another application on the same address keeps its own.
 
@@ -44,6 +44,10 @@ A static page: HTML, CSS and classic scripts in the namespace `TABS`, no build s
 | `ui/dialog.js` (Gate B) | `conflict(text, false)` offers only to reload |
 | `model.js` (M3) | `remind_at_given`: the hour as the file gives it, so that a save of the lists does not write the default |
 | `repo.js` | walks `tasks/` and `tasks/items/`; a file where a folder should be is reported; no pictures; the lock is `tabs-save` |
+| `domain/days.js` (M6) | `plain`, a day as people read it ("Fri 8 Jan 2027"), from `task-views.js`: the worker needs it too |
+| `ui/folders.js` (M6) | its IndexedDB code is now `idb.js`, shared with the alerts |
+| `repo.js` (M6) | `saveCalendar`; `_locked`, the wait for the other tabs, taken out of `save` |
+| `sw.js` (M6) | loads the rules of the alerts, and answers `periodicsync` and `notificationclick` |
 | `domain/days.js` | one formatter is kept for each time zone: the alerts of 5 000 tasks ask for the clock thousands of times (M2) |
 | `domain/names.js` | only `lower`, `upper`, `name_key`, `compare_icu` and `compare_lower_icu`; `domain/case-data.js` holds the two tables of `collation-data.js` they need |
 | `tools/gen-example.js` | one folder, no pictures |
@@ -60,7 +64,7 @@ Pure: they are given the model, the moment and the person, and change neither th
 |---|---|---|
 | `recurrence.js` | `TABS.recurrence` | the next date of a repetition, and the task as it is once completed (`complete`); the services of M3 save what it gives |
 | `status.js` | `TABS.taskStatus` | open, overdue, due today; the moment a task is due; whose a task is |
-| `alerts-plan.js` | `TABS.alertsPlan` | every alert (`plan`, plain data the worker can keep), what to show now and when to look again (`check`), and the device's memory of what was shown and put off |
+| `alerts-plan.js` | `TABS.alertsPlan` | every alert (`plan`, plain data the worker can keep), what to show now and when to look again (`check`), what waits and what is coming, and the device's memory of what was shown, put off and dismissed |
 | `ics.js` | `TABS.ics` | the calendar file, with the rules of the time zone worked out from the browser's own data |
 | `quick-add.js` | `TABS.quickAdd` | the fields of a task from one line of text |
 | `filters.js` | `TABS.taskFilters` | the views, search, filters, sorts and groups |
@@ -81,12 +85,28 @@ The only code that writes. Each function is `(repo, actor, …)`, with `actor = 
 | `lists.js` | `save_list`, `move_list`, `delete_list`, `save_defaults` |
 | `people.js` | `save_person`, `save_title`, `delete_person`, `delete_title` |
 | `settings.js` | `save_settings`, `set_roles` |
+| `alerts.js` | `calendar` (the text), `save_calendar` (`tasks/calendar.ics`, through `repo.saveCalendar`, as it is no record) |
 
 - **What changed meanwhile.** A save that chooses a link to another record, and every delete, reads the folder again first. The file being changed is still compared with the text its form was drawn from, so a change made elsewhere is asked about, never lost.
 - **Files not understood.** A list or a person is not deleted while a file that may name them can't be read whole. A task is: a link to a task that is gone is only a warning.
 - **Undoing a completion** needs what `complete_task` or `move_task` returned in `undo`: the text of the task's file before and after. The page keeps it, so it ends when the page closes; it is refused once the task has changed, and what it gives back is read as any file of the folder is before it is written.
 - **Overwriting after a conflict.** The page runs the same service again on a repository whose saves are forced, only when the conflict says `overwrite: true`. A move on the board reads its neighbours again first, so "overwrite" there concerns the task moved and no other.
 - **`next.skipped`** says how many dates of a repetition were passed over; `quick_add` returns `unknown`, what it did not understand. The pages must show both.
+
+### Alerts (`app/js/`, M6)
+
+| File | Where it runs | Does |
+|---|---|---|
+| `alerts.js` | the page | looks for what came due at its moment, at every change, on focus and each minute; shows a toast to who looks at the page and a notification to who does not; the number on the icon |
+| `alerts-device.js` | the page and the worker | what this device keeps, what a notification says, and `claim`, which decides and notes in one step what is shown |
+| `idb.js` | the page and the worker | a small store in IndexedDB (`tabs`, `kv`); `ui/folders.js` uses it too |
+| `sw.js` | the worker | the buttons of a notification (`notificationclick`), and what came due while no page is open (`periodicsync`) |
+
+- **One decision.** The worker loads the same `alerts-plan.js` with `importScripts`, so there is no second copy of the rules. `tests/sast.test.js` holds it to fixed files of the application.
+- **Shown once.** `claim` reads what was shown, decides and writes it in one IndexedDB transaction: of two tabs, or a tab and the worker, only one shows an alert. When nobody would see it (hidden, notifications not allowed), nothing is noted and it waits.
+- **What waits is not what was shown.** An alert counts under the bell until the person deals with it, so a notification nobody saw is not lost.
+- **Kept in IndexedDB:** `alerts:<folder>` (this device's choices and memory) and `alerts` (the coming ones, for the worker; only once notifications are allowed). The demonstration keeps its own in the page.
+- **Plugged into ContractMgr2,** these files come with the pages: `main.js` creates the alerts with `TABS.alerts.create(env)` and gives them to the pages as `ctx.alerts`; the handlers at the end of `sw.js` go into its worker.
 
 ## How a page is built
 
@@ -111,6 +131,7 @@ What `ctx` gives:
 | `run(fn, {form, values, fields})` | calls `fn(repo)` and shows any refusal. Gives the result, or `false` when it was refused |
 | `done(text, hash, tag, {label, run})` | the confirmation, the view to go to (none: this one, drawn again) and what it may offer, such as Undo; `run(ctx)` receives a new `ctx` |
 | `href`, `withQuery`, `back`, `backTo` | addresses |
+| `alerts` | the alerts of the shell (`app/js/alerts.js`): `view()`, `dismiss`, `snooze`, `choose`, `ask`, `test`, `download`. Only the page of alerts uses it |
 
 ```js
 render: function (ctx) {

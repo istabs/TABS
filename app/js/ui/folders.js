@@ -6,18 +6,19 @@
  *
  * Pure (tested in Node): remember(list, handle, same, newKey) -> {list, key}: the folder first, with the key it had
  * when `same(a, b)` (handle.isSameEntry) finds it in the list, or a new one; at most MAX folders.
- * Browser: load(), save(list), pick(), reopen(entry) over IndexedDB and the File System Access API.
+ * Browser: load(), save(list), pick(), reopen(entry) over IndexedDB (idb.js) and the File System Access API.
  */
 // @relation(STO-0003, scope=file)
 (function (root, factory) {
-  var api = factory(root);
-  if (typeof module === 'object' && module.exports) module.exports = api;
+  var node = typeof module === 'object' && module.exports;
+  var api = factory(root, node ? require('../idb.js') : root.TABS.idb);
+  if (node) module.exports = api;
   else (root.TABS = root.TABS || {}).folders = api;
-})(typeof self !== 'undefined' ? self : globalThis, function (root) {
+})(typeof self !== 'undefined' ? self : globalThis, function (root, I) {
   'use strict';
 
   var MAX = 10;
-  var DB = 'tabs', STORE = 'kv', KEY = 'folders';
+  var KEY = 'folders';
 
   // @relation(STO-0003, scope=function)
   async function remember(list, handle, same, newKey) {
@@ -42,30 +43,12 @@
 
   /* ---------- browser only ---------- */
 
-  function withTimeout(p, ms) {
-    return Promise.race([p, new Promise(function (_, reject) { setTimeout(function () { reject(new Error('The browser\'s storage did not answer.')); }, ms); })]);
-  }
-  function kv(mode, fn) {
-    return withTimeout(new Promise(function (resolve, reject) {
-      var open = root.indexedDB.open(DB, 1);
-      open.onupgradeneeded = function () { open.result.createObjectStore(STORE); };
-      open.onerror = function () { reject(open.error); };
-      open.onsuccess = function () {
-        var db = open.result, req = fn(db.transaction(STORE, mode).objectStore(STORE));
-        req.onsuccess = function () { db.close(); resolve(req.result); };
-        req.onerror = function () { db.close(); reject(req.error); };
-      };
-    }), 3000);
-  }
-
   // The folders remembered, newest first ([] where IndexedDB can't be used: a private window, file:// in some browsers).
   async function load() {
-    if (!root.indexedDB) return [];
-    try { var list = await kv('readonly', function (s) { return s.get(KEY); }); return Array.isArray(list) ? list : []; } catch (e) { return []; }
+    try { var list = await I.get(KEY); return Array.isArray(list) ? list : []; } catch (e) { return []; }
   }
   async function save(list) {
-    if (!root.indexedDB) return;
-    try { await kv('readwrite', function (s) { return s.put(list, KEY); }); } catch (e) { /* not remembered: the chooser still works */ }
+    try { await I.put(KEY, list); } catch (e) { /* not remembered: the chooser still works */ }
   }
 
   // Choose a folder with the chooser (needs a click) and remember it: {handle, key}.

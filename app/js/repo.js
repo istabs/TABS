@@ -64,6 +64,7 @@
   'use strict';
 
   var PARALLEL = 16; // files read at once
+  var MAX_CALENDAR = 64 * 1024 * 1024; // bytes: more than the calendar of any folder
   var LOCK_NAME = 'tabs-save'; // the Web Lock every tab of this origin takes to save
 
   function RepoError(code, message, extra) {
@@ -350,9 +351,15 @@
       if (seen.has(x.path)) throw RepoError('twice', x.path + ' is written twice in one save.');
       seen.add(x.path);
     });
+    return this._locked(function () { return self._write(plan, force, (opts && opts.seen) || null); });
+  };
+
+  // `fn` (async) while no other tab saves.
+  // @relation(STO-0027, scope=function)
+  Repo.prototype._locked = async function (fn) {
     var entered = false;
     try {
-      return await this.lock(function () { entered = true; return self._write(plan, force, (opts && opts.seen) || null); });
+      return await this.lock(function () { entered = true; return fn(); });
     } catch (e) {
       if (entered) throw e;
       throw RepoError('lock', 'The other tabs of this folder could not be held back while saving, so nothing was written: ' + reasonOf(e) + '. Try again.', { paths: [], cause: e });
@@ -446,6 +453,36 @@
         ' could not be ' + (plan[written.length].remove ? 'removed' : 'saved') + ': ' + (e && e.message ? e.message : String(e)), { paths: written, failed: failed, cause: e });
     }
     return this._rebuild();
+  };
+
+  // Write tasks/calendar.ics, which is no record: nothing reads it back, and what it held is not asked about, unless it is
+  // not a calendar of TABS. Returns false, and writes nothing, when `same(what it holds, text)`.
+  // @relation(ALR-0011, scope=function)
+  Repo.prototype.saveCalendar = function (text, same) { return this._serial(this._saveCalendar.bind(this, text, same)); };
+  Repo.prototype._saveCalendar = async function (text, same) {
+    var self = this, path = IO.CALENDAR;
+    if (this.readOnly) throw RepoError('read-only', 'The folder is open for reading only.');
+    return this._locked(async function () {
+      var scan = await self._scan(), now;
+      self._notEmptied(scan);
+      var wrong = folderProblem(scan.problems, path);
+      if (wrong) throw RepoError('blocked', path + ' can\'t be saved: ' + wrong.file + ' ' + wrong.message + '.', { paths: [wrong.file] });
+      try {
+        now = await self.storage.read(path, MAX_CALENDAR);
+      } catch (e) {
+        throw RepoError('write', path + ' could not be read to check it before saving, so nothing was saved: ' + reasonOf(e), { paths: [], failed: path, cause: e });
+      }
+      if (now && (now.text === null || (now.text.trim() && now.text.indexOf('PRODID:-//TABS//') < 0))) {
+        throw RepoError('blocked', path + ' is not a calendar that TABS wrote, so it was not written over. Move it away first.', { paths: [path] });
+      }
+      if (now && same(now.text, text)) return false;
+      try {
+        await self.storage.write(path, text);
+      } catch (e) {
+        throw RepoError('write', path + ' could not be saved: ' + (e && e.message ? e.message : String(e)), { paths: [], failed: path, cause: e });
+      }
+      return true;
+    });
   };
 
   return { Repo: Repo, RepoError: RepoError };

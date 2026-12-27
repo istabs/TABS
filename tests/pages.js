@@ -61,7 +61,7 @@ async function pages(table, files, tasks) {
     view.render();
     return view;
   }
-  return { w, open };
+  return { w, open, table };
 }
 
 // Nothing of the folder became markup.

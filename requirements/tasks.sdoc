@@ -202,7 +202,9 @@ The system shall show an alert once on each device, at its moment or as soon aft
 runs, and once more at the moment it was put off to. Of several alerts of one task that
 passed while it was not running it shall show only the last, and none from before the device
 began to alert. A task whose date changes has new alerts. What was shown and put off shall
-stay on the device, never in the data folder.
+stay on the device, never in the data folder, and be forgotten only once its alert has been
+missing for 30 days, so that a file missing for a moment brings nothing back. Two pages of
+the same folder, or a page and the service worker, shall not both show an alert.
 <<<
 
 [REQUIREMENT]
@@ -395,4 +397,62 @@ TITLE: Changing what the folder says about reminders
 STATEMENT: >>>
 Only an administrator shall change the time of the day that counts as due and the default
 reminder of the folder (ALR-0002).
+<<<
+
+[REQUIREMENT]
+UID: ALR-0007
+TITLE: The alerts centre
+STATEMENT: >>>
+The page of alerts shall list the last reminder that came due of each task of the person,
+shown or not, until the task is completed or changed or the person dismisses the reminder or
+puts it off by ten minutes, an hour or until the next day; and those still to come.
+Dismissing or putting off a reminder shall cover the earlier ones of that task. It changes
+nothing in the data folder, so every role may do it.
+<<<
+
+[REQUIREMENT]
+UID: ALR-0008
+TITLE: How an alert is shown while the application is open
+STATEMENT: >>>
+A reminder that comes due shall be shown as a toast to a person who is looking at the page,
+and otherwise, where the person has allowed it, as a notification of the system with the
+title of the task, its due day and time, and the buttons Open and Snooze. More than three at
+once shall be one. When nothing could be shown (a hidden page, notifications not allowed)
+the reminder shall wait until the page is seen. Open shall go to the task in the page that
+shows its folder, asking first when something typed would be lost; Snooze shall put it off
+by ten minutes. A notification whose reminder no longer waits shall be closed. The
+application shall look for what came due at its moment, at every change, when the window
+gets the focus and each minute, also after an error. Permission shall be asked for only when
+the person presses the button for it.
+<<<
+
+[REQUIREMENT]
+UID: ALR-0009
+TITLE: How many reminders wait
+STATEMENT: >>>
+The menubar shall have a bell that leads to the page of alerts, with the number of reminders
+that wait (ALR-0007), and the title of the page shall start with that number. The icon of
+the installed application shall show how many of the tasks this device alerts about are
+overdue or due today, except in the demonstration.
+<<<
+
+[REQUIREMENT]
+UID: ALR-0010
+TITLE: Alerts while no page is open
+STATEMENT: >>>
+Where the browser offers it (Periodic Background Sync) and notifications are allowed, the
+service worker shall show, when the browser wakes it, the reminders of the folder last open
+that came due since. The page shall say whether that is so on this device, and that the
+browser decides when. Nothing shall be sent to or received from a server for it.
+<<<
+
+[REQUIREMENT]
+UID: ALR-0011
+TITLE: Getting the calendar file
+STATEMENT: >>>
+The page of alerts shall give the calendar file (ALR-0005) to download, with the tasks and
+the default reminder chosen on this device. An editor or an administrator shall be able to
+save it in the data folder as tasks/calendar.ics, with the tasks of everybody. It shall not
+be written again when it says the same, nor over a file that is not a calendar of the
+application, and it is written only when asked.
 <<<

@@ -26,7 +26,11 @@
   function make(y, m, d) { return String(y).padStart(4, '0') + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0'); }
   function year(day) { return +day.slice(0, 4); }
   function month(day) { return +day.slice(5, 7); }
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   function weekday(day) { return ((number(day) + 3) % 7 + 7) % 7; } // 0 is Monday, as Python's date.weekday()
+  // "Fri 8 Jan 2027": as the pages and the notifications write a day.
+  function plain(day) { return DAYS[weekday(day)] + ' ' + Number(day.slice(8)) + ' ' + MONTHS[month(day) - 1] + ' ' + year(day); }
 
   // Python compares strings by code point, JavaScript by UTF-16 unit; they differ only past U+FFFF.
   function compare(a, b) {
@@ -153,6 +157,6 @@
     return new Date(ms).toISOString().replace('.000Z', 'Z');
   }
 
-  return { SPACE: SPACE, strip: strip, number: number, iso: iso, add: add, between: between, make: make, year: year, month: month, weekday: weekday,
+  return { SPACE: SPACE, strip: strip, number: number, iso: iso, add: add, between: between, make: make, year: year, month: month, weekday: weekday, MONTHS: MONTHS, DAYS: DAYS, plain: plain,
     compare: compare, fixed: fixed, round: round, sum: sum, floordiv: floordiv, digits: digits, g: g, parts: parts, instant: instant };
 });

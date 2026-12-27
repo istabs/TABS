@@ -82,7 +82,7 @@ function formEl(name, fields, more) {
 // The shell started over `files` ({path: text}), as a demonstration when `demo`, else on the start view.
 async function shell(files, opts = {}) {
   const ids = {};
-  for (const id of ['view', 'messages', 'banner', 'update', 'version', 'main-nav', 'tenant', 'who', 'problems-link', 'nav-today']) ids[id] = new El('div', id);
+  for (const id of ['view', 'messages', 'banner', 'update', 'version', 'main-nav', 'tenant', 'who', 'problems-link', 'nav-today', 'bell', 'bell-count']) ids[id] = new El('div', id);
   const header = new El('header');
   const body = new El('body'), root = new El('html');
   const docListeners = {}, winListeners = {};
@@ -97,7 +97,7 @@ async function shell(files, opts = {}) {
     getElementById: (id) => ids[id] || null, createElement: (tag) => new El(tag), addEventListener: on(docListeners),
     activeElement: null,
     querySelector: (q) => (q === 'header.top' ? header : q === 'dialog[open]' ? (w.dialogOpen ? {} : null) : null),
-    body, documentElement: root, title: '', visibilityState: 'visible', contains: () => true
+    body, documentElement: root, title: '', visibilityState: 'visible', hasFocus: () => true, contains: () => true
   };
   const session = {}, local = Object.assign({}, opts.local);
   const store = (o) => ({ getItem: (k) => (k in o ? o[k] : null), setItem: (k, v) => { o[k] = String(v); }, removeItem: (k) => { delete o[k]; } });
@@ -123,7 +123,7 @@ async function shell(files, opts = {}) {
     detailPanel: { wire: () => (opts.panel ? panel : null), layout: () => '', bar: () => H.html`` },
     folders: { load: () => Promise.resolve(opts.remembered ? [opts.remembered] : []), pick: () => Promise.reject(Object.assign(new Error('x'), { name: 'AbortError' })), permission: () => Promise.resolve('prompt') },
     storage: { canPick: opts.canPick !== false, demoStorage: (d) => { Object.assign(opened, d.files); return storage; }, MemoryStorage },
-    exampleData: { files },
+    exampleData: { files }, alerts: require('../app/js/alerts.js'),
     pages: { placeholder: generic, notfound: generic, constructor: generic }
   };
   let hashNow = opts.hash || '';
@@ -132,7 +132,7 @@ async function shell(files, opts = {}) {
     TABS, ReturnToCore: require('../app/js/return-to-core.js'), document, location, history: { scrollRestoration: 'auto' },
     sessionStorage: store(session), localStorage: store(local), scrollY: 0, innerWidth: 1400,
     scrollTo: (x, y) => { scrolls.push(y); log.push('scroll ' + y); }, addEventListener: on(winListeners),
-    CustomEvent, URLSearchParams, console, setTimeout, clearTimeout, Promise, dialogOpen: false, auto: false
+    CustomEvent, URLSearchParams, console, setTimeout: (fn, ms) => setTimeout(fn, ms).unref(), clearTimeout, Promise, dialogOpen: false, auto: false
   };
   w.window = w;
   vm.runInNewContext(MAIN, w);
@@ -774,4 +774,82 @@ test('another folder opened while the first is read again: nothing of the first 
   await focus;
   assert.equal(s.pageCalls.length, drawn);
   assert.deepEqual(s.messages(), []);
+});
+
+// ---- alerts (what they are and when they show is tested in alerts.test.js)
+
+// A folder with one task that reminds `s` seconds from now; the shell's clock is moved with `ahead`.
+function reminding(s, more) {
+  const at = new Date(Date.now() + s * 1000).toISOString().slice(0, 19) + 'Z';
+  return Object.assign({ 'people.toml': texts()['people.toml'], 'settings.toml': 'schema = 1\norganisation = "O"\ntime_zone = "UTC"\n',
+    'tasks/items/r1.toml': 'schema = 1\ntitle = "Call"\nreminders = [{ id = "1", at = ' + at + ' }]\n' }, more);
+}
+const ahead = async (s, sec) => { s.w.TABS.shell.repo.clock = () => Date.now() + sec * 1000; await s.focus(); };
+
+// @relation(ALR-0009, scope=function)
+test('alerts: the bell and the title say how many wait, from the moment one comes due; nothing once the folder is closed', async () => {
+  const none = await shell({}, { demo: false });
+  assert.equal(none.ids.bell.hidden, true, 'no folder open');
+  const s = await shell(reminding(30), { hash: '#/tasks' });
+  assert.deepEqual([s.ids.bell.hidden, s.ids['bell-count'].innerHTML, s.ids.bell.attrs['aria-label'], s.w.document.title], [false, '', 'Alerts', 'tasks:list · O']);
+  await ahead(s, 60);
+  assert.match(s.ids['bell-count'].innerHTML, />1</);
+  assert.deepEqual([s.ids.bell.attrs['aria-label'], s.w.document.title], ['Alerts: 1 reminder waits', '(1) tasks:list · O']);
+  assert.match(s.messages().join(''), /Reminder: Call.*data-action="offer"[^>]*>Open</);
+  await s.hash('#/people');
+  assert.equal(s.w.document.title, '(1) people:list · O', 'also in the next view');
+  s.behaviour.action = async (ctx) => { if (await ctx.run((repo) => S.complete_task(repo, ctx.actor, 'r1'))) ctx.done('Done.'); };
+  await s.click({ 'data-action': 'act' });
+  assert.deepEqual([s.ids['bell-count'].innerHTML, s.w.document.title], ['', 'people:list · O'], 'done: it no longer waits');
+});
+
+// @relation(ALR-0008, scope=function)
+test('alerts: Open goes to the task, asking first when a form has something typed', async () => {
+  const open = async (typed, answer) => {
+    const s = await shell(reminding(30), { hash: '#/people' });
+    await ahead(s, 60);
+    if (typed) await s.input(formEl('f', { title: ['a', 'b'] }));
+    s.answers.push(answer);
+    await s.click({ 'data-action': 'offer', 'data-offer': /data-offer="(\d+)"/.exec(s.messages().join(''))[1] });
+    return [s.location.hash, s.asked.length];
+  };
+  assert.deepEqual(await open(false), ['#/tasks/r1', 0]);
+  assert.deepEqual(await open(true, false), ['#/people', 1], 'stayed, with what was typed');
+  assert.deepEqual(await open(true, true), ['#/tasks/r1', 1]);
+});
+
+// @relation(ALR-0007, scope=function)
+test('alerts: the page of alerts is drawn again when what waits changes, unless something is being typed in it', async () => {
+  const s = await shell(reminding(30), { hash: '#/alerts' });
+  const drawn = () => s.pageCalls.length;
+  let n = drawn(); await s.focus(); assert.equal(drawn(), n, 'nothing new, not drawn');
+  await ahead(s, 60); assert.ok(drawn() > n);
+  n = drawn(); await s.input(formEl('choices', { whose: ['mine', 'all'] })); await s.last().ctx.alerts.dismiss(['r1']);
+  assert.equal(drawn(), n, 'typing');
+  assert.equal(s.ids['bell-count'].innerHTML, '', 'the bell knows');
+  await s.hash('#/tasks'); n = drawn(); await s.last().ctx.alerts.choose('all'); assert.equal(drawn(), n, 'another page');
+});
+
+// @relation(ALR-0003, scope=function)
+test('alerts: those of the person chosen; another person has others', async () => {
+  const files = reminding(30);
+  files['tasks/items/r1.toml'] = files['tasks/items/r1.toml'].replace('reminders', 'assignee = "2"\nreminders');
+  const s = await shell(files);
+  await s.change({ 'data-who': '', value: '1' }, 'SELECT'); await ahead(s, 60);
+  assert.equal(s.ids['bell-count'].innerHTML, '');
+  await s.change({ 'data-who': '', value: '2' }, 'SELECT');
+  assert.match(s.ids['bell-count'].innerHTML, />1</);
+});
+
+// @relation(ALR-0009, scope=function)
+test('alerts: once the folder is closed nothing waits and nothing more is shown', async () => {
+  const s = await shell(reminding(30), { demo: false, canPick: true, remembered: { key: 'k', name: 'd', handle: { name: 'd' } } });
+  s.TABS.folders.permission = () => Promise.resolve('granted'); s.TABS.folders.reopen = () => Promise.resolve();
+  s.TABS.storage.FolderStorage = function () { return s.storage; };
+  await s.click({ 'data-action': 'reopen-folder' });
+  const a = () => s.last().ctx.alerts;
+  await ahead(s, 60); assert.equal(a().view().waiting.length, 1);
+  await s.click({ 'data-action': 'close-folder' });
+  assert.deepEqual([a().view().waiting, s.w.TABS.shell.waiting, s.ids.bell.hidden, s.w.document.title], [[], 0, true, 'TABS']);
+  const said = s.messages().length; await a().look(); assert.equal(s.messages().length, said);
 });

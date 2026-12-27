@@ -10,8 +10,8 @@ It follows the architecture of ContractMgr2, so that it can later be plugged int
 
 ## Where it stands (version 0.2.0)
 
-The application installs, opens a folder and reports what is wrong in it. Tasks, lists, tags, people and settings can be seen and changed, with roles, repetition, checklists and links, in lists, on a board and in a calendar. The alerts follow, then the work on shared folders (see [PLAN.md](../PLAN.md)). A demonstration runs on example data.
+The application installs, opens a folder and reports what is wrong in it. Tasks, lists, tags, people and settings can be seen and changed, with roles, repetition, checklists and links, in lists, on a board and in a calendar. Reminders show in the page and as notifications of the system, and go to a calendar program as a file. The work on shared folders follows (see [PLAN.md](../PLAN.md)). A demonstration runs on example data.
 
 ## What it will not do
 
-It sends no notification from a server: with the application closed, the dependable reminder is a calendar file.
+It sends no notification from a server. With the application closed, Chrome and Edge may look for reminders now and then; the dependable reminder is the calendar file.

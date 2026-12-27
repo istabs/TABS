@@ -79,3 +79,14 @@ main:has(.board), main:has(.calendar) { max-width: none; }
   .calendar th.week-number { display: block; width: auto; text-align: left; padding: .8rem .25rem .1rem; font-weight: 700; }
   .week-word { display: inline; }
 }
+
+/* Alerts (ALR-0007): on a phone each reminder is a block, its buttons under it, and nothing scrolls sideways */
+@media (max-width: 599px) {
+  table.alerts thead { display: none; }
+  table.alerts, table.alerts tbody, table.alerts tr { display: block; }
+  table.alerts tr { border-bottom: 1px solid var(--line); padding: .4rem 0; }
+  table.alerts td { display: inline-block; border: 0; padding: .15rem .3rem; }
+  table.alerts td.row-link { width: calc(100% - 3rem); }
+  table.alerts td.row-actions { display: block; }
+  .filters label { white-space: normal; }
+}

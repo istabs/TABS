@@ -42,6 +42,7 @@ function model(tasks, opts = {}) {
   if (opts.remind_before !== undefined) m.defaults.remind_before = opts.remind_before;
   (opts.people || []).forEach((id) => m.person.set(id, { id }));
   m.tasks = tasks.map(task);
+  m.tasks.forEach((t) => m.task.set(t.id, t));
   return m;
 }
 Object.assign(module.exports, { task, repeat, model });
