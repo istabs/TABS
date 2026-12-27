@@ -12,6 +12,7 @@
 // @relation(TSK-0012, scope=file)
 // @relation(REC-0001, scope=file)
 // @relation(ALR-0001, scope=file)
+// @relation(ALR-0012, scope=file)
 // @relation(LNK-0001, scope=file)
 // @relation(LNK-0003, scope=file)
 // @relation(STO-0040, scope=file)
@@ -148,7 +149,7 @@
   </fieldset>
   <fieldset class="group"><legend>Reminders</legend>
     <div data-rows="rem">${keys(t, values, 'reminders', 'rem_n_').map(function (k) { return reminderRow(k, values); })}</div>
-    <button type="button" data-action="add-line" data-kind="rem">Add a reminder</button>
+    <button type="button" data-action="add-line" data-kind="rem">Add a reminder</button> <span class="muted">A reminder left empty is removed.</span>
     ${errorsOf(errors, 'reminders')}
   </fieldset>
 </form>`;

@@ -87,7 +87,7 @@ Its page shows everything about it. There you can tick the lines of its checklis
 In the form, a title is the only field needed.
 
 - **Checklist:** one line each. **Add a line** gives another; a line left empty is removed.
-- **Reminders:** so long before the due moment (the task needs a due date), or at a moment you choose. A row left empty is ignored.
+- **Reminders:** so long before the due moment (the task needs a due date), or at a moment you choose. **Add a reminder** gives another; a reminder left empty is removed, so empty its fields to delete one.
 - **Tags:** separated by commas.
 
 ## Tasks that repeat

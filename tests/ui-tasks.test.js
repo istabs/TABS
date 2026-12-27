@@ -271,6 +271,17 @@ test('what a task holds stays chosen: an archived list, a person who is not ther
   assert.match(p.w.text('a'), /2027-01-04T09:00:30Z/);
 });
 
+// @relation(ALR-0012, scope=function)
+test('a reminder emptied in the form is removed, and the form says so', async () => {
+  const p = await open({ a: 'due = 2027-01-08\nreminders = [{id = "r1", before = 60}, {id = "r2", at = 2027-01-04T09:00:00Z}, {id = "r3", before = 0}]\n' });
+  const v = p.open('#/tasks/a/edit');
+  assert.match(v.html, /Add a reminder<\/button> <span class="muted">A reminder left empty is removed\.<\/span>/);
+  const values = forms.valuesOf(p.w.repo.model, p.w.repo.model.task.get('a'));
+  await v.send('task', Object.assign(values, { rem_n_r1: '', rem_at_r2: '  ', rem_n_n_1: '', rem_unit_n_1: '1440', rem_at_n_1: '' }));
+  assert.equal(v.refused, undefined, v.said.join());
+  assert.deepEqual(p.w.repo.model.task.get('a').reminders.map((x) => x.id), ['r3'], 'zero minutes is not empty');
+});
+
 test('delete from the edit form', async () => {
   const p = await open({ a: '' });
   const v = p.open('#/tasks/a/edit');
