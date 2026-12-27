@@ -1,6 +1,6 @@
 # Tasks
 
-The files of a task and of the lists are defined and can be read and written (milestone M1); the pages that show and change them arrive in M4. Every field is in [Data Format](Data%20Format.md).
+The rules below are built (up to milestone M3); the pages that show tasks and change them arrive in M4. Every field is in [Data Format](Data%20Format.md).
 
 - **A task** has a title, and may have notes, a list, tags, a priority (low to urgent), a status (to do, doing, waiting, done), a start and a due date with a time, one assignee and a checklist in your own order.
 - **Lists** have a name, a colour and an order. A list no longer used is archived, and its tasks keep it. **Tags** exist while a task has them; "Legal" and "legal" are the same tag.
@@ -11,6 +11,26 @@ The files of a task and of the lists are defined and can be read and written (mi
 - **Overdue:** with a due time, once that time has passed; without one, from the next day. The day is the one of the organisation's time zone, not of your computer.
 - **Reminders:** some minutes, hours or days before the due moment, or at a fixed moment. "One day before" is the same time the day before. A task with a due day and no time counts as due at the hour the folder says, 09:00 if it says none.
 - **Links** lead to other tasks, to people and to the contracts, tenders, suppliers and scopes of ContractMgr2.
+
+## Who may do what
+
+| | Viewer | Editor | Administrator |
+|---|---|---|---|
+| See everything | yes | yes | yes |
+| Add, change, complete, move and delete tasks | | yes | yes |
+| Add, change and order lists; add and change people and titles | | yes | yes |
+| Delete lists, people and titles | | | yes |
+| Change the reminder defaults, the organisation, the time zone and the roles | | | yes |
+
+- A folder must keep at least one administrator once it has roles.
+- **Deleting:** a task that another task links to, a list with tasks in it (done and archived ones too), a person who is assigned, linked or has a role, and a title someone holds are not deleted; the page will say what holds them. To put a task or a list away and keep it, archive it.
+- In a folder that ContractMgr2 also uses, people are deleted in ContractMgr2, which knows whether its contracts name them.
+
+## Completing, undoing and reopening
+
+- **Undo** gives the task back as it was before you completed it, with its dates and checklist. It is there until the page is closed or the task changes.
+- **Reopen** puts a done task back in *To do* at any later time. It does not bring back dates that a repetition has moved.
+- A task that was completed meanwhile in another tab is not completed twice.
 
 ## Writing a task in one line
 

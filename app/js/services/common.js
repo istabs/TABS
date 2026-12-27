@@ -1,0 +1,309 @@
+/*
+ * What every service shares: the error a service throws (its message is meant for the person), the check of the role
+ * of the person acting, the checks of a typed value, and the reading of the folder before a save or a delete that
+ * depends on other records. From ContractMgr2's services/common.js, with messages in English and without its money.
+ *
+ * A service is called with the repository and the person acting, `actor = {person, role}`: the id of the person chosen
+ * in "Who am I?" (or null) and their role, 'admin', 'editor' or 'viewer' (STO-0007). Roles only decide which
+ * controls the page shows; the services check them too, so that a page that shows a control by mistake still changes
+ * nothing. Whoever can write the folder can write everything: this is not access control.
+ */
+// @relation(STO-0007, scope=file)
+(function (root, factory) {
+  var node = typeof module === 'object' && module.exports;
+  var api = factory(node ? require('../util.js') : root.TABS.util, node ? require('../domain/days.js') : root.TABS.days,
+    node ? require('../domain/names.js') : root.TABS.names, node ? require('../toml-io.js') : root.TABS.tomlIo);
+  if (node) module.exports = api;
+  else ((root.TABS = root.TABS || {}).services = root.TABS.services || {}).common = api;
+})(typeof self !== 'undefined' ? self : globalThis, function (U, D, N, IO) {
+  'use strict';
+
+  // `extra.name`: the kind of refusal (FormError, NotFound, Forbidden, InUse, Unreadable, ReadFailed, TaskError,
+  // SettingsError); `extra.blockers`: the records that caused it; `extra.errors`: {field: [message]} for a form;
+  // `extra.paths`: the files that caused it (Unreadable).
+  function ServiceError(message, extra) {
+    extra = extra || {};
+    var e = new Error(message);
+    e.name = extra.name || 'ServiceError';
+    e.blockers = extra.blockers || [];
+    e.errors = extra.errors || {};
+    e.paths = extra.paths || [];
+    Object.setPrototypeOf(e, ServiceError.prototype);
+    return e;
+  }
+  ServiceError.prototype = Object.create(Error.prototype, { constructor: { value: ServiceError } });
+
+  var RANK = { viewer: 0, editor: 1, admin: 2 };
+  var NEEDS = { editor: 'Only an editor or an administrator can do this.', admin: 'Only an administrator can do this.' };
+
+  // Refuses unless the person acting has `role` or a higher one.
+  // @relation(STO-0007, scope=function)
+  function need(actor, role) {
+    var has = actor && Object.prototype.hasOwnProperty.call(RANK, actor.role) ? RANK[actor.role] : -1;
+    if (has < RANK[role]) throw ServiceError(NEEDS[role], { name: 'Forbidden' });
+  }
+
+  var MESSAGES = {
+    required: 'This field is required.',
+    maxLength: function (max, n) { return 'At most ' + max + ' characters (this has ' + n + ').'; },
+    nullChar: 'Null characters are not allowed.',
+    date: 'Enter a day that exists, as YYYY-MM-DD.',
+    time: 'Enter a time of the day, as HH:MM.',
+    integer: 'Enter a whole number.',
+    range: function (lo, hi) { return 'Enter a number from ' + lo + ' to ' + hi + '.'; },
+    choice: 'Choose one of the values offered.'
+  };
+
+  // A value typed in a form field: text, without white space at the ends, required or not, at most `max` characters,
+  // no null character. {value} or {errors}: every check that fails.
+  function charField(raw, opts) {
+    var value = D.strip(raw === null || raw === undefined ? '' : String(raw));
+    if (!value) return opts.required ? { errors: [MESSAGES.required] } : { value: '' };
+    var n = U.charLength(value), errors = [];
+    if (opts.max && n > opts.max) errors.push(MESSAGES.maxLength(opts.max, n));
+    if (value.indexOf('\u0000') >= 0) errors.push(MESSAGES.nullChar);
+    return errors.length ? { errors: errors } : { value: value };
+  }
+
+  // A name as it is stored: blanks collapsed, composed Unicode. Two names are the same by names.name_key (TSK-0004).
+  // @relation(TSK-0004, scope=function)
+  function cleanName(text) { return U.collapse(text).normalize('NFC'); }
+  function sameName(a, b) { return N.name_key(a) === N.name_key(b); }
+
+  // A name no other record of `list` has (`self`, the record changed, not counted; its own name sent back is kept, even
+  // when another has it, as it was written by hand): cleaned, or null with the error added. `value` is what text() gave.
+  // @relation(TSK-0004, scope=function)
+  function uniqueName(add, k, value, list, key, self, taken) {
+    if (value === null || (self && value === self[key])) return value;
+    var name = cleanName(value);
+    if (list.some(function (r) { return r !== self && sameName(r[key], name); })) { add(k, [taken(name)]); return null; }
+    return name;
+  }
+
+  // A form refused: a FormError with the errors of each field, and all of them as one message.
+  function formError(errors, extra) {
+    var message = Object.keys(errors).map(function (k) { return errors[k].join('; '); }).join('; ');
+    return ServiceError(message, Object.assign({ name: 'FormError', errors: errors }, extra || {}));
+  }
+
+  // "1 task", "3 tasks"
+  function count(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+
+  // ---- the fields of a form
+
+  var has = function (o, k) { return o !== null && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k); };
+  // The value typed in field `k` of `fields`, undefined when absent (only own keys: `fields` comes from the page).
+  var field = function (fields, k) { return has(fields, k) ? fields[k] : undefined; };
+
+  // The record to change, or null for a new one (id null); one that is gone is refused.
+  function existing(map, id, what) {
+    if (id === null || id === undefined) return null;
+    var r = typeof id === 'string' ? map.get(id) : undefined;
+    if (!r) throw ServiceError('That ' + what + ' no longer exists.', { name: 'NotFound' });
+    return r;
+  }
+
+  // A form: `checks(add)` returns the values and adds errors (field -> [message]); refused when any field has one.
+  function form(checks, extra) {
+    var errors = {};
+    var add = function (k, list) { if (list && list.length) errors[k] = (errors[k] || []).concat(list); };
+    var values = checks(add);
+    if (Object.keys(errors).length) throw formError(errors, extra);
+    return values;
+  }
+
+  // A text field of a form; null when it fails (the error is added).
+  // opts.stored: the text the record holds. A text the browser can't show as written (a NUL becomes U+FFFD, a CR a new
+  // line in a text area, a line break nothing in a one-line field) comes back changed though nobody touched it; sent
+  // back so, or exactly as it is stored, it is kept as written, even when it breaks a rule (STO-0040, TSK-0010).
+  // @relation(STO-0040, scope=function)
+  function text(add, k, raw, opts) {
+    opts = opts || {};
+    if (typeof opts.stored === 'string' && typeof raw === 'string' &&
+        (raw === opts.stored || raw === asShown(opts.stored) || raw === asShownLine(opts.stored))) {
+      return opts.stored;
+    }
+    var r = charField(raw, opts);
+    add(k, r.errors);
+    return r.errors ? null : r.value;
+  }
+
+  // A text as a form field shows it: the HTML parser makes a NUL U+FFFD, and a text area keeps no CR.
+  function asShown(t) { return t.replace(/\u0000/g, '\uFFFD').replace(/\r\n?/g, '\n'); }
+  // ... and as a one-line field shows it: an <input> drops every line break.
+  function asShownLine(t) { return t.replace(/\u0000/g, '\uFFFD').replace(/[\r\n]/g, ''); }
+
+  var blank = function (raw) { return raw === null || raw === undefined || (typeof raw === 'string' && D.strip(raw) === ''); };
+  // A day, YYYY-MM-DD, or null when empty or wrong (the error is added).
+  function date(add, k, raw) {
+    if (blank(raw)) return null;
+    var s = D.strip(String(raw));
+    if (U.isDate(s)) return s;
+    add(k, [MESSAGES.date]);
+    return null;
+  }
+  // A time of the day, HH:MM (a browser may send HH:MM:SS: the seconds are dropped), or null.
+  function time(add, k, raw) {
+    if (blank(raw)) return null;
+    var s = D.strip(String(raw)).replace(/^(\d\d:\d\d):[0-5]\d(\.\d+)?$/, '$1');
+    if (U.isTime(s)) return s;
+    add(k, [MESSAGES.time]);
+    return null;
+  }
+  // A whole number from `lo` to `hi`, or null when empty or wrong.
+  function int(add, k, raw, lo, hi) {
+    if (blank(raw)) return null;
+    var n = typeof raw === 'number' ? raw : /^[+-]?\d{1,15}$/.test(D.strip(String(raw))) ? Number(D.strip(String(raw))) : NaN;
+    if (!Number.isSafeInteger(n)) { add(k, [MESSAGES.integer]); return null; }
+    if (n < lo || n > hi) { add(k, [MESSAGES.range(lo, hi)]); return null; }
+    return n + 0; // -0 is 0
+  }
+  // A checkbox: false for absent, false, "", "false" and "0".
+  function bool(raw) {
+    if (typeof raw === 'string') return ['', 'false', '0'].indexOf(raw.toLowerCase()) < 0;
+    return !!raw;
+  }
+  // One of `values`; `empty` when nothing is chosen.
+  function oneOf(add, k, raw, values, empty) {
+    if (raw === null || raw === undefined || raw === '') return empty;
+    if (values.indexOf(raw) >= 0) return raw;
+    add(k, [MESSAGES.choice]);
+    return empty;
+  }
+
+  // The label of a person, as the lists show it: "CSA - Carla Sá Antunes".
+  function personLabel(p) { return p.name ? p.ref + ' - ' + p.name : p.ref; }
+
+  // The person of the folder who acts, or null: what a record keeps of who made or completed it.
+  function actorId(m, actor) { return actor && typeof actor.person === 'string' && m.person.has(actor.person) ? actor.person : null; }
+
+  // ---- the folder as it is now (STO-0030, STO-0039)
+
+  // A save that checks the records it links to reads the folder again first, as a delete does (STO-0030), so that a
+  // record deleted meanwhile in another tab or by a synchronisation client is refused, and a name
+  // taken meanwhile is seen. The files it writes (`paths`) are held as they were read: their save
+  // still compares them with the text the form was drawn from and asks about a change made elsewhere (STO-0035).
+  // Returns the model after it; nothing may be awaited between this and repo.save (a save made meanwhile makes it
+  // 'stale'). A folder that can't be read again rejects, and nothing is written.
+  // @relation(STO-0039, scope=function)
+  async function current(repo, paths) {
+    await reread(repo, { hold: (paths || []).filter(Boolean) });
+    return repo.model;
+  }
+
+  // repo.refresh for a save or a delete that decides on the folder as it is now (STO-0030, STO-0039). A folder that
+  // can't be read again (the permission taken back, a disk error) is a refusal, ReadFailed, that says nothing was
+  // saved; the repository's own refusals (gone, stale, lock) go through as they are.
+  // @relation(STO-0030, scope=function)
+  // @relation(STO-0039, scope=function)
+  async function reread(repo, opts) {
+    try {
+      return await repo.refresh(opts);
+    } catch (e) {
+      if (e && e.name === 'RepoError') throw e;
+      var reason = String(e && e.message ? e.message : e && e.name ? e.name : e).replace(/\.$/, '');
+      throw ServiceError('The data folder could not be read again, so nothing was saved: ' + reason + '.', { name: 'ReadFailed' });
+    }
+  }
+
+  // ---- files the model knows only in part (STO-0022, STO-0023, STO-0025)
+
+  // How a blocked file is known, for what the person is told to do: 'busy' (the storage could not read it just now:
+  // another program holds it, and trying again is enough), 'unread' (left out whole: not TOML, a newer schema, a name
+  // that is not an id) or 'partly' (read with a field or an entry left out: its problems say which).
+  function stateOf(repo, m, path) {
+    var f = repo && repo.files && typeof repo.files.get === 'function' ? repo.files.get(path) : null;
+    if (f && f.unreadable) return 'busy';
+    return m.unread.has(path) ? 'unread' : 'partly';
+  }
+
+  // "a", "a and b", "a, b and c"; past five, "a, b, c, d, e and 2 more".
+  function listOf(items) {
+    if (items.length > 5) return items.slice(0, 5).join(', ') + ' and ' + (items.length - 5) + ' more';
+    return items.length === 1 ? items[0] : items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1];
+  }
+
+  var STATES = ['unread', 'partly', 'busy'];
+  var STATE = { unread: ['is not understood', 'are not understood'], partly: ['is only partly understood', 'are only partly understood'],
+    busy: ['could not be read just now', 'could not be read just now'] };
+  var IN_USE = 'another program, such as a synchronisation client, may be using ';
+
+  // Refuses `what` while any of `paths` (blocked files) is not fully known: "<head> while <files> <state>: <why>.
+  // <what to do>." Each kind of file is told what helps: a file in use is tried again, the others are fixed. The
+  // ServiceError is 'Unreadable', with the paths.
+  // @relation(STO-0022, scope=function)
+  function waitFor(repo, m, paths, head, why) {
+    paths = Array.from(new Set(paths)).sort();
+    if (!paths.length) return;
+    var groups = { unread: [], partly: [], busy: [] };
+    paths.forEach(function (p) { groups[stateOf(repo, m, p)].push(p); });
+    var used = STATES.filter(function (k) { return groups[k].length; });
+    var parts = used.map(function (k) { return listOf(groups[k]) + ' ' + STATE[k][groups[k].length === 1 ? 0 : 1]; });
+    var advice;
+    if (used.length === 1) {
+      var one = paths.length === 1;
+      advice = {
+        unread: 'Fix or remove ' + (one ? 'that file' : 'those files') + ' first.',
+        partly: 'Fix ' + (one ? 'that file first: its' : 'those files first: their') + ' problems say what is wrong.',
+        busy: 'Try again in a moment: ' + IN_USE + (one ? 'it.' : 'them.')
+      }[used[0]];
+    } else {
+      var pieces = used.map(function (k) {
+        var single = groups[k].length === 1, which = single ? 'the one' : 'the files';
+        return {
+          unread: 'fix or remove ' + which + ' not understood',
+          partly: 'fix ' + which + ' only partly understood (' + (single ? 'its' : 'their') + ' problems say what is wrong)',
+          busy: 'try again in a moment for ' + which + ' that could not be read: ' + IN_USE + (single ? 'it' : 'them')
+        }[k];
+      });
+      var text = pieces.length === 2 ? pieces.join(' and ') : pieces.slice(0, -1).join(', ') + ', and ' + pieces[pieces.length - 1];
+      advice = text.charAt(0).toUpperCase() + text.slice(1) + '.';
+    }
+    throw ServiceError(head + ' while ' + listOf(parts) + ': ' + why(paths.length) + '. ' + advice, { name: 'Unreadable', paths: paths });
+  }
+
+  // The blocked files of the model (unread ones included) that hold records of one of `kinds` (toml-io's kinds:
+  // 'task', 'settings'...), but `except`. A file that is no record (a PDF kept in tasks/, a copy of
+  // settings.toml at the top) holds none.
+  function blockedFiles(m, kinds, except) {
+    return Array.from(m.blocked).filter(function (p) {
+      var what = IO.kindOf(p);
+      return p !== except && !!what && kinds.indexOf(what.kind) >= 0;
+    }).sort();
+  }
+
+  // A record is deleted only when nothing uses it. A file that may use it and is not fully known (not understood,
+  // read with a field left out, or in use by another program for now) may name it, so the delete waits for it
+  // (STO-0022). `kinds`: the kinds of file that can refer to the one deleted.
+  // @relation(STO-0022, scope=function)
+  function needReadable(repo, m, kinds, label, except) {
+    waitFor(repo, m, blockedFiles(m, kinds, except), label + " can't be deleted", function (n) { return n === 1 ? 'it may use it' : 'they may use it'; });
+  }
+
+  // Whether a link to record `id` of `kind` (person, title, list, task) can't be checked now: the model does not have it
+  // and the file that would hold it is blocked, so it may be there all the same (STO-0023).
+  // @relation(STO-0023, scope=function)
+  var HOLDER = { person: 'people', title: 'people', list: 'lists' };
+  function unknown(m, kind, id) {
+    if (typeof id !== 'string' || !U.isId(id) || m[kind].has(id)) return false;
+    return m.blocked.has(HOLDER[kind] ? IO.pathOf(HOLDER[kind]) : IO.pathOf(kind, id));
+  }
+
+  // A link to a record of `kind`: its id, or null. The link the record holds, sent back unchanged, is kept as written
+  // whatever it names (STO-0040); while it can't be checked, sending none keeps it too, as the form can't offer it then
+  // (STO-0023). Any other id must be of a record of the folder.
+  // @relation(STO-0023, scope=function)
+  // @relation(STO-0040, scope=function)
+  function link(add, k, raw, m, kind, stored) {
+    if (stored && raw === stored) return stored;
+    if (raw === null || raw === undefined || raw === '') return stored && unknown(m, kind, stored) ? stored : null;
+    if (typeof raw === 'string' && m[kind].has(raw)) return raw;
+    add(k, [MESSAGES.choice]);
+    return null;
+  }
+
+  return { ServiceError: ServiceError, need: need, MESSAGES: MESSAGES, charField: charField, cleanName: cleanName, sameName: sameName,
+    uniqueName: uniqueName, formError: formError, count: count, has: has, field: field, existing: existing, form: form, text: text,
+    blank: blank, date: date, time: time, int: int, bool: bool, oneOf: oneOf, personLabel: personLabel, actorId: actorId, current: current,
+    reread: reread, waitFor: waitFor, blockedFiles: blockedFiles, needReadable: needReadable, unknown: unknown, link: link };
+});

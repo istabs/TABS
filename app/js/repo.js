@@ -288,6 +288,16 @@
       throw RepoError('blocked', busy[0] + ' could not be read just now, so nothing was saved: another program, such as a synchronisation ' +
         'client, may be using it. Try again in a moment.', { paths: busy, busy: true });
     }
+    // a problem of the folder itself (Tasks for tasks, a file named tasks) means that what is written there may never
+    // be read again: on a disk that ignores case it would go into the folder this reading does not list (STO-0042)
+    // @relation(STO-0042, scope=line)
+    changes.forEach(function (c) {
+      var path = IO.pathOf(c.kind, c.id), wrong = self.folderProblems.filter(function (p) {
+        var at = p.file.toLowerCase();
+        return path === at || path.indexOf(at + '/') === 0;
+      })[0];
+      if (wrong) throw RepoError('blocked', path + ' can\'t be saved: ' + wrong.file + ' ' + wrong.message + '.', { paths: [wrong.file] });
+    });
     // everything is checked before the first write: the paths, the texts, blocked files and conflicts
     var plan = changes.map(function (c) {
       var path = IO.pathOf(c.kind, c.id);

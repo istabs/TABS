@@ -37,6 +37,7 @@
   function build(files) {
     var m = {
       settings: emptySettings(), titles: [], people: [], defaults: { remind_at: REMIND_AT, remind_before: null }, lists: [], tasks: [],
+      remind_at_given: null, // as the file gives it: a save of the lists must not write the 09:00 it does not
       problems: [], blocked: new Set(),
       unread: new Set() // files left out whole: what they refer to is not known
     };
@@ -49,7 +50,7 @@
         case 'settings': m.settings = { organisation: d.organisation, time_zone: d.time_zone, counters: d.counters, roles: d.roles }; break;
         case 'people': m.titles = d.titles; m.people = d.people; break;
         // @relation(ALR-0002, scope=line)
-        case 'lists': m.lists = d.lists; m.defaults = { remind_at: d.remind_at || REMIND_AT, remind_before: d.remind_before }; break;
+        case 'lists': m.lists = d.lists; m.defaults = { remind_at: d.remind_at || REMIND_AT, remind_before: d.remind_before }; m.remind_at_given = d.remind_at; break;
         case 'task': m.tasks.push(d); break;
       }
     });

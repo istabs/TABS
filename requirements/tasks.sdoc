@@ -62,11 +62,51 @@ the first.
 <<<
 
 [REQUIREMENT]
+UID: TSK-0010
+TITLE: Creating and changing a task
+STATEMENT: >>>
+An administrator or an editor shall create a task and change any of its fields, those not
+sent staying as they are. The system shall refuse, writing nothing and naming each field, a
+blank or too long title, a value that does not exist, a link to a record that does not
+exist, a start after the due date, and a due time, a repetition or a reminder that counts
+from a due date the task does not have. A rule already broken in the file shall not prevent
+changing other fields. A new task shall go last in its column.
+<<<
+
+[REQUIREMENT]
+UID: TSK-0011
+TITLE: Completing, reopening and taking back
+STATEMENT: >>>
+Completing a task shall record when and by whom, or move a repeating task to its next date
+(REC-0004), the same wherever it is done: a button, the form or the board. A task already
+done shall not be completed again. A task that is done can be opened again. While the page
+is open a completion can be taken back whole, checklist and dates included, unless the task
+changed since.
+<<<
+
+[REQUIREMENT]
+UID: TSK-0012
+TITLE: Deleting a task
+STATEMENT: >>>
+An administrator or an editor shall delete a task, unless another task links to it; the
+refusal shall name those tasks.
+<<<
+
+[REQUIREMENT]
 UID: LST-0001
 TITLE: Lists of tasks
 STATEMENT: >>>
 The data folder shall hold lists, each with a name no other list has, a colour among those
 offered, a position and whether it is archived. A name used twice shall be reported.
+<<<
+
+[REQUIREMENT]
+UID: LST-0003
+TITLE: Managing lists
+STATEMENT: >>>
+An administrator or an editor shall add, rename, colour, order and archive lists. A blank
+or too long name, or one another list has, shall be refused. Only an administrator shall
+delete a list, and only when no task is in it; the refusal shall name the tasks.
 <<<
 
 [REQUIREMENT]
@@ -278,4 +318,24 @@ The notes of a task shall name records as [[kind:key]] or [[kind:key|label]], as
 ContractMgr2 writes them: a person by their reference, the others by id (a contract by its
 number). A token naming a task or a person that does not exist, and any text that is not a
 token, shall remain readable text; no markup shall come from the notes.
+<<<
+
+[REQUIREMENT]
+UID: PPL-0002
+TITLE: Managing people and titles
+STATEMENT: >>>
+An administrator or an editor shall add and change people and titles. A blank or too long
+reference or title, or one another has, shall be refused. Only an administrator shall
+delete one: a person, only when no task is assigned to them or links to them and they have
+no role (STO-0021); a title, only when nobody holds it. The refusal shall name what uses
+it. In a folder that ContractMgr2 also uses, whose contracts and tenders TABS does not
+read, no person shall be deleted.
+<<<
+
+[REQUIREMENT]
+UID: ALR-0006
+TITLE: Changing what the folder says about reminders
+STATEMENT: >>>
+Only an administrator shall change the time of the day that counts as due and the default
+reminder of the folder (ALR-0002).
 <<<

@@ -1,0 +1,349 @@
+/*
+ * What a person does with a task. Every action but one writes one file: moving a task on the board may also give new
+ * positions to neighbours (domain/tasks/board.js), written after it.
+ *
+ * An editor or an administrator does all of it, deleting included (archiving keeps the task). `fields` holds only what
+ * changes: a field that is not given stays as it is, and one sent back as it was is kept as written, even when a rule
+ * is broken in it (it was written by hand, or by another program). A refusal throws and writes nothing: a ServiceError
+ * (common.js) or a RepoError (repo.js: conflict, blocked, stale, a failed write). repo.model is never changed.
+ */
+// @relation(TSK-0010, scope=file)
+// @relation(TSK-0011, scope=file)
+(function (root, factory) {
+  var node = typeof module === 'object' && module.exports;
+  var api = factory(node ? require('../util.js') : root.TABS.util, node ? require('../toml-io.js') : root.TABS.tomlIo,
+    node ? require('../model.js') : root.TABS.model, node ? require('../domain/days.js') : root.TABS.days,
+    node ? require('../domain/names.js') : root.TABS.names, node ? require('../domain/tasks/recurrence.js') : root.TABS.recurrence,
+    node ? require('../domain/tasks/status.js') : root.TABS.taskStatus, node ? require('../domain/tasks/board.js') : root.TABS.taskBoard,
+    node ? require('../domain/tasks/calendar.js') : root.TABS.taskCalendar, node ? require('../domain/tasks/quick-add.js') : root.TABS.quickAdd,
+    node ? require('./common.js') : root.TABS.services.common);
+  if (node) module.exports = api;
+  else ((root.TABS = root.TABS || {}).services = root.TABS.services || {}).tasks = api;
+})(typeof self !== 'undefined' ? self : globalThis, function (U, IO, M, D, N, R, S, B, K, Q, C) {
+  'use strict';
+
+  var MINUTES = 525600;
+  var same = function (a, b) { return JSON.stringify(a) === JSON.stringify(b); };
+
+  function emptyTask(repo, m, actor) {
+    var t = { id: repo.newId() };
+    IO.SCHEMAS.task.top.forEach(function (f) { t[f.name] = IO.emptyOf(f); });
+    IO.SCHEMAS.task.arrays.forEach(function (a) { t[a.name] = []; });
+    return Object.assign(t, { created_at: repo.instant(), created_by: C.actorId(m, actor) });
+  }
+
+  // The task a service was given the id of; refused when it is gone.
+  function taskOf(m, id) {
+    var t = typeof id === 'string' ? m.task.get(id) : undefined;
+    if (!t) throw C.ServiceError('That task no longer exists.', { name: 'NotFound' });
+    return t;
+  }
+
+  /* ---------- the fields ---------- */
+
+  // The notes: as written, but for the line breaks of the browser's text area; only blanks is none.
+  // @relation(STO-0015, scope=function)
+  function notes(add, raw, stored) {
+    var s = raw === null || raw === undefined ? '' : String(raw);
+    if (stored && (s === stored || s === stored.replace(/\u0000/g, '\uFFFD').replace(/\r\n?/g, '\n'))) return stored;
+    s = s.replace(/\r\n?/g, '\n');
+    if (s.indexOf('\u0000') >= 0) add('notes', [C.MESSAGES.nullChar]);
+    return D.strip(s) ? s : '';
+  }
+
+  // The tags: a list, or a text with commas. Written as the folder already writes them; one the task has stays as it is.
+  // @relation(LST-0002, scope=function)
+  function tags(add, m, raw, stored) {
+    var list = Array.isArray(raw) ? raw : String(raw === null || raw === undefined ? '' : raw).split(','), seen = new Set(), out = [];
+    if (same(list, stored)) return stored;
+    list.forEach(function (x) {
+      var name = C.cleanName(typeof x === 'string' ? x : ''), key = N.name_key(name);
+      if (!name || seen.has(key)) return;
+      seen.add(key);
+      if (name.indexOf('\u0000') >= 0) { add('tags', [C.MESSAGES.nullChar]); return; }
+      if (U.charLength(name) > 50) { add('tags', ["'" + name.slice(0, 20) + "...' is longer than 50 characters."]); return; }
+      var mine = stored.filter(function (t) { return N.name_key(t) === key; })[0];
+      out.push(mine || (m.tags.has(key) ? m.tags.get(key).name : name));
+    });
+    return out;
+  }
+
+  // The links: a list of "kind:id". A link the task has may be sent back whatever it names (STO-0040).
+  // @relation(LNK-0001, scope=function)
+  // @relation(STO-0040, scope=function)
+  function links(add, m, self, raw) {
+    var list = Array.isArray(raw) ? raw : C.blank(raw) ? [] : String(raw).split(/[\s,]+/).filter(Boolean);
+    return Array.from(new Set(list)).filter(function (x) {
+      if (self.links.indexOf(x) >= 0) return true;
+      var kind = String(x).split(':')[0], id = String(x).slice(kind.length + 1), why = null;
+      if (typeof x !== 'string' || !IO.LINK.test(x) || M.LINK_KINDS.indexOf(kind) < 0) why = 'is not a link such as contract:12.';
+      else if (kind === 'task' && id === self.id) why = 'is this task itself.';
+      else if ((kind === 'task' || kind === 'person') && !m[kind].has(id)) why = 'names a ' + kind + ' that does not exist.';
+      if (why) add('links', ["'" + String(x).slice(0, 60) + "' " + why]);
+      return !why;
+    });
+  }
+
+  // The repetition: null (or "every" empty), or {every, unit, weekdays, day, from, until}. What the unit does not use
+  // is left out, as a form may send the fields it hides.
+  // @relation(REC-0001, scope=function)
+  function repeat(add, raw, stored) {
+    if (raw === null || raw === undefined || raw === '' || typeof raw !== 'object' || C.blank(raw.every)) return null;
+    if (same(raw, stored)) return stored;
+    var problems = [], put = function (k, list) { problems = problems.concat(list || []); };
+    var out = { every: C.int(put, 'every', raw.every, 1, 999), unit: C.oneOf(put, 'unit', C.field(raw, 'unit'), IO.UNITS, null), weekdays: [], day: null,
+      from: C.oneOf(put, 'from', C.field(raw, 'from'), ['due', 'done'], 'due'), until: C.date(put, 'until', C.field(raw, 'until')) };
+    if (!out.unit && !problems.length) problems.push('Choose days, weeks, months or years.');
+    if (out.from === 'due' && out.unit === 'weeks') {
+      var days = [].concat(C.field(raw, 'weekdays') || []);
+      if (days.some(function (x) { return IO.WEEKDAYS.indexOf(x) < 0; })) put('weekdays', [C.MESSAGES.choice]);
+      out.weekdays = IO.WEEKDAYS.filter(function (x) { return days.indexOf(x) >= 0; });
+    }
+    if (out.from === 'due' && (out.unit === 'months' || out.unit === 'years')) out.day = C.int(put, 'day', C.field(raw, 'day'), 1, 31);
+    add('repeat', problems);
+    return problems.length ? null : out;
+  }
+
+  // An id for a line or a reminder: the one it has, when the task has it and no other of the list took it; else a new one.
+  // Two people who each add one in a copy of the folder then never give the same id.
+  function idOf(repo, raw, stored, used) {
+    var id = raw && typeof raw.id === 'string' && stored.some(function (x) { return x.id === raw.id; }) && !used.has(raw.id) ? raw.id : repo.newId();
+    used.add(id);
+    return id;
+  }
+
+  // The checklist: [{id, text, done}] in the order of the person; a line without text is left out.
+  // @relation(TSK-0003, scope=function)
+  function checklist(add, repo, raw, stored) {
+    var used = new Set(), out = [];
+    (Array.isArray(raw) ? raw : []).forEach(function (x, i) {
+      var mine = stored.filter(function (s) { return x && s.id === x.id; })[0];
+      var put = function (k, list) { if (list) add('checklist', list.map(function (e) { return 'Line ' + (i + 1) + ': ' + e; })); };
+      var text = C.text(put, 'text', C.field(x, 'text'), { max: 300, stored: mine ? mine.text : undefined });
+      if (text !== null) text = text === (mine && mine.text) ? text : text.replace(/[\r\n]+/g, ' ');
+      if (text) out.push({ id: idOf(repo, x, stored, used), text: text, done: C.bool(C.field(x, 'done')) });
+    });
+    return out;
+  }
+
+  // The reminders: [{id, before}] in minutes or [{id, at}], a moment with its zone, or "2027-01-08T09:00" as a form
+  // gives it, in the time zone of the organisation. One with neither is left out.
+  // @relation(ALR-0001, scope=function)
+  function reminders(add, repo, m, raw, stored) {
+    var used = new Set(), out = [];
+    (Array.isArray(raw) ? raw : []).forEach(function (x, i) {
+      var put = function (k, list) { if (list) add('reminders', list.map(function (e) { return 'Reminder ' + (i + 1) + ': ' + e; })); };
+      var before = C.field(x, 'before'), at = C.field(x, 'at'), local, value;
+      var mine = stored.filter(function (s) { return x && s.id === x.id; })[0];
+      if (mine && !used.has(mine.id) && (before === undefined ? null : before) === mine.before && (at === undefined ? null : at) === mine.at) { used.add(mine.id); out.push(mine); return; }
+      if (!C.blank(at)) {
+        local = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(:[0-5]\d)?$/.exec(D.strip(String(at)));
+        value = local ? (U.isDate(local[1]) && U.isTime(local[2]) ? U.instantOf(D.instant(local[1], local[2] + (local[3] || ':00'), m.timeZone)) : undefined) : U.instantOf(String(at));
+        if (!value) { put('at', ['Enter a day and a time that exist.']); return; }
+        out.push({ id: idOf(repo, x, stored, used), before: null, at: value });
+      } else if (!C.blank(before)) {
+        value = C.int(put, 'before', before, 0, MINUTES);
+        if (value !== null) out.push({ id: idOf(repo, x, stored, used), before: value, at: null });
+      }
+    });
+    return out;
+  }
+
+  // The rules between fields (TSK-0002), here refused: only those with a field this save changes, so that a task whose
+  // rule was already broken can still be renamed.
+  // @relation(TSK-0010, scope=function)
+  function rules(add, t, self) {
+    var changed = function () { return Array.prototype.some.call(arguments, function (k) { return !same(t[k], self[k]); }); };
+    if (t.start && t.due && t.start > t.due && changed('start', 'due')) add('start', ['The start is after the due date.']);
+    if (t.due_time && !t.due && changed('due_time', 'due')) add('due_time', ['Give a due date for this time.']);
+    if (t.repeat && changed('repeat', 'due')) {
+      if (t.repeat.from === 'due' && !t.due) add('repeat', ['Give a due date to repeat from, or repeat from the completion.']);
+      if (t.repeat.until && t.due && t.due > t.repeat.until) add('repeat', ['The last day is before the due date.']);
+    }
+    if (!t.due && changed('reminders', 'due') && t.reminders.some(function (x) { return x.before !== null && !x.at; })) {
+      add('reminders', ['Give a due date to be reminded before it, or remind at a moment.']);
+    }
+  }
+
+  /* ---------- the state ---------- */
+
+  // A new task goes last in its column. Without a position it already is, unless every other has one.
+  function lastPosition(m, status) {
+    var column = m.tasks.filter(function (t) { return t.status === status && !t.archived; });
+    if (!column.length || column.some(function (t) { return t.position === null; })) return null;
+    var p = column.reduce(function (n, t) { return Math.max(n, t.position); }, -Infinity) + B.STEP;
+    return Number.isSafeInteger(p) ? p : null;
+  }
+
+  // The task with the status `to`: done completes it (a repeating one moves on instead) and leaving done clears the
+  // completion. {task, next}.
+  // @relation(TSK-0011, scope=function)
+  function withStatus(repo, m, actor, t, to) {
+    if (to === t.status) return { task: t, next: null };
+    if (to === 'done') return R.complete(t, repo.instant(), C.actorId(m, actor), m.timeZone);
+    if (t.status !== 'done') return { task: Object.assign({}, t, { status: to }), next: null };
+    // the last date of a repetition is kept among its completions: taken back, it is not one
+    var last = t.completions[t.completions.length - 1];
+    return { task: Object.assign({}, t, { status: to, done_at: null, done_by: null,
+      completions: last && last.at === t.done_at ? t.completions.slice(0, -1) : t.completions }), next: null };
+  }
+
+  function textOf(t) { return IO.serialize('task', t); }
+  function change(t) { return { kind: 'task', id: t.id, data: t }; }
+  // Writes the task unless it is what it was.
+  async function put(repo, self, t) {
+    if (!self || textOf(self) !== textOf(t)) await repo.save([change(t)]);
+    return repo.model.task.get(t.id);
+  }
+
+  /* ---------- the actions ---------- */
+
+  // Creates a task (id null) or changes one. `fields`: title, list, status, priority, start, due, due_time, repeat,
+  // assignee, tags, links, notes, checklist, reminders, archived. Returns the task as saved.
+  // When a link to another record is chosen, what changed in the folder is read again first, so that one deleted
+  // meanwhile is refused (STO-0039).
+  // @relation(TSK-0010, scope=function)
+  // @relation(STO-0039, scope=function)
+  async function save_task(repo, actor, id, fields) {
+    C.need(actor, 'editor');
+    var m = repo.model, fresh = id === null || id === undefined, self = fresh ? null : taskOf(m, id);
+    var linked = ['list', 'assignee', 'links'].some(function (k) { return C.has(fields, k) && !C.blank(fields[k]) && !same(fields[k], self ? self[k] : []); });
+    if (linked) {
+      m = await C.current(repo, self ? [IO.pathOf('task', self.id)] : []);
+      if (self) self = taskOf(m, id);
+    }
+    var was = self || emptyTask(repo, m, actor), status = was.status;
+    var t = C.form(function (add) {
+      var out = Object.assign({}, was), given = function (k) { return C.has(fields, k); };
+      if (fresh || given('title')) {
+        var title = C.text(add, 'title', C.field(fields, 'title'), { required: true, max: 300, stored: self ? self.title : undefined });
+        out.title = title === null || title === was.title ? was.title : title.replace(/[\r\n]+/g, ' ');
+      }
+      if (given('list')) out.list = C.link(add, 'list', fields.list, m, 'list', was.list);
+      if (given('assignee')) out.assignee = C.link(add, 'assignee', fields.assignee, m, 'person', was.assignee);
+      if (given('status')) status = C.oneOf(add, 'status', fields.status, IO.STATUSES, 'todo');
+      if (given('priority')) out.priority = C.oneOf(add, 'priority', fields.priority, IO.PRIORITIES, 'none');
+      if (given('start')) out.start = C.date(add, 'start', fields.start);
+      if (given('due')) out.due = C.date(add, 'due', fields.due);
+      if (given('due_time')) out.due_time = C.time(add, 'due_time', fields.due_time);
+      if (given('repeat')) out.repeat = repeat(add, fields.repeat, was.repeat);
+      if (given('tags')) out.tags = tags(add, m, fields.tags, was.tags);
+      if (given('links')) out.links = links(add, m, was, fields.links);
+      if (given('notes')) out.notes = notes(add, fields.notes, was.notes);
+      if (given('checklist')) out.checklist = checklist(add, repo, fields.checklist, was.checklist);
+      if (given('reminders')) out.reminders = reminders(add, repo, m, fields.reminders, was.reminders);
+      if (given('archived')) out.archived = C.bool(fields.archived);
+      rules(add, out, was);
+      return out;
+    });
+    t = withStatus(repo, m, actor, t, status).task;
+    if (fresh) t.position = lastPosition(m, t.status);
+    return put(repo, self, t);
+  }
+
+  // A task from one line (domain/tasks/quick-add.js): {task, unknown}, the second for the page to say.
+  // @relation(TSK-0009, scope=function)
+  async function quick_add(repo, actor, line) {
+    C.need(actor, 'editor');
+    var q = Q.parse(repo.model, line, S.today(repo.model, repo.instant())), fields = Object.assign({}, q);
+    delete fields.unknown;
+    return { task: await save_task(repo, actor, null, fields), unknown: q.unknown };
+  }
+
+  // Completes a task: {task, next, undo}. `next` is {due, skipped} when it repeats and moved on; `undo` is for
+  // undo_complete, while the page is open. A task already done is refused: it was completed in another tab.
+  // @relation(TSK-0011, scope=function)
+  // @relation(REC-0004, scope=function)
+  async function complete_task(repo, actor, id) {
+    C.need(actor, 'editor');
+    var m = repo.model, self = taskOf(m, id);
+    if (self.status === 'done') throw C.ServiceError("'" + self.title + "' is already done.", { name: 'TaskError' });
+    var r = withStatus(repo, m, actor, self, 'done');
+    var saved = await put(repo, self, r.task);
+    return { task: saved, next: r.next, undo: { id: self.id, before: self, after: textOf(r.task) } };
+  }
+
+  // The task as it was before a completion, its checklist and dates included; refused when it changed since.
+  // @relation(TSK-0011, scope=function)
+  async function undo_complete(repo, actor, undo) {
+    C.need(actor, 'editor');
+    var self = taskOf(repo.model, undo && undo.id);
+    if (textOf(self) !== undo.after) throw C.ServiceError("'" + self.title + "' has changed since it was completed, so that can't be undone.", { name: 'TaskError' });
+    return put(repo, self, undo.before);
+  }
+
+  // Opens a task that is done again.
+  // @relation(TSK-0011, scope=function)
+  async function reopen_task(repo, actor, id) {
+    C.need(actor, 'editor');
+    var self = taskOf(repo.model, id);
+    if (self.status !== 'done') throw C.ServiceError("'" + self.title + "' is not done.", { name: 'TaskError' });
+    return put(repo, self, withStatus(repo, repo.model, actor, self, 'todo').task);
+  }
+
+  // Ticks one line of the checklist, or clears it.
+  // @relation(TSK-0003, scope=function)
+  async function check_item(repo, actor, id, item, done) {
+    C.need(actor, 'editor');
+    var self = taskOf(repo.model, id);
+    if (!self.checklist.some(function (x) { return x.id === item; })) throw C.ServiceError('That line of the checklist no longer exists.', { name: 'NotFound' });
+    return put(repo, self, Object.assign({}, self, { checklist: self.checklist.map(function (x) { return x.id === item ? Object.assign({}, x, { done: !!done }) : x; }) }));
+  }
+
+  // Moves a task on the board to the column `status`, before the task `before` or last when that is null or no longer
+  // there: {task, next, undo}, `undo` when the move completed it. The place is said by a neighbour, not a number,
+  // because the board may show only some tasks of a column. A repeating task moved to done goes to its next date, back
+  // in "to do", where it keeps its position. The task is written first, then the neighbours that need a new position.
+  // @relation(BRD-0002, scope=function)
+  // @relation(TSK-0011, scope=function)
+  // @relation(STO-0020, scope=function)
+  async function move_task(repo, actor, id, status, before) {
+    C.need(actor, 'editor');
+    var m = repo.model, self = taskOf(m, id);
+    if (IO.STATUSES.indexOf(status) < 0) throw C.ServiceError('That column does not exist.', { name: 'TaskError' });
+    if (before === id) return { task: self, next: null, undo: null };
+    var r = withStatus(repo, m, actor, self, status), t = r.task, others = [];
+    if (!r.next) {
+      var column = m.tasks.filter(function (x) { return x.status === status && !x.archived && x !== self; }).sort(B.compare);
+      var index = column.map(function (x) { return x.id; }).indexOf(before);
+      B.move(m, id, status, index < 0 ? column.length : index).changes.forEach(function (c) {
+        if (c.id === id) t = Object.assign({}, t, { position: c.position });
+        else others.push(Object.assign({}, m.task.get(c.id), { position: c.position }));
+      });
+    }
+    var changes = (textOf(t) === textOf(self) ? [] : [t]).concat(others).map(change);
+    if (changes.length) await repo.save(changes);
+    var completed = status === 'done' && self.status !== 'done';
+    return { task: repo.model.task.get(id), next: r.next, undo: completed ? { id: id, before: self, after: textOf(t) } : null };
+  }
+
+  // Moves a task to another day of the calendar.
+  // @relation(CAL-0002, scope=function)
+  async function move_to_day(repo, actor, id, day) {
+    C.need(actor, 'editor');
+    var self = taskOf(repo.model, id);
+    if (!U.isDate(day)) throw C.ServiceError(C.MESSAGES.date, { name: 'TaskError' });
+    var t = Object.assign({}, self, K.moveTo(self, day) || {});
+    C.form(function (add) { rules(add, t, self); });
+    return put(repo, self, t);
+  }
+
+  // Deletes a task, unless another links to it. A file that is not understood does not hold it back, as it would a list
+  // or a person: a link to a task that is gone is only a warning.
+  // @relation(TSK-0012, scope=function)
+  // @relation(STO-0030, scope=function)
+  async function delete_task(repo, actor, id) {
+    C.need(actor, 'editor');
+    await C.reread(repo);
+    var m = repo.model, self = taskOf(m, id);
+    var users = m.refs.tasksOfLink.list('task:' + self.id).map(function (t) { return m.task.get(t); });
+    if (users.length) {
+      throw C.ServiceError("'" + self.title + "' is linked from " + C.count(users.length, 'task', 'tasks') + ", so it can't be deleted. Remove the link first, or archive this task.",
+        { name: 'InUse', blockers: users });
+    }
+    await repo.save([{ kind: 'task', id: self.id, remove: true }]);
+  }
+
+  return { save_task: save_task, quick_add: quick_add, complete_task: complete_task, undo_complete: undo_complete, reopen_task: reopen_task,
+    check_item: check_item, move_task: move_task, move_to_day: move_to_day, delete_task: delete_task };
+});
