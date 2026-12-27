@@ -494,3 +494,47 @@ page was drawn from. The refusal shall say that the record was changed, and the 
 drawn again as it is now, so that the person decides again. A question that waits for its
 answer shall end, without an answer, when the page it was asked on is left.
 <<<
+
+[REQUIREMENT]
+UID: STO-0048
+TITLE: Restricted folders are joined with the data folder
+STATEMENT: >>>
+The system shall be able to join to the data folder (the base) any number of restricted
+folders, each with the lists and the tasks of its own tasks/ in the format of the base, so
+that who can open them sees and changes all as one. The people, the settings, the roles and
+the reminder defaults shall be those of the base. Each change shall be written in the folder
+of its record, a new task in that of its list, with every check a single folder has. The files
+of a restricted folder shall be named with the name of that folder, told apart from another of
+the same name. Without a restricted folder nothing shall be different.
+<<<
+
+[REQUIREMENT]
+UID: STO-0049
+TITLE: A restricted folder that cannot be used
+STATEMENT: >>>
+A restricted folder that cannot be read, or that has no file when it had some, shall be said
+to be unavailable, with the reason, and never be shown as empty; the base and the other
+folders shall go on as if it were not there, and it shall be tried again when the folders are
+read again. One lost after it was read shall keep showing what was read. Nothing shall be
+written in a folder that is unavailable. A folder in which a write was not allowed shall be
+taken as open for reading only until it is opened again.
+<<<
+
+[REQUIREMENT]
+UID: STO-0050
+TITLE: A task that is in two folders
+STATEMENT: >>>
+When the same task is in more than one folder, as a move that did not finish leaves it, the
+system shall show only the one of the restricted folder, even while its file cannot be read,
+report the other as a problem that names both files, and not write that other file as if it
+were the task.
+<<<
+
+[REQUIREMENT]
+UID: STO-0051
+TITLE: What is not a restricted folder
+STATEMENT: >>>
+A folder that has a settings.toml or a people.toml is a data folder of its own, and one that
+has a list with the id of a list of another folder is a copy of it: the system shall not join
+either, and shall say why.
+<<<

@@ -25,10 +25,11 @@ The task files reach their helpers as `TABS.html`, `TABS.util` and so on. In Con
 
 ## What ContractMgr2's helpers lack
 
-Since T2 only this is missing. Add it to ContractMgr2's file (from TABS's):
+Since T2 only this is missing. Add it to ContractMgr2's files (from TABS's):
 
 | File | Members |
 |---|---|
+| `model.js` | `place`, `folderOf`, `pathOf` (M9: the name of the file of a record). With its one folder, `folderOf` gives `''` and the other two the path of `toml-io.js`; `workspace.js` is not needed |
 | `services/common.js` | `MESSAGES`, `uniqueName`, `count`, `given`, `lookup`, `seenOf`, `unchanged`, `blank`, `int`, `oneOf`, `personLabel`, `actorId`, `isRecord` |
 
 `errors`, `who`, `html`, `names`, `router`, `table` and `detail-panel` have the same members; their behaviour may still differ, so run the tests of the pages after aliasing.

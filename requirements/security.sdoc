@@ -64,3 +64,13 @@ Shown in a frame of another page, the system shall open no folder and no demonst
 so, and offer to open itself in a window of its own. This holds wherever it is published,
 also where the server sends no header that forbids frames.
 <<<
+
+[REQUIREMENT]
+UID: SEC-0008
+TITLE: Nothing of a restricted folder is written in another
+STATEMENT: >>>
+Whatever asks for a save, the system shall refuse, with nothing written, to put in a folder a
+list of another folder, a task in a list of another folder, a link to a task of another
+restricted folder, a new task whose list is not known, or a calendar without saying of which
+folder it is. What a file already had is kept.
+<<<

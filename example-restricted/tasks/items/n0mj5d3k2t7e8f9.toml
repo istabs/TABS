@@ -1,0 +1,17 @@
+schema = 1
+title = "Propor a reorganização dos serviços"
+list = "n0mj5d3k0r1a2b3"
+status = "doing"
+priority = "high"
+due = 2027-01-11
+assignee = "1"
+tags = ["reunião"]
+links = ["person:2", "task:1"]
+position = 1536
+created_at = 2026-12-15T10:00:00Z
+created_by = "1"
+notes = "Preparar antes da reunião de [[task:1]]."
+
+[[reminders]]
+id = "r1"
+before = 1440
