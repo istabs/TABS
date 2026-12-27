@@ -12,9 +12,7 @@
   var api = factory(node ? require('../html.js') : root.TABS.html, node ? require('../router.js') : root.TABS.router,
     node ? require('../detail-panel.js') : root.TABS.detailPanel, node ? require('../table.js') : root.TABS.table,
     node ? require('./task-views.js') : root.TABS.taskViews, node ? require('../../domain/tasks/filters.js') : root.TABS.taskFilters,
-    node ? require('../../domain/tasks/status.js') : root.TABS.taskStatus, node ? require('../../toml-io.js') : root.TABS.tomlIo,
-    node ? require('../../domain/names.js') : root.TABS.names, node ? require('../../services/tasks.js') : root.TABS.services.tasks,
-    node ? require('../../domain/tasks/board.js') : root.TABS.taskBoard);
+    node ? require('../../domain/tasks/status.js') : root.TABS.taskStatus, node ? require('../../toml-io.js') : root.TABS.tomlIo);
   if (node) module.exports = api;
   else {
     var pages = (root.TABS = root.TABS || {}).pages = root.TABS.pages || {};
@@ -24,31 +22,10 @@
     pages.done = api.done;
     pages['tasks:list'] = api.list;
   }
-})(typeof self !== 'undefined' ? self : globalThis, function (H, R, DP, T, TV, F, S, IO, N, V, B) {
+})(typeof self !== 'undefined' ? self : globalThis, function (H, R, DP, T, TV, F, S, IO) {
   'use strict';
 
-  var html = H.html, attr = H.attr;
-  var SORTS = [['due', 'Due date'], ['priority', 'Priority'], ['title', 'Title'], ['created', 'Created'], ['position', 'Board order'], ['done', 'Completed']];
-  var GROUPS = [['', 'No groups'], ['due', 'Due date'], ['list', 'List'], ['assignee', 'Assignee'], ['priority', 'Priority'], ['status', 'Status']];
-
-  // @relation(TSK-0009, scope=function)
-  function quickAdd(ctx) {
-    if (!ctx.can.edit) return '';
-    return html`<form class="filters" data-form="quick" data-keep>
-  <input type="text" name="line" id="quick" maxlength="600" placeholder="Add a task: Call the supplier !high #legal ^work due:tomorrow 14:00" aria-label="Add a task in one line">
-  <button type="submit">Add</button>
-  <a href="${ctx.href('tasks:create')}">New task…</a>
-</form>`;
-  }
-
-  async function addQuick(ctx, values, form) {
-    if (!String(values.line || '').trim()) return;
-    var r = await ctx.run(function (repo) { return V.quick_add(repo, ctx.actor, values.line); });
-    if (!r) return; // the line stays in the box
-    form.reset();
-    var unknown = r.unknown.map(function (u) { return "'" + u.text + "' " + u.why; });
-    ctx.done("Added '" + r.task.title + "'." + (unknown.length ? ' Kept in the title: ' + unknown.join('; ') + '.' : ''), null, unknown.length ? 'warning' : 'success');
-  }
+  var html = H.html, attr = H.attr, quickAdd = TV.quickAdd, addQuick = TV.addQuick, queryOf = TV.queryOf;
 
   function frame(ctx, title, body, extra) {
     return html`<div class="page-head"><h1>${title}</h1><div class="actions-row">${extra || ''}${DP.switchHtml()}</div></div>
@@ -107,39 +84,19 @@ ${DP.layout(body)}`;
     forms: { quick: addQuick }
   };
 
-  function option(value, label, chosen) { return html`<option value="${value}"${attr('selected', value === chosen)}>${label}</option>`; }
-  function select(name, label, chosen, options) {
-    return html`<select name="${name}" aria-label="${label}">${options.map(function (o) { return option(o[0], o[1], chosen); })}</select>`;
-  }
-
   // The filters of the list, all in the address so that they can be kept (UI-0019).
   // @relation(TSK-0007, scope=function)
   function filters(ctx, q) {
-    var m = ctx.model;
-    var lists = m.lists.slice().sort(B.compare).map(function (l) { return [l.id, l.name]; });
-    var people = m.people.slice().sort(function (a, b) { return N.compare_lower_icu(a.ref, b.ref); }).map(function (p) { return [p.id, TV.personName(m, p.id)]; });
-    var tags = Array.from(m.tags.values()).map(function (x) { return x.name; }).sort(N.compare_lower_icu).map(function (t) { return [t, '#' + t]; });
     return html`<form class="filters" data-form="table-filter" role="search">
-  <input type="search" name="q" value="${q.q}" placeholder="Search" aria-label="Search">
-  ${select('list', 'List', q.list, [['', 'Every list'], ['none', 'No list']].concat(lists))}
-  ${select('assignee', 'Assignee', q.assignee, [['', 'Anyone'], ['none', 'Nobody']].concat(people))}
-  ${tags.length || q.tag ? select('tag', 'Tag', q.tag, [['', 'Any tag']].concat(tags)) : ''}
-  ${select('priority', 'Priority', q.priority, [['', 'Any priority']].concat(IO.PRIORITIES.map(function (p) { return [p, TV.PRIORITY[p]]; })))}
-  ${select('status', 'Status', q.status, [['', 'Any status']].concat(IO.STATUSES.map(function (s) { return [s, TV.STATUS[s]]; })))}
-  ${select('sort', 'Sort by', q.sort || 'due', SORTS)}
+  ${TV.picks(ctx, q)}
+  ${TV.select('status', 'Status', q.status, [['', 'Any status']].concat(IO.STATUSES.map(function (s) { return [s, TV.STATUS[s]]; })))}
+  ${TV.select('sort', 'Sort by', q.sort || 'due', TV.SORTS)}
   <label><input type="checkbox" name="down"${attr('checked', q.down)}> Reverse</label>
-  ${select('group', 'Group by', q.group, GROUPS)}
+  ${TV.select('group', 'Group by', q.group, TV.GROUPS)}
   <label><input type="checkbox" name="archived"${attr('checked', q.archived)}> Archived</label>
   <button type="submit">Filter</button>
   <a href="${ctx.href('tasks:list')}">Clear</a>
 </form>`;
-  }
-
-  function queryOf(route) {
-    var g = function (k) { return R.get(route.query, k); };
-    return { q: g('q'), list: g('list'), assignee: g('assignee'), tag: g('tag'), priority: g('priority'), status: g('status'), link: g('link'),
-      sort: F.SORTS.indexOf(g('sort')) >= 0 ? g('sort') : '', down: !!g('down'), group: GROUPS.some(function (x) { return x[0] && x[0] === g('group'); }) ? g('group') : '',
-      archived: !!g('archived'), page: g('page') };
   }
 
   var list = {

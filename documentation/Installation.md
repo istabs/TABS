@@ -11,4 +11,4 @@ Editing needs Chrome or Edge on a computer; Safari, Firefox, iOS and Android ope
 
 To try it without a folder of your own, press **Try it with the example data** on the start page, or add `?demo` to the address.
 
-**Tests:** `npm test`. After a change to `example/`, `npm run gen-example` and `npm run stamp`. **Requirements and traceability:** `strictdoc export . --output-dir <folder outside the project>`.
+**Tests:** `npm test`; `npm run smoke` drives the demonstration in Google Chrome (`CHROME=<path>` when it is not in Applications). After a change to `example/`, `npm run gen-example` and `npm run stamp`. **Requirements and traceability:** `strictdoc export . --output-dir <folder outside the project>`.

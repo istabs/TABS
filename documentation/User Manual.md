@@ -1,6 +1,6 @@
 # User Manual
 
-This version shows and changes tasks, lists, tags, people and settings in a data folder, and reports what is wrong in the folder. The board, the calendar and the alerts are still to come.
+This version shows and changes tasks, lists, tags, people and settings in a data folder, with a board and a calendar, and reports what is wrong in the folder. The alerts are still to come.
 
 ## Start
 
@@ -21,6 +21,16 @@ Tick the box beside a task to complete it; untick it to reopen it. A repeating t
 **Today** and **Upcoming** are grouped by date. **Show everyone's** adds the tasks of other people. **Tasks** lists every task with search, filters, sorting and groups.
 
 **Open as** chooses what happens when you press a task's title: a page of its own, or a panel beside the list. The choice is kept in this browser.
+
+## The board
+
+**Board** has a column for each status. Drag a card to another column, or up and down in its own. The arrows on each card do the same with the keyboard or on a phone. A task put in **Done** is completed, and the message offers **Undo**.
+
+## The calendar
+
+**Calendar** shows a month or a week. Drag a task to another day, or use its arrows **‹ ›** to move it one day (in the month they appear when you point at the task or reach it with the keyboard). Press the number of a day to add a task due on it. **Today** comes back to the present.
+
+The board and the calendar have the filters of the list. As they are in the address, a view can be kept as a bookmark.
 
 ## A task
 
@@ -79,4 +89,4 @@ The choice is kept in this browser, for this folder. It is not a sign-in: whoeve
 
 Served by `npm start`, the browser's address bar offers to install TABS as an app with its own icon; after the first visit it opens without the server.
 
-The board, the calendar and the alerts arrive with the next milestones.
+The alerts arrive with the next milestone.

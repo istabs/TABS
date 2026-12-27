@@ -304,6 +304,25 @@ still be compared with what the page showed (STO-0006).
 <<<
 
 [REQUIREMENT]
+UID: BRD-0004
+TITLE: Moving a task on the board
+STATEMENT: >>>
+A person who may change tasks shall move a task to another column, or to another place of its
+column, by dragging it, and also without a pointer: with buttons on its card for the column
+before and after and for one place up and down. After a move the keyboard shall stay on the
+task. A task dropped where it was shall write nothing. Moving a task to done shall offer Undo.
+Only what was picked up on the same page shall be accepted.
+<<<
+
+[REQUIREMENT]
+UID: BRD-0005
+TITLE: A long column
+STATEMENT: >>>
+A column of the board shall show at most 100 tasks, say how many more there are and lead to
+them in the list of tasks. A task put last in such a column shall stay in sight.
+<<<
+
+[REQUIREMENT]
 UID: CAL-0001
 TITLE: The month and the week
 STATEMENT: >>>
@@ -318,6 +337,25 @@ TITLE: Moving a task to another day
 STATEMENT: >>>
 Moving a task to another day in the calendar shall change its due date, and its start date
 when that would be after it.
+<<<
+
+[REQUIREMENT]
+UID: CAL-0003
+TITLE: Moving a task in the calendar
+STATEMENT: >>>
+A person who may change tasks shall move a task to another day by dragging it, and also
+without a pointer: with buttons for the day before and the day after. After a move the
+keyboard shall stay on the task, or go to the heading when the task is no longer shown. When the start date moved too, or the task is no longer in
+the days shown, the page shall say so.
+<<<
+
+[REQUIREMENT]
+UID: CAL-0004
+TITLE: Going about the calendar
+STATEMENT: >>>
+The calendar shall offer the month and the week, the ones before and after and today's, and
+keep what is shown in the address; an address that names no month or week shows the month of
+today. A day of the month shall show at most 4 tasks and lead to its week for the others.
 <<<
 
 [REQUIREMENT]

@@ -51,7 +51,7 @@ window.UAT_DATA = {
           expected: "The version shows beside the name; the chosen theme applies at once and is kept after the reload." },
         { id: "WEB-UI-002", title: "Addresses",
           steps: ["With a folder open, open each entry of the menu, then type #/nothing"],
-          expected: "Today, Upcoming, Tasks and Settings show their pages, Board and Calendar say which milestone brings them; #/nothing says Not found." },
+          expected: "Each entry shows its page; #/nothing says Not found." },
         { id: "WEB-UI-003", title: "Install and open offline",
           steps: ["Served by npm start, install the app from the address bar", "Stop the server and open the installed app"],
           expected: "The app has the TABS icon and opens to its start page without the server." },
@@ -91,6 +91,33 @@ window.UAT_DATA = {
         { id: "WEB-TSK-007", title: "A viewer only reads",
           steps: ["In the demonstration choose a viewer (RMS) in Who am I?", "Open Tasks, a task, and type #/tasks/new in the address"],
           expected: "No box to add, no enabled tick and no Edit or Delete; the address of the form says it is not allowed." }
+      ]
+    },
+    {
+      id: "BRD",
+      title: "Board and calendar",
+      tests: [
+        { id: "WEB-BRD-001", title: "Drag on the board",
+          steps: ["In a copy of the example folder, open Board and drag a task to Doing, then to the top of that column", "Reload the page"],
+          expected: "A line or a dashed frame shows where the task will land; the place is kept after reloading." },
+        { id: "WEB-BRD-002", title: "The board with the keyboard",
+          steps: ["On Board, reach the arrows of a card with Tab and press Enter on each"],
+          expected: "The task moves one place or one column at a time and the keyboard stays on it; the arrows that lead nowhere are off." },
+        { id: "WEB-BRD-003", title: "Done and Undo on the board",
+          steps: ["Drag a repeating task (↻) to Done", "Press Undo in the message"],
+          expected: "It goes back to To do on its next date, which the message names; Undo brings the old date back." },
+        { id: "WEB-BRD-004", title: "A viewer on the board and the calendar",
+          steps: ["In the demonstration choose RMS in Who am I?", "Try to drag a task on Board and on Calendar"],
+          expected: "Nothing can be dragged and there are no arrows." },
+        { id: "WEB-CAL-001", title: "Drag in the calendar",
+          steps: ["In a copy of the example folder open Calendar, go to January 2027 and drag a task to another day", "Open the task"],
+          expected: "The task shows on the new day and its due date is that day." },
+        { id: "WEB-CAL-002", title: "Month, week and today",
+          steps: ["On Calendar press ›, Week, ‹ and Today", "Filter by a list and copy the address into a new tab of the same folder"],
+          expected: "Weeks start on Monday, today is marked, and the new tab shows the same days with the same filter." },
+        { id: "WEB-CAL-003", title: "On a phone or a touch screen",
+          steps: ["Open the demonstration on a touch screen, or make the window as narrow as a phone", "Open Board and Calendar and move a task with its arrows"],
+          expected: "The columns are one below the other, the calendar lists the days that have tasks, and nothing scrolls sideways." }
       ]
     },
     {
