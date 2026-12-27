@@ -499,10 +499,15 @@ between two restricted ones, by choosing a list of the other folder or that fold
 list, with the other changes of the same save. It shall be done only once the person agreed to
 who will be able to open the task, with every field checked before. It shall be refused when
 either folder cannot be written, when the task was changed or deleted since it was read, or
-when a link of the task, or to it, would no longer be open to who reads it. The task keeps its
+when a link of the task, or to it, would no longer be open to who reads it; leaving a
+restricted folder, also when it links to a task that is not found. The task keeps its
 id. The new file shall be written and read back before the old one is removed; when that one
 cannot be removed the new one shall be taken back, and when neither can be, both stay and it is
-said. At no moment shall the task be in no folder.
+said. If the two files are then found gone, the task shall be written again; a folder that is
+no longer there is not a file that was removed. A change made elsewhere to the task while it
+was being moved is told as that, with nothing to overwrite. The question shall say that the
+calendar file of the folder it leaves has the task until it is saved again. At no moment
+shall the task be in no folder.
 <<<
 
 [REQUIREMENT]
@@ -512,7 +517,10 @@ STATEMENT: >>>
 While a restricted folder is attached, also one that is unavailable, a task from one line
 (TSK-0009) that names a list that does not exist, that is in more than one folder or that is a
 second one shall not be added, and the refusal shall name it and the folder the task would have
-gone to. What is added shall be said with its folder.
+gone to. While the lists of an attached folder are not known, because nothing of it could be
+read, it cannot be joined or its file of lists is not understood, a task from one line that
+names a list shall not be added either.
+What is added shall be said with its folder.
 <<<
 
 [REQUIREMENT]

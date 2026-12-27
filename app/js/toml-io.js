@@ -550,6 +550,7 @@
     if (!Object.keys(raw).length) {
       report('error', '', 'is empty: a save interrupted half-way can leave such a file. Remove it, or put back its content from a copy');
       result.blocked = true;
+      result.empty = true; // it is no record: it is not the task of its name (model.js, owners)
       return result;
     }
     var bad = impossibleDate(text);

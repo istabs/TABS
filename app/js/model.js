@@ -78,7 +78,7 @@
     files = files.slice().sort(function (a, b) {
       return order.get(a.folder || '') - order.get(b.folder || '') || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
     });
-    owners(m, files);
+    var whole = owners(m, files);
     files.forEach(function (file) {
       var folder = file.folder || '', path = place(m, folder, file.path);
       file.problems.forEach(function (p) { m.problems.push(folder ? Object.assign({}, p, { file: place(m, folder, p.file) }) : p); });
@@ -86,7 +86,7 @@
       var d = file.data;
       if (!d) { m.unread.add(path); return; }
       if (folder && file.kind !== 'lists' && file.kind !== 'task') return; // people and settings are the base's
-      if (file.kind === 'task' && folderOf(m, 'task', d.id) !== folder) { leftOut(m, file, folder, path); return; }
+      if (file.kind === 'task' && folderOf(m, 'task', d.id) !== folder) { leftOut(m, file, folder, path, whole.has(d.id)); return; }
       switch (file.kind) {
         case 'settings': m.settings = { organisation: d.organisation, time_zone: d.time_zone, counters: d.counters, roles: d.roles }; break;
         case 'people': m.titles = d.titles; m.people = d.people; break;
@@ -116,26 +116,39 @@
     return m;
   }
 
-  // Which folder each task is of. One found in more than one, as a move that was not finished leaves it, is of the
-  // restricted folder (the first, of several) and not of the base, whether or not its file can be read now: to show
-  // the copy of the base while the other is held by another program would let two versions grow apart.
+  // Which folder each task is of. One found in more than one, as a move that was not finished leaves it, is of a
+  // restricted folder and not of the base, whether or not its file can be read now: to show the copy of the base while
+  // the other is held by another program would let two versions grow apart. Of two restricted folders it is of the one
+  // that comes first by what the folders themselves hold (the lowest id of their lists; without lists, their names),
+  // and not by the order they were attached in, which differs from one device to another: two people would each be
+  // shown another copy, change it, and remove "the other" (Gate C). A file that holds nothing is no record (STO-0038),
+  // so it is the task of nobody.
   // @relation(STO-0050, scope=function)
   function owners(m, files) {
+    var rank = new Map(), whole = new Set();
+    m.folders.forEach(function (f) { rank.set(f.key, '1' + String(f.label).toLowerCase()); });
     files.forEach(function (f) {
-      if (f.kind !== 'task' || !U.isId(f.id)) return;
-      if (!m.folderOf.task.get(f.id)) m.folderOf.task.set(f.id, f.folder || '');
+      if (!f.folder || f.kind !== 'lists' || !f.data || !f.data.lists.length) return;
+      rank.set(f.folder, '0' + f.data.lists.map(function (l) { return l.id; }).sort()[0]);
     });
+    files.forEach(function (f) {
+      if (f.kind !== 'task' || !U.isId(f.id) || f.empty) return;
+      var folder = f.folder || '', now = m.folderOf.task.get(f.id);
+      if (now === undefined || (folder && (!now || rank.get(folder) < rank.get(now)))) { m.folderOf.task.set(f.id, folder); whole[f.data ? 'add' : 'delete'](f.id); }
+    });
+    return whole; // the tasks whose own file is understood
   }
   // The copy of a task in a folder that is not the one it is of: known, reported and not shown. What it names still
   // counts for a delete, as for any file left out (m.blocked).
   // @relation(STO-0050, scope=function)
-  function leftOut(m, file, folder, path) {
+  function leftOut(m, file, folder, path, shown) {
     var id = file.data.id;
     if (!m.twins.has(id)) m.twins.set(id, []);
     m.twins.get(id).push({ folder: folder, path: path, data: file.data });
     m.blocked.add(path); m.unread.add(path);
-    m.problems.push({ level: 'error', file: path, where: '', message: 'is also in another folder, as ' + pathOf(m, 'task', id) +
-      ', which is the one shown: a move between folders may not have finished. Compare the two, then remove the one that is not needed' });
+    m.problems.push({ level: 'error', file: path, where: '', message: 'is also in another folder, as ' + pathOf(m, 'task', id) + (shown
+      ? ', which is the one shown: a move between folders may not have finished. Compare the two, then remove the one that is not needed'
+      : ', which is the task, and is not understood: fix or remove that file first') });
   }
 
   // The zone of "today", of the day of a moment and of a due time: the browser's own zone could give two people
