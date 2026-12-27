@@ -1,0 +1,10 @@
+[DOCUMENT]
+TITLE: Application
+
+[REQUIREMENT]
+UID: PWA-0001
+TITLE: The icons are drawn by the project
+STATEMENT: >>>
+The icons of the application (PNG of 32, 180, 192 and 512 pixels, one of them maskable, and
+SVG) shall be drawn by a script of the project that needs no package or picture tool.
+<<<

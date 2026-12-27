@@ -1,0 +1,186 @@
+[DOCUMENT]
+TITLE: Data folder
+
+[REQUIREMENT]
+UID: STO-0001
+TITLE: Records are files in a folder the person chooses
+STATEMENT: >>>
+The system shall keep every record as a text file in a data folder that the person chooses
+on their computer, and shall read and write those files from the browser, without an
+application server or a database. A path given to the storage shall never reach outside that
+folder.
+<<<
+
+[REQUIREMENT]
+UID: STO-0002
+TITLE: A static page that needs no build step
+STATEMENT: >>>
+The application shall be a static page made of HTML, CSS and classic scripts, with every
+library vendored at a pinned version with its licence. It shall work when opened by double
+click and when served by a web server, without a build step.
+<<<
+
+[REQUIREMENT]
+UID: STO-0003
+TITLE: The last folder is reopened with one click
+STATEMENT: >>>
+The system shall remember the data folder last used in the browser and offer to reopen it
+with one click, asking again for permission when the browser needs it.
+<<<
+
+[REQUIREMENT]
+UID: STO-0004
+TITLE: Read-only in browsers that cannot write a folder
+STATEMENT: >>>
+In a browser without the File System Access API the system shall open the data folder for
+reading only, and shall show no control that changes a record.
+<<<
+
+[REQUIREMENT]
+UID: STO-0005
+TITLE: Demonstration mode
+STATEMENT: >>>
+The system shall offer a demonstration with the example data, opened with the address ?demo,
+which never touches a folder of the person: the data are kept in the page's memory, nothing
+is saved, and every page says so.
+<<<
+
+[REQUIREMENT]
+UID: STO-0006
+TITLE: A change made elsewhere is never overwritten without asking
+STATEMENT: >>>
+Before saving a record the system shall check that its file was not changed since it was
+read (its text, not only its time or size), and if it was, write nothing and ask whether to
+reload or to overwrite. A file that was added, removed or replaced by a folder since it was
+read counts as changed. Two actions started at the same time in the page (a double click)
+shall not overwrite each other: the one built from data the other has since changed shall be
+refused and write nothing. When the window regains the focus the system shall reload the
+files that changed.
+<<<
+
+[REQUIREMENT]
+UID: STO-0007
+TITLE: Who am I
+STATEMENT: >>>
+There shall be no sign-in. The person shall pick who they are among the people of the data
+folder; that choice signs journal entries and changes of state, and the role of that person
+(administrator, editor or viewer) decides which controls are shown. Every action that writes
+shall check that role again and write nothing when it is too low, so that a control shown by
+mistake changes nothing. This is not access control: whoever can write the folder can write
+everything, and the documentation shall say so.
+<<<
+
+[REQUIREMENT]
+UID: STO-0009
+TITLE: The local server serves only the application
+STATEMENT: >>>
+The local server shall listen on the loopback address only, answer only GET and HEAD
+requests addressed to the local host, serve only the files of the application (never tests,
+tools, documentation or hidden files), and forbid content-type sniffing, referrers and
+framing. An error answer (400, 403, 404, 405, 421) shall be its status as plain text in
+UTF-8, with the same headers.
+<<<
+
+[REQUIREMENT]
+UID: STO-0010
+TITLE: The application has a version
+STATEMENT: >>>
+The application shall have a SemVer version, the same in the page and in the package, raised
+by one command.
+<<<
+
+[REQUIREMENT]
+UID: STO-0012
+TITLE: Ids that never change
+STATEMENT: >>>
+Every record shall have an id of lower-case letters, digits and hyphens, at most 40
+characters, that never changes, is never reused and is never derived from a field a person
+can edit. The id of a task shall be its file name. A new id starts with a letter, followed
+by the moment of creation and a random part.
+<<<
+
+[REQUIREMENT]
+UID: STO-0014
+TITLE: Problems in the folder are reported, not fatal
+STATEMENT: >>>
+The system shall read every file of the data folder that it can and report, with the file,
+the place and a message, what it could not. A file with an error (not valid TOML, a wrong
+type, an unknown key, a missing required field, a repeated id) is left out in part or whole
+and is not written until it is fixed. A broken rule is a warning and the value is kept as
+written. A file larger than the limit shall be refused without reading its text.
+<<<
+
+[REQUIREMENT]
+UID: STO-0031
+TITLE: Who am I in a folder without roles, and a person without a role
+STATEMENT: >>>
+When settings.toml gives no role to anybody (a new folder, or one never given roles),
+whoever uses the folder shall be an administrator, with or without a person chosen in "Who
+am I?", so that the first roles can be given. When it gives at least one role, a person
+without one, and the page with nobody chosen, shall read everything and see no control that
+changes a record, as a viewer. While settings.toml cannot be fully read, the roles that were
+read apply and nobody becomes an administrator for want of roles: a person it gives no role
+reads only, and the pages say that settings.toml is the reason (STO-0041).
+<<<
+
+[REQUIREMENT]
+UID: STO-0033
+TITLE: The choice of Who am I is kept per folder in the browser
+STATEMENT: >>>
+The person chosen in "Who am I?" shall be remembered by the browser for that data folder,
+never written in the folder, and shall not be taken for another folder, even one with the
+same name, nor for the demonstration. A choice that names nobody of the folder (a person
+deleted, a value written by something else) shall count as nobody chosen. The menubar shall
+show who is chosen and that person's role, as the original shows the person signed in.
+<<<
+
+[REQUIREMENT]
+UID: STO-0035
+TITLE: A change made elsewhere is shown when the window gets the focus
+STATEMENT: >>>
+When the window gets the focus, or the page becomes visible again, the system shall read
+again what changed in the data folder and, if anything did, draw the current page again.
+While a form has a change not yet saved, the folder shall not be read again.
+<<<
+
+[REQUIREMENT]
+UID: STO-0037
+TITLE: A data folder that is no longer there is never shown as empty
+STATEMENT: >>>
+When the data folder is no longer where it was, the system shall say so, offer to choose it
+again, and never show it as an empty folder nor write into it.
+<<<
+
+[REQUIREMENT]
+UID: STO-0038
+TITLE: A failed creation leaves no empty record
+STATEMENT: >>>
+When the system creates a file and cannot write its text (the write refused, the disk full),
+it shall remove the empty file it created, and never remove a file that was there before. A
+file of the data folder that holds nothing at all (no byte, or only blanks and comments, as
+an interrupted save or synchronisation can leave) shall be reported as an error that says it
+is empty and how to fix it, and shall be left out whole: it is no record, it is not counted
+nor listed, and it is not written until it is fixed.
+<<<
+
+[REQUIREMENT]
+UID: STO-0040
+TITLE: A link the person does not change is kept as written
+STATEMENT: >>>
+A link a record holds to a record that does not exist shall be kept as written by every save
+that does not change it.
+<<<
+
+[REQUIREMENT]
+UID: STO-0041
+TITLE: A settings.toml that cannot be read is named as the reason
+STATEMENT: >>>
+While settings.toml cannot be fully read (not understood, read with a part left out, or in
+use by another program), the folder shall stay open for reading, the roles that were read
+shall apply and a person given none shall read only (STO-0031). The menubar shall show
+"roles unknown" instead of "no role", and the page a person cannot open, and Settings, shall
+say that the roles cannot be known while settings.toml has a problem, give that problem, and
+lead to the problems of the folder, rather than blame the person's role. In a folder open
+for reading only, that page shall say that the browser cannot write a folder, whatever the
+role.
+<<<

@@ -1,0 +1,79 @@
+// @relation(UI-0015, scope=file)
+// @relation(UI-0028, scope=file)
+// @relation(UI-0029, scope=file)
+/* Service worker: the application's own files from the cache of this version, the network only for one it does not
+ * have, so that the page starts without waiting for the network (UI-0029). It keeps only those files, listed below
+ * (tests/shell.test.js checks the list against index.html); never anything of the data folder.
+ * BUILD is the fingerprint of those files (npm run stamp, tools/stamp.js; tests/pwa.test.js fails while it is stale):
+ * a change to any file changes this file, so the browser installs the new worker, which replaces the old cache. */
+var BUILD = '897a46af2b139613';
+var CACHE = 'tabs-' + BUILD;
+var FILES = [
+  './',
+  'index.html',
+  'manifest.webmanifest',
+  'assets/icons/favicon.svg',
+  'assets/icons/favicon-32.png',
+  'assets/icons/apple-touch-icon.png',
+  'assets/icons/icon-192.png',
+  'assets/icons/icon-512.png',
+  'assets/icons/icon-maskable-512.png',
+  'app/css/app.css',
+  'app/css/toast.css',
+  'app/css/shell.css',
+  'app/js/theme.js',
+  'app/js/version.js',
+  'app/js/build.js',
+  'app/js/util.js',
+  'app/js/return-to-core.js',
+  'app/js/domain/days.js',
+  'app/js/storage.js',
+  'app/js/toast.js',
+  'app/js/row-link.js',
+  'app/js/ui/html.js',
+  'app/js/ui/router.js',
+  'app/js/ui/who.js',
+  'app/js/ui/forms.js',
+  'app/js/ui/dialog.js',
+  'app/js/ui/detail-panel.js',
+  'app/js/ui/folders.js',
+  'app/js/main.js',
+  'app/js/sw-register.js'
+];
+
+// The files are asked of the server, not of the browser's HTTP cache (a published site lets it keep them for minutes):
+// what is kept, and what an open page receives, is what the server has now.
+// @relation(UI-0028, scope=function)
+function fresh(url, mode) { return new Request(url, { cache: mode, credentials: 'same-origin' }); }
+
+self.addEventListener('install', function (e) {
+  e.waitUntil(caches.open(CACHE)
+    .then(function (c) { return c.addAll(FILES.map(function (f) { return fresh(f, 'reload'); })); })
+    .then(function () { return self.skipWaiting(); }));
+});
+self.addEventListener('activate', function (e) {
+  e.waitUntil(caches.keys()
+    .then(function (keys) { return Promise.all(keys.filter(function (k) { return k.indexOf('tabs-') === 0 && k !== CACHE; }).map(function (k) { return caches.delete(k); })); })
+    .then(function () { return self.clients.claim(); }));
+});
+self.addEventListener('fetch', function (e) {
+  var req = e.request, url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== location.origin) return;
+  var path = url.pathname.slice(new URL('./', location.href).pathname.length);
+  if (FILES.indexOf(path || './') < 0) return;
+  // the cache of this version only: never a file of another version, so the page runs one version whole (UI-0028)
+  // @relation(UI-0029, scope=function)
+  e.respondWith(caches.open(CACHE).then(function (c) {
+    return c.match(req, { ignoreSearch: true }).then(function (hit) {
+      return hit || fetch(fresh(req.url, 'no-cache')).then(function (res) {
+        if (res.ok) c.put(req, res.clone());
+        return res;
+      });
+    });
+  }));
+});
+// The page asks which version this worker brings (app/js/sw-register.js): the answer is BUILD, nothing else.
+// @relation(UI-0028, scope=function)
+self.addEventListener('message', function (e) {
+  if (e.data === 'build' && e.ports && e.ports[0]) e.ports[0].postMessage(BUILD);
+});

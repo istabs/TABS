@@ -1,0 +1,16 @@
+# Documentation
+
+| Read this | If you want to |
+|---|---|
+| [Installation](Installation.md) | open, serve, install and test the application |
+| [User Manual](User%20Manual.md) | use it |
+| [Training](Training.md) | teach or learn it |
+| [Presentation](Presentation.md) | present the project |
+| [Architecture](Architecture.md) | know how it is built |
+| [Data Format](Data%20Format.md) | know the files of the data folder |
+| [Tasks](Tasks.md) | know how a task works |
+| [Alerts](Alerts.md) | know which alerts reach you, and when |
+| [Shared Folder and Git](Shared%20Folder%20and%20Git.md) | work from several computers |
+| [Plugging into ContractMgr2](Plugging%20into%20ContractMgr2.md) | know the seam that lets TABS join ContractMgr2 |
+
+Outside this folder: `../requirements/*.sdoc`, `../uat/uat-checklist.html`, `../PLAN.md` and `../CLAUDE.md`.
