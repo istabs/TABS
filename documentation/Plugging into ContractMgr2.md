@@ -1,6 +1,6 @@
 # Plugging into ContractMgr2
 
-For whoever brings the tasks into ContractMgr2. Nothing here has been done: ContractMgr2 is unchanged. What holds today is checked by `tests/contractmgr2-compat.test.js` when `../ContractMgr2` is there.
+For whoever brings the tasks into ContractMgr2. ContractMgr2 has begun: on 2026-12-27 its `main` had the format of the tasks (T1) and the shell their pages count on (T2), and not yet the rules, services and pages of tasks. What it did of each point below is for its own documents to say. What holds today is checked by `tests/contractmgr2-compat.test.js` when `../ContractMgr2` is there.
 
 ## Before plugging in
 
@@ -25,15 +25,10 @@ The task files reach their helpers as `TABS.html`, `TABS.util` and so on. In Con
 
 ## What ContractMgr2's helpers lack
 
-Add these to ContractMgr2's files (from TABS's):
+Since T2 only this is missing. Add it to ContractMgr2's file (from TABS's):
 
 | File | Members |
 |---|---|
-| `util.js` | `isTime` |
-| `domain/days.js` | `MONTHS`, `DAYS`, `plain` |
-| `ui/forms.js` | `changes`, `putBack` |
-| `toml-io.js` | `STATUSES`, `PRIORITIES`, `COLOURS`, `UNITS`, `WEEKDAYS`, `LINK`, `FOLDERS`, `CALENDAR`, `notTextFile`, `problemList`, and the field types `time` and `strs` |
-| `model.js` | `LINK_KINDS`, `REMIND_AT` |
 | `services/common.js` | `MESSAGES`, `uniqueName`, `count`, `given`, `lookup`, `seenOf`, `unchanged`, `blank`, `int`, `oneOf`, `personLabel`, `actorId`, `isRecord` |
 
 `errors`, `who`, `html`, `names`, `router`, `table` and `detail-panel` have the same members; their behaviour may still differ, so run the tests of the pages after aliasing.
