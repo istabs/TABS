@@ -191,3 +191,40 @@ test('folder: a new file whose write fails is removed again, empty; an existing 
   assert.equal((await s.read('contracts/n3.toml')).text, '');
 });
 
+// @relation(STO-0018, scope=function)
+test('the demonstration of the real example data opens with no error', async () => {
+  const { Repo } = require('../app/js/repo.js');
+  global.self = global.self || globalThis;
+  require('../app/js/example-data.js');
+  const repo = new Repo(demoStorage(globalThis.TABS.exampleData));
+  const m = await repo.load();
+  assert.ok(m.tasks.length >= 8);
+  assert.ok(m.lists.length >= 3);
+  assert.deepEqual(m.problems.filter((p) => p.level === 'error'), []);
+});
+
+// A file of the folder replaced by a folder of the same name. The browser answers TypeMismatchError
+// for the file asked of it; the storage reads that as "no such file", so the repository's check before a save sees
+// the file as changed (gone) and asks, and nothing is written over the folder.
+// @relation(STO-0006, scope=function)
+test('folder: a file replaced by a folder of the same name reads as no file; nothing is written over it', async () => {
+  const mismatch = () => Object.assign(new Error('a folder'), { name: 'TypeMismatchError' });
+  const root = directory('data');
+  const s = new FolderStorage(root);
+  await s.write('people.toml', 'schema = 1\n');
+  const sub = directory('people.toml');
+  root.children.set('people.toml', Object.assign(sub, { async getFile() { throw mismatch(); } }));
+  root.getFileHandle = async (n, o) => { if (root.children.get(n) === sub) throw mismatch(); return directory('x').getFileHandle(n, o); };
+  assert.equal(await s.read('people.toml'), null);
+  assert.equal(await s.readBytes('people.toml'), null);
+  const { Repo, RepoError } = require('../app/js/repo.js');
+  const mem = new MemoryStorage({ 'people.toml': 'schema = 1\n' });
+  const repo = new Repo(mem);
+  await repo.load();
+  // the same storage, now with the file turned into a folder
+  delete mem.files['people.toml'];
+  mem.files['people.toml/inside.toml'] = { text: 'x', lastModified: 9 };
+  await assert.rejects(repo.save([{ kind: 'people', data: { titles: [], people: [{ id: '1', ref: 'A' }] } }]),
+    (e) => e instanceof RepoError && e.code === 'conflict' && e.paths.join() === 'people.toml');
+  assert.equal(mem.files['people.toml'], undefined);
+});

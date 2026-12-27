@@ -9,4 +9,6 @@ The folders a browser remembers, and the permission to edit them, belong to the 
 
 Editing needs Chrome or Edge on a computer; Safari, Firefox, iOS and Android open a folder for reading only.
 
-**Tests:** `npm test`. **Requirements and traceability:** `strictdoc export . --output-dir <folder outside the project>`.
+To try it without a folder of your own, press **Try it with the example data** on the start page, or add `?demo` to the address.
+
+**Tests:** `npm test`. After a change to `example/`, `npm run gen-example` and `npm run stamp`. **Requirements and traceability:** `strictdoc export . --output-dir <folder outside the project>`.

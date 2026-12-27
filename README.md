@@ -1,6 +1,6 @@
 # TABS
 
-Tasks kept as text files in a folder you choose: no application server and no database. **Version 0.1.0**: the skeleton (milestone M0). A folder opens and every page is a placeholder; see [PLAN.md](PLAN.md).
+Tasks kept as text files in a folder you choose: no application server and no database. **Version 0.1.0**: the format of the files, the model and the repository (milestone M1). A folder, or the demonstration (`?demo`), opens and its problems are listed; the pages are still placeholders. See [PLAN.md](PLAN.md).
 
 Open `index.html` in Chrome or Edge, or run `npm start` (Node 20 or later) and use http://localhost:8438.
 

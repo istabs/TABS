@@ -76,6 +76,9 @@
     return d <= [31, isLeap(y) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
   }
 
+  // A time of the day of 24 hours written HH:MM (24:00 is not one).
+  function isTime(s) { return typeof s === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s); }
+
   // An instant as UTC text without fractions, 2026-01-02T09:00:00Z, from a Date or from text with a zone;
   // undefined otherwise. Fractions of a second are dropped (rounded down).
   var INSTANT = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2})$/i;
@@ -105,7 +108,7 @@
   return {
     ID: ID, isId: isId, newId: newId, compareIds: compareIds,
     centsOf: centsOf, moneyText: moneyText,
-    isDate: isDate, instantOf: instantOf,
+    isDate: isDate, isTime: isTime, instantOf: instantOf,
     collapse: collapse, charLength: charLength
   };
 });

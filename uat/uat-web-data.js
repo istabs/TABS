@@ -18,7 +18,19 @@ window.UAT_DATA = {
           expected: "The folder opens by itself when the permission was kept, else Reopen folder offers it with its name." },
         { id: "WEB-STO-003", title: "A browser that cannot write a folder",
           steps: ["Open the page in Safari or Firefox", "Open a folder (read only)"],
-          expected: "The page says editing needs Chrome or Edge, and a banner says the folder is open for reading only." }
+          expected: "The page says editing needs Chrome or Edge, and a banner says the folder is open for reading only." },
+        { id: "WEB-STO-004", title: "The demonstration",
+          steps: ["On the start page, press Try it with the example data", "Press Leave the demonstration"],
+          expected: "A banner says it is a demonstration; Today says 10 tasks, 4 lists and 3 people and no problem shows in the header. Leaving returns to the start page or to your own folder." },
+        { id: "WEB-STO-005", title: "A folder with files",
+          steps: ["Copy the project's example folder to your computer", "Choose the copy as the data folder"],
+          expected: "Today says 10 tasks, 4 lists and 3 people; no file of the copy has changed." },
+        { id: "WEB-STO-006", title: "A file with an error",
+          steps: ["In that copy, write the line bogus = 1 after schema = 1 in tasks/items/1.toml", "Copy people.toml as people (1).toml", "Reload the page and press the problems link in the header"],
+          expected: "The header says 2 problems. The list names both files, says that bogus is not a field, and that people (1).toml looks like a copy of people.toml." },
+        { id: "WEB-STO-007", title: "A folder of ContractMgr2",
+          steps: ["Copy the example folder of ContractMgr2 to your computer", "Choose the copy as the data folder in TABS"],
+          expected: "Today says 0 tasks, 0 lists and 3 people, and no problem shows in the header." }
       ]
     },
     {

@@ -1,10 +1,24 @@
 # User Manual
 
-Version 0.1.0 is the skeleton of the application: you can open it, install it, choose a data folder and move between the pages, which are placeholders.
+This version opens and reads a data folder and reports what is wrong in it. The pages that show and change tasks are still placeholders.
 
 ## Start
 
 Open the application and press **Choose a folder…** (Chrome or Edge ask to allow the changes). The browser remembers the folder and offers **Reopen folder** next time. In Safari or Firefox, **Open a folder (read only)…** shows a folder without changing it.
+
+**Try it with the example data** opens a demonstration in memory: nothing is saved, and reloading starts again.
+
+Today says how many tasks, lists and people the folder holds. A folder of ContractMgr2 can be opened too: TABS uses its people and settings and leaves its other files alone.
+
+## Problems
+
+When a file of the folder has something wrong, the header shows how many problems there are; press it for the list, with the file, the place and the reason.
+
+- An **error** means part of the file was not understood. TABS does not write that file until you correct it, so nothing in it is lost.
+- A **warning** is a rule not followed, such as a start after the due date. The value is kept.
+- A **copy** left by OneDrive, Dropbox or a similar program is not read: compare it with the original, move over what is missing, and remove it.
+
+Files can be corrected in any text editor ([Data Format](Data%20Format.md)); then reload the page.
 
 ## The header
 

@@ -90,6 +90,20 @@ by one command.
 <<<
 
 [REQUIREMENT]
+UID: STO-0011
+TITLE: One canonical layout for every file
+STATEMENT: >>>
+Every file the system writes in the data folder shall carry its schema number, and the
+system shall always write the same text for the same content: fields in a fixed order,
+empty fields left out, days as dates, times of the day as HH:MM, moments in UTC to the
+second, lists of texts and lists of tables sorted, except the checklist, which keeps the
+order of the person. A required field shall always be written, even when it is empty.
+Reading a file in that layout and writing it again shall give the same bytes. A file with
+a schema number the system does not know shall not be read, nor written. The documentation
+shall describe every field, limit and value the system declares.
+<<<
+
+[REQUIREMENT]
 UID: STO-0012
 TITLE: Ids that never change
 STATEMENT: >>>
@@ -97,6 +111,16 @@ Every record shall have an id of lower-case letters, digits and hyphens, at most
 characters, that never changes, is never reused and is never derived from a field a person
 can edit. The id of a task shall be its file name. A new id starts with a letter, followed
 by the moment of creation and a random part.
+<<<
+
+[REQUIREMENT]
+UID: STO-0013
+TITLE: Each relation stored once
+STATEMENT: >>>
+Every relation between records shall be stored on one side only, and the other side (the
+tasks of a list, of a person, of a tag and of a linked record, the people of a title)
+shall be derived when the folder is read, so that changing a relation writes one file and
+the two sides can't disagree.
 <<<
 
 [REQUIREMENT]
@@ -108,6 +132,120 @@ the place and a message, what it could not. A file with an error (not valid TOML
 type, an unknown key, a missing required field, a repeated id) is left out in part or whole
 and is not written until it is fixed. A broken rule is a warning and the value is kept as
 written. A file larger than the limit shall be refused without reading its text.
+<<<
+
+[REQUIREMENT]
+UID: STO-0015
+TITLE: Text survives exactly
+STATEMENT: >>>
+Any text a person writes shall be read back from the data folder exactly as it was
+written, including quotes, backslashes, line breaks of any kind (also at the end of the
+text), spaces at either end, the character #, accents in composed or decomposed Unicode,
+emoji and control characters. Only half of a surrogate pair, which can't be stored in
+UTF-8, shall become the replacement character.
+<<<
+
+[REQUIREMENT]
+UID: STO-0016
+TITLE: One time zone for the organisation
+STATEMENT: >>>
+The system shall show moments, read due times and decide which day is today in the time
+zone of the organisation, kept in the settings of the data folder. When the settings name
+no time zone, or one the browser does not know, the system shall use Europe/Lisbon, and in
+the second case report a warning.
+<<<
+
+[REQUIREMENT]
+UID: STO-0018
+TITLE: One example that uses every field
+STATEMENT: >>>
+The project shall have an example data folder, made of invented data, that gives a value
+to every field and relation of the data format and is read without a problem. The
+demonstration shall embed the example folder unchanged, and a test shall fail when it is
+out of date.
+<<<
+
+[REQUIREMENT]
+UID: STO-0020
+TITLE: An action that writes several files
+STATEMENT: >>>
+When one action writes several files, the system shall check all of them (changed outside,
+a problem that blocks writing, a folder open for reading only) before it writes the first,
+and shall write nothing if any check fails. If a write fails after another succeeded, the
+system shall say which files were saved and which was not, and shall show what was saved.
+A file the failed write created and left empty shall be removed again (STO-0038).
+<<<
+
+[REQUIREMENT]
+UID: STO-0024
+TITLE: Reading the folder again either succeeds or changes nothing
+STATEMENT: >>>
+When reading the data folder, or reading again what changed in it, fails part way, the
+system shall keep exactly what it had before: the records shown, the problems reported and
+the texts it compares to find a change made elsewhere, so that a change made elsewhere is
+still seen by the next save and the next reading. A data folder that is no longer there is
+such a failure, never an empty folder (STO-0037).
+<<<
+
+[REQUIREMENT]
+UID: STO-0025
+TITLE: A file that cannot be read does not stop the folder opening
+STATEMENT: >>>
+When the browser cannot read one file of the data folder (another program such as a
+synchronisation client or an antivirus holds it, or it changed while it was read), the
+system shall read the rest of the folder, report that file as an error that names it and
+gives the reason, refuse to write it, and try to read it again each time it reads again
+what changed, even when its time and size have not changed. A file read before whose
+reading now fails shall no longer be shown with the content last read. A save that would
+write such a file shall write nothing, say that the file could not be read just now and to
+try again in a moment, and read the folder again at once, so that trying again works as
+soon as the other program lets go.
+<<<
+
+[REQUIREMENT]
+UID: STO-0026
+TITLE: Nothing is written that could not be read back
+STATEMENT: >>>
+The system shall refuse a save, writing nothing, when the text of any file it would write
+is larger than the limit of a file of the data folder (5 MB counted in UTF-8 bytes,
+STO-0014), and shall name that file and say how to make it smaller; a file of exactly the
+limit shall be written. It shall also refuse a value that is not one its field can hold (a
+day that does not exist, a number out of range, a choice that is not offered).
+<<<
+
+[REQUIREMENT]
+UID: STO-0027
+TITLE: Saves in several tabs do not overwrite each other
+STATEMENT: >>>
+When the same data folder is open in several tabs or windows of one browser, the system
+shall check a file for changes made elsewhere and write it as one step that no other tab
+can interleave with, so that of two saves of the same file at the same moment the second
+sees the first as a change made elsewhere (STO-0006). If that step cannot be reserved,
+nothing shall be written and the person shall be told to try again.
+<<<
+
+[REQUIREMENT]
+UID: STO-0028
+TITLE: Files the application does not use are not read
+STATEMENT: >>>
+A file of tasks/ or tasks/items/ that is not one of the application (such as a PDF kept
+beside the tasks), and a task file whose name is not an id, shall be reported from its
+name and size without its content being read or kept in memory. Changing such a file
+elsewhere shall not count as a change of the records. The calendar the application writes,
+tasks/calendar.ics, shall not be reported.
+<<<
+
+[REQUIREMENT]
+UID: STO-0029
+TITLE: A copy of a file is reported
+STATEMENT: >>>
+A file beside settings.toml, people.toml or tasks/tasks.toml whose name starts with the
+name of that file and is not exactly it, such as a copy left by a synchronisation client
+("people (conflicted copy).toml", "settings (1).toml", "People.toml"), shall be reported
+as an error and not read; the message shall say which file it looks like a copy of and to
+compare the two, then remove the copy. It shall not stop the application writing its own
+file. A task whose file name is the generated id of another task followed by a hyphen and
+more shall be reported as a warning, as it is probably a copy.
 <<<
 
 [REQUIREMENT]
@@ -161,6 +299,16 @@ file of the data folder that holds nothing at all (no byte, or only blanks and c
 an interrupted save or synchronisation can leave) shall be reported as an error that says it
 is empty and how to fix it, and shall be left out whole: it is no record, it is not counted
 nor listed, and it is not written until it is fixed.
+<<<
+
+[REQUIREMENT]
+UID: STO-0039
+TITLE: A save decides its links on the folder as it is now
+STATEMENT: >>>
+The system shall be able to read again what changed in the data folder before a save
+checks the records it links to, while still comparing the files the save writes with the
+text the form was drawn from, so that a change made to them elsewhere is asked about
+(STO-0006, STO-0035).
 <<<
 
 [REQUIREMENT]

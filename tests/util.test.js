@@ -72,3 +72,32 @@ test('new ids sort in the order they were made, after every migrated key (Gate A
   assert.equal(U.newId().length, U.newId(random, times[4]).length, 'always the same length, so the text order is the time order');
 });
 
+// @relation(TSK-0004, scope=function)
+test('names compare in composed Unicode, blanks collapsed, case ignored', () => {
+  assert.equal(U.collapse('  a \t b\n c  '), 'a b c');
+  assert.equal(U.collapse(null), '');
+  const N = require('../app/js/domain/names.js'); // the key itself is PostgreSQL's upper(), in names.js
+  assert.equal(N.name_key('  Ação   Social '), N.name_key('ac\u0327a\u0303o social'));
+  assert.notEqual(N.name_key('Ação'), N.name_key('Acao'));
+  assert.equal(N.name_key(null), '');
+  assert.equal(U.charLength('😀é'), 2);
+  assert.equal(U.charLength('e\u0301'), 2, 'counted as the database counts: code points');
+});
+
+// Python's " ".join(s.split()) splits on Python's white space, which is not JavaScript's \s: \x1c to \x1f and \x85
+// are white space, U+FEFF is not.
+test('collapse and name_key split on Python\'s white space', () => {
+  assert.equal(U.collapse('\x1ca\x85b\u3000c\x1f'), 'a b c');
+  assert.equal(U.collapse('\ufeffa\ufeff'), '\ufeffa\ufeff');
+  assert.equal(U.collapse('a\u200bb'), 'a\u200bb'); // a zero-width space is not white space in either
+  assert.equal(U.collapse(' \t\n '), '');
+  const N = require('../app/js/domain/names.js');
+  assert.equal(N.name_key('\x85Apps\x1c'), N.name_key('apps'));
+  assert.notEqual(N.name_key('\ufeffApps'), N.name_key('apps'));
+});
+
+// @relation(TSK-0001, scope=function)
+test('a time of the day is HH:MM of 24 hours and nothing else', () => {
+  for (const s of ['00:00', '09:05', '19:59', '23:59']) assert.equal(U.isTime(s), true, s);
+  for (const s of ['24:00', '9:05', '12:60', '12:5', '12:05:00', ' 12:05', '12:05\n', '', null, undefined, 1205, ['12:05']]) assert.equal(U.isTime(s), false, JSON.stringify(s));
+});

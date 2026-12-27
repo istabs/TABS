@@ -163,8 +163,9 @@ As ContractMgr2's `plan_models.md`, with today's models. Copied into `plan_model
 
 | Milestone | State | Branch | Left open |
 |---|---|---|---|
-| M0 | done, waiting for M1 | `feat/m0-skeleton` | UAT WEB-STO-001 to WEB-UI-003 to be walked by hand |
-| M1 to M8 | not started | | |
+| M0 | done | `feat/m0-skeleton` | UAT WEB-STO-001 to WEB-UI-003 to be walked by hand |
+| M1 | done, waiting for Gate A | `feat/m1-format` | UAT WEB-STO-004 to WEB-STO-007 to be walked by hand. For M4: the dates of the example are fixed (January 2027), so the demonstration must move them to today; `tests/ui-who.test.js` still uses a model of its own. STO-0039 has only its repository half (`refresh({hold})`) until the services of M3 |
+| Gate A, M2 to M8 | not started | | |
 
 ## Verification
 
