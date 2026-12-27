@@ -10,7 +10,7 @@ It follows the architecture of ContractMgr2, so that it can later be plugged int
 
 ## Where it stands (version 0.1.0)
 
-The application installs, opens a folder and reports what is wrong in it. Tasks, lists, tags, people and settings can be seen and changed, with roles, repetition, checklists and links. The board, the calendar and the alerts follow, one milestone at a time (see [PLAN.md](../PLAN.md)). A demonstration runs on example data.
+The application installs, opens a folder and reports what is wrong in it. Tasks, lists, tags, people and settings can be seen and changed, with roles, repetition, checklists and links, in lists, on a board and in a calendar. The alerts follow, then the work on shared folders (see [PLAN.md](../PLAN.md)). A demonstration runs on example data.
 
 ## What it will not do
 

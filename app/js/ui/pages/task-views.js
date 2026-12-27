@@ -1,6 +1,6 @@
 /*
- * What the task pages share (DOM free): how a task, its dates and its repetition are written, a row of a list, and the
- * action that completes or reopens a task, with Undo. Every value of the folder goes through html`` (escaped).
+ * What the task pages share: how a task, its dates and its repetition are written, a row of a list, the box of quick
+ * add, the filters, and the action that completes or reopens a task, with Undo. Every value of the folder goes through html`` (escaped).
  */
 // @relation(TSK-0006, scope=file)
 // @relation(TSK-0011, scope=file)
@@ -9,10 +9,13 @@
 (function (root, factory) {
   var node = typeof module === 'object' && module.exports;
   var api = factory(node ? require('../html.js') : root.TABS.html, node ? require('../../domain/days.js') : root.TABS.days,
-    node ? require('../../domain/tasks/status.js') : root.TABS.taskStatus, node ? require('../../services/tasks.js') : root.TABS.services.tasks);
+    node ? require('../../domain/tasks/status.js') : root.TABS.taskStatus, node ? require('../../services/tasks.js') : root.TABS.services.tasks,
+    node ? require('../router.js') : root.TABS.router, node ? require('../../domain/tasks/filters.js') : root.TABS.taskFilters,
+    node ? require('../../domain/tasks/board.js') : root.TABS.taskBoard, node ? require('../../toml-io.js') : root.TABS.tomlIo,
+    node ? require('../../domain/names.js') : root.TABS.names);
   if (node) module.exports = api;
   else (root.TABS = root.TABS || {}).taskViews = api;
-})(typeof self !== 'undefined' ? self : globalThis, function (H, D, S, V) {
+})(typeof self !== 'undefined' ? self : globalThis, function (H, D, S, V, R, F, B, IO, N) {
   'use strict';
 
   var html = H.html, attr = H.attr;
@@ -21,6 +24,8 @@
   var PRIORITY = { none: 'No priority', low: 'Low', medium: 'Medium', high: 'High', urgent: 'Urgent' };
   var WEEKDAY = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
   var UNIT = { days: 'day', weeks: 'week', months: 'month', years: 'year' };
+  var SORTS = [['due', 'Due date'], ['priority', 'Priority'], ['title', 'Title'], ['created', 'Created'], ['position', 'Board order'], ['done', 'Completed']];
+  var GROUPS = [['', 'No groups'], ['due', 'Due date'], ['list', 'List'], ['assignee', 'Assignee'], ['priority', 'Priority'], ['status', 'Status']];
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -32,6 +37,9 @@
     if (n === 0) return 'Today';
     if (n === 1) return 'Tomorrow';
     if (n === -1) return 'Yesterday';
+    return plainDay(day);
+  }
+  function plainDay(day) {
     return DAYS[D.weekday(day)] + ' ' + Number(day.slice(8)) + ' ' + MONTHS[D.month(day) - 1] + ' ' + D.year(day);
   }
 
@@ -123,6 +131,68 @@
     }
   }
 
-  return { STATUS: STATUS, PRIORITY: PRIORITY, WEEKDAY: WEEKDAY, dayText: dayText, momentText: momentText, repeatText: repeatText,
-    personName: personName, listName: listName, dot: dot, tick: tick, table: table, completed: completed, toggle: toggle };
+  // @relation(TSK-0009, scope=function)
+  function quickAdd(ctx) {
+    if (!ctx.can.edit) return '';
+    return html`<form class="filters" data-form="quick" data-keep>
+  <input type="text" name="line" id="quick" maxlength="600" placeholder="Add a task: Call the supplier !high #legal ^work due:tomorrow 14:00" aria-label="Add a task in one line">
+  <button type="submit">Add</button>
+  <a href="${ctx.href('tasks:create')}">New task…</a>
+</form>`;
+  }
+
+  async function addQuick(ctx, values, form) {
+    if (!String(values.line || '').trim()) return;
+    var r = await ctx.run(function (repo) { return V.quick_add(repo, ctx.actor, values.line); });
+    if (!r) return; // the line stays in the box
+    form.reset();
+    var unknown = r.unknown.map(function (u) { return "'" + u.text + "' " + u.why; });
+    ctx.done("Added '" + r.task.title + "'." + (unknown.length ? ' Kept in the title: ' + unknown.join('; ') + '.' : ''), null, unknown.length ? 'warning' : 'success');
+  }
+
+  function queryOf(route) {
+    var g = function (k) { return R.get(route.query, k); };
+    return { q: g('q'), list: g('list'), assignee: g('assignee'), tag: g('tag'), priority: g('priority'), status: g('status'), link: g('link'),
+      sort: F.SORTS.indexOf(g('sort')) >= 0 ? g('sort') : '', down: !!g('down'), group: GROUPS.some(function (x) { return x[0] && x[0] === g('group'); }) ? g('group') : '',
+      archived: !!g('archived'), page: g('page') };
+  }
+
+  function option(value, label, chosen) { return html`<option value="${value}"${attr('selected', value === chosen)}>${label}</option>`; }
+  function select(name, label, chosen, options) {
+    return html`<select name="${name}" aria-label="${label}">${options.map(function (o) { return option(o[0], o[1], chosen); })}</select>`;
+  }
+
+  // The filters every view of tasks has: words, list, assignee, tag, priority.
+  // @relation(TSK-0007, scope=function)
+  function picks(ctx, q) {
+    var m = ctx.model;
+    var lists = m.lists.slice().sort(B.compare).map(function (l) { return [l.id, l.name]; });
+    var people = m.people.slice().sort(function (a, b) { return N.compare_lower_icu(a.ref, b.ref); }).map(function (p) { return [p.id, personName(m, p.id)]; });
+    var tags = Array.from(m.tags.values()).map(function (x) { return x.name; }).sort(N.compare_lower_icu).map(function (t) { return [t, '#' + t]; });
+    return html`<input type="search" name="q" value="${q.q}" placeholder="Search" aria-label="Search">
+  ${select('list', 'List', q.list, [['', 'Every list'], ['none', 'No list']].concat(lists))}
+  ${select('assignee', 'Assignee', q.assignee, [['', 'Anyone'], ['none', 'Nobody']].concat(people))}
+  ${tags.length || q.tag ? select('tag', 'Tag', q.tag, [['', 'Any tag']].concat(tags)) : ''}
+  ${select('priority', 'Priority', q.priority, [['', 'Any priority']].concat(IO.PRIORITIES.map(function (p) { return [p, PRIORITY[p]]; })))}`;
+  }
+
+  // The tasks the filters of the board and of the calendar leave.
+  function picked(ctx, q) {
+    return F.filter(ctx.model, { now: ctx.now, q: q.q, list: q.list, assignee: q.assignee, tag: q.tag, priority: q.priority });
+  }
+
+  // A view drawn again puts the focus back on the button pressed (UI-0026), unless that one is now disabled or gone:
+  // then it goes to the task itself, or to `other` when the task is no longer shown, so that the keyboard does not start
+  // again from the top of the page.
+  // @relation(UI-0026, scope=function)
+  function keepFocus(el, id, other) {
+    var doc = el.ownerDocument, at = doc && doc.activeElement;
+    if (!doc || (at && at !== doc.body && at.isConnected)) return;
+    var task = doc.getElementById(id) || (other && doc.getElementById(other));
+    if (task) task.focus();
+  }
+
+  return { SORTS: SORTS, GROUPS: GROUPS, quickAdd: quickAdd, addQuick: addQuick, queryOf: queryOf, select: select, picks: picks, picked: picked,
+    keepFocus: keepFocus, plainDay: plainDay, MONTHS: MONTHS, DAYS: DAYS, STATUS: STATUS, PRIORITY: PRIORITY, WEEKDAY: WEEKDAY, dayText: dayText, momentText: momentText, repeatText: repeatText,
+    personName: personName, listName: listName, dot: dot, tick: tick, dueCell: dueCell, table: table, completed: completed, toggle: toggle };
 });

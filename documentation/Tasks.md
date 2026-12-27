@@ -1,6 +1,6 @@
 # Tasks
 
-The rules below are built, with the pages that show and change tasks (up to milestone M4); the board and the calendar have no page yet. Every field is in [Data Format](Data%20Format.md).
+The rules below are built, with their pages (up to milestone M5). Every field is in [Data Format](Data%20Format.md).
 
 - **A task** has a title, and may have notes, a list, tags, a priority (low to urgent), a status (to do, doing, waiting, done), a start and a due date with a time, one assignee and a checklist in your own order.
 - **Lists** have a name, a colour and an order. A list no longer used is archived, and its tasks keep it. **Tags** exist while a task has them; "Legal" and "legal" are the same tag.
@@ -59,6 +59,8 @@ What cannot be understood (a person or list that does not exist, a day such as 3
 
 ## Board and calendar
 
-The board has a column for each status; moving a task to **Done** completes it. The calendar shows each open and completed task on its due date, Monday first; dragging it changes the due date (and a start date that would then be later).
+The board has a column for each status; moving a task to **Done** completes it. A repeating task moved there goes back to *To do* on its next date. The order in a column is the one you give it, the same for everyone who uses the folder. With a filter, a task moves among the tasks shown. A column shows 100 tasks and leads to the others.
+
+The calendar shows each open and completed task on its due date, Monday first; moving it changes the due date (and a start date that would then be later). A repeating task shows on its current date only. A day of the month shows 4 tasks and leads to its week for the others.
 
 Roles decide what the pages show; they do not protect the files.

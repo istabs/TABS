@@ -1,0 +1,179 @@
+#!/usr/bin/env node
+// npm run smoke: the application in a real browser, on the demonstration. Starts serve.js on a free port and Google
+// Chrome headless (CHROME=<path> for another place), driven through its DevTools protocol as ContractMgr2's
+// tools/visual/run.js does. Opens every address in the light and the dark theme, then adds, completes, drags and moves
+// tasks with real clicks, keys and drags. Fails on a wrong result, a console error or a refusal of the security policy.
+//   --shots DIR   also writes pictures there
+// It stops what it started, and touches no data folder.
+// @relation(BRD-0004, scope=file)
+// @relation(CAL-0003, scope=file)
+// @relation(UI-0026, scope=file)
+'use strict';
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { createServer } = require('../serve.js');
+
+const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const SHOTS = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function main() {
+  if (!fs.existsSync(CHROME)) throw new Error('Google Chrome is not at ' + CHROME + ': say where with CHROME=<path>');
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'tabs-smoke-'));
+  const server = createServer().listen(0, '127.0.0.1');
+  await new Promise((r) => server.on('listening', r));
+  const url = 'http://localhost:' + server.address().port + '/?demo';
+  const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', '--window-size=1280,900', '--user-data-dir=' + profile, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
+  const gone = new Promise((r) => chrome.once('exit', r));
+  let failed = 0, ws = null;
+  try {
+    let port = null;
+    for (let i = 0; i < 100 && !port; i++) { await sleep(100); try { port = fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch (e) { /* not yet */ } }
+    if (!port) throw new Error('Chrome did not start');
+    const page = (await (await fetch('http://127.0.0.1:' + port + '/json')).json()).find((t) => t.type === 'page');
+    ws = new WebSocket(page.webSocketDebuggerUrl);
+    await new Promise((r, no) => { ws.onopen = r; ws.onerror = () => no(new Error('no connection to Chrome')); });
+
+    let n = 0, dragged = null;
+    const waiting = new Map(), problems = [];
+    const send = (method, params) => new Promise((r) => { waiting.set(++n, r); ws.send(JSON.stringify({ id: n, method, params })); });
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data), p = m.params;
+      if (m.id) { waiting.get(m.id)(m.result || m.error); waiting.delete(m.id); return; }
+      if (m.method === 'Input.dragIntercepted') dragged = p.data;
+      if (m.method === 'Runtime.exceptionThrown') problems.push(p.exceptionDetails.text + ' ' + ((p.exceptionDetails.exception || {}).description || ''));
+      if (m.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(p.type)) problems.push(p.args.map((a) => a.value || a.description).join(' '));
+      if (m.method === 'Log.entryAdded' && ['error', 'warning'].includes(p.entry.level)) problems.push(p.entry.text);
+    };
+    const val = async (expression) => {
+      const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+      return r.exceptionDetails ? 'EXCEPTION ' + r.exceptionDetails.exception.description : r.result.value;
+    };
+    const ok = (what, got, want) => {
+      const good = JSON.stringify(got) === JSON.stringify(want);
+      if (!good) failed++;
+      console.log((good ? 'ok    ' : 'FAIL  ') + what + (good ? '' : ': ' + JSON.stringify(got) + ', not ' + JSON.stringify(want)));
+    };
+    // the middle of an element, or `part` of its height down, once what may cover it (a toast) is out of the way
+    const point = async (sel, part) => {
+      const p = await val(`(() => { document.querySelectorAll('.toast').forEach((t) => t.remove()); const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null;
+        e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height * ${part || 0.5} }; })()`);
+      if (!p) throw new Error('not on the page: ' + sel);
+      return p;
+    };
+    const mouse = (type, p) => send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+    const click = async (sel) => { const p = await point(sel); await mouse('mousePressed', p); await mouse('mouseReleased', p); await sleep(200); };
+    const key = async (k, code) => { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: code, text: type === 'keyDown' && k === 'Enter' ? '\r' : undefined }); await sleep(200); };
+    const drag = async (from, to, part) => {
+      dragged = null;
+      const a = await point(from);
+      await mouse('mousePressed', a);
+      await mouse('mouseMoved', { x: a.x + 8, y: a.y + 8 });
+      for (let i = 0; i < 20 && !dragged; i++) await sleep(25);
+      if (!dragged) { await mouse('mouseReleased', a); throw new Error('it can\'t be dragged: ' + from); }
+      const b = await val(`(() => { const r = document.querySelector(${JSON.stringify(to)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height * ${part || 0.5} }; })()`);
+      for (const type of ['dragEnter', 'dragOver', 'drop']) await send('Input.dispatchDragEvent', { type, x: b.x, y: b.y, data: dragged });
+      await mouse('mouseReleased', b);
+      await sleep(250);
+    };
+    const shot = async (name) => { if (SHOTS) fs.writeFileSync(path.join(SHOTS, name + '.png'), Buffer.from((await send('Page.captureScreenshot', {})).data, 'base64')); };
+    const go = async (hash) => { await val(`location.hash = ${JSON.stringify(hash)}`); await sleep(200); };
+    const task = (id, field) => val(`TABS.shell.repo.model.task.get(${JSON.stringify(id)}).${field}`);
+    const order = (status) => val(`[...document.querySelectorAll('[data-drop="${status}"] [data-drag]')].map((e) => e.dataset.drag)`);
+    const focus = () => val('document.activeElement.id');
+
+    for (const d of ['Runtime', 'Log', 'Page']) await send(d + '.enable');
+    await send('Input.setInterceptDrags', { enabled: true });
+    await send('Page.navigate', { url });
+    await sleep(2000);
+
+    for (const theme of ['light', 'dark']) {
+      await val(`(() => { const s = document.querySelector('[data-theme-select]'); s.value = '${theme}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+      const bad = await val(`(async () => { const out = []; for (const r of TABS.router.ROUTES) { location.hash = r.path.replace(':id', '1'); await new Promise((x) => setTimeout(x, 60));
+        const h = document.querySelector('#view h1'); if (!h || /could not|Not found/.test(h.textContent)) out.push(r.name); } return out; })()`);
+      ok('every address is drawn, ' + theme, bad, []);
+      for (const p of ['board', 'calendar']) { await go('#/' + p); await shot(p + '-' + theme); }
+    }
+
+    // add and complete
+    await go('#/board');
+    const add = async (line) => { await click('#quick'); await send('Input.insertText', { text: line }); await key('Enter', 13); return val(`TABS.shell.repo.model.tasks.find((t) => t.title === ${JSON.stringify(line.split(' due:')[0])}).id`); };
+    const a = await add('Smoke one due:today'), b = await add('Smoke two');
+    ok('added', [await task(a, 'status'), await task(b, 'status')], ['todo', 'todo']);
+    await click('#done-' + a);
+    ok('completed', await task(a, 'status'), 'done');
+    await click('#done-' + a);
+    ok('reopened', await task(a, 'status'), 'todo');
+
+    // the board: dragged to another column, then before another card, then onto itself
+    await drag('.card[data-drag="' + a + '"]', '[data-drop="waiting"]', 0.98);
+    ok('dragged to Waiting', [await task(a, 'status'), (await order('waiting')).at(-1)], ['waiting', a]);
+    const first = (await order('waiting'))[0];
+    await drag('.card[data-drag="' + a + '"]', '.card[data-drag="' + first + '"]', 0.2);
+    ok('dragged before the first', (await order('waiting')).slice(0, 2), [a, first]);
+    const was = await task(a, 'position');
+    await drag('.card[data-drag="' + a + '"]', '.card[data-drag="' + a + '"]', 0.5);
+    ok('dropped where it was', await task(a, 'position'), was);
+    ok('no mark left', await val("document.querySelectorAll('.dragging, .drop-target, .drop-before').length"), 0);
+    // with the keyboard, the focus staying on the task
+    await val(`document.getElementById('down-${a}').focus()`);
+    await key('Enter', 13);
+    ok('one place down', [(await order('waiting')).slice(0, 2), await focus()], [[first, a], (await order('waiting')).length > 2 ? 'down-' + a : 'card-' + a]);
+    await val(`document.getElementById('right-${a}').focus()`);
+    await key('Enter', 13);
+    ok('to Done, where that arrow ends', [await task(a, 'status'), await focus()], ['done', 'card-' + a]);
+    await val("document.querySelector('.toast button[data-action]').click()");
+    await sleep(250);
+    ok('undone', await task(a, 'status'), 'waiting');
+    await shot('board-after');
+
+    // the calendar
+    await go('#/calendar');
+    const today = await val("document.querySelector('.is-today').dataset.drop"), last = await val("[...document.querySelectorAll('[data-drop]')].at(-1).dataset.drop");
+    await drag('.chip[data-drag="' + a + '"]', '[data-drop="' + last + '"]');
+    ok('dragged to the last day shown', await task(a, 'due'), last);
+    const put = (day) => val(`TABS.services.tasks.move_to_day(TABS.shell.repo, { person: '1', role: 'admin' }, '${a}', '${day}').then(() => 0)`);
+    const week = await val(`TABS.taskCalendar.week(TABS.shell.repo.model, '${today}', [], Date.now()).map((d) => d.date)`);
+    await put(week[2]);
+    await go('#/calendar?week=' + today + '&q=Smoke');
+    await shot('week');
+    await val(`document.getElementById('later-${a}').focus()`);
+    await key('Enter', 13);
+    ok('a day later, the keyboard staying on it', [await task(a, 'due'), await focus()], [week[3], 'later-' + a]);
+    await put(week[6]);
+    await go('#/calendar?week=' + today);
+    await val(`document.getElementById('later-${a}').focus()`);
+    await key('Enter', 13);
+    ok('out of the week shown', [await val(`!!document.getElementById('later-${a}')`), await focus()], [false, 'calendar-title']);
+    // beside the side panel
+    await go('#/board');
+    await click('[data-detail-mode="panel"]');
+    await click('#card-' + b);
+    ok('the side panel', await val("document.querySelector('#detail-panel h1').innerText.trim()"), 'Smoke two');
+    await shot('board-panel');
+    await click('#right-' + b);
+    ok('moved with the panel open', [await task(b, 'status'), await val("document.querySelector('#detail-panel').hidden")], ['doing', false]);
+    await click('[data-detail-mode="page"]');
+
+    await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
+    for (const hash of ['#/', '#/tasks', '#/tasks/1/edit', '#/board', '#/calendar', '#/calendar?week=' + today, '#/people', '#/settings']) {
+      await go(hash);
+      ok('390 points wide, ' + hash, await val('document.documentElement.scrollWidth <= 390'), true);
+      if (hash === '#/calendar') ok('month and week on a phone', await val("document.querySelectorAll('.calendar-span a').length && document.querySelector('.calendar-span').getClientRects().length > 0"), true);
+      if (/board|calendar$/.test(hash)) await shot('narrow-' + hash.slice(2));
+    }
+    ok('console and security policy', problems, []);
+  } finally {
+    if (ws) ws.close();
+    chrome.kill();
+    server.close();
+    await Promise.race([gone, sleep(5000)]);
+    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+  console.log(failed ? failed + ' failed' : 'all well');
+  return failed ? 1 : 0;
+}
+
+main().then((code) => process.exit(code), (e) => { console.error('smoke: ' + e.message); process.exit(1); });

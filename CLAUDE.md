@@ -44,4 +44,5 @@ A Tasks application without an application server or a database: a static page w
 - `npm run stamp` — fingerprint the application's files into `sw.js` and `app/js/build.js`
 - `npm run bump -- patch|minor|major` — raise the version (also stamps)
 - `npm run icons` — draw the icons
+- `npm run smoke` — the application in headless Chrome, with real clicks and drags (`CHROME=<path>`, `-- --shots <dir>`)
 - `strictdoc export . --output-dir <dir outside the project>` — requirements and traceability

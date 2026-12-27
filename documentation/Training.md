@@ -1,6 +1,6 @@
 # Training
 
-Three modules so far; more arrive with the board, the calendar and the alerts.
+Four modules so far; the alerts bring another.
 
 ## Module 1: Open and install
 
@@ -42,3 +42,17 @@ Three modules so far; more arrive with the board, the calendar and the alerts.
 6. Under **Lists and tags**, add a list and move it to the top.
 
 **Expected result:** step 4 names the next date and Undo brings back the old one; step 5 shows only tasks with that tag; step 6 keeps the new order.
+
+## Module 4: The board and the calendar
+
+**Objective:** plan by status and by date.
+
+**For:** anyone who will use it. **Needs:** module 3; the demonstration is enough.
+
+1. Open **Board** and drag a task from *To do* to *Doing*, then to the top of its column.
+2. With the Tab key, reach the arrows of another card and move it with Enter.
+3. Drag a task to *Done*, read the message and press **Undo**.
+4. Open **Calendar** and drag a task to another day. Open the task: its due date changed.
+5. Press **Week**, then the number of a day, and add a task due on it.
+
+**Expected result:** each move stays after reloading a real folder (the demonstration starts again); in step 2 the keyboard stays on the card moved.

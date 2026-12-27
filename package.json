@@ -10,6 +10,7 @@
     "bump": "node tools/bump.js",
     "stamp": "node tools/stamp.js",
     "gen-example": "node tools/gen-example.js",
-    "icons": "node tools/gen-icons.js"
+    "icons": "node tools/gen-icons.js",
+    "smoke": "node tools/smoke.js"
   }
 }
