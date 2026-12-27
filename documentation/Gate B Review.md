@@ -55,7 +55,7 @@ The review of everything between an action of a person and the files of the data
 
 ## For ContractMgr2
 
-Found by running its own code on a folder in memory; nothing was changed there. In ContractMgr2 as it is today, "Overwrite" after a conflict on `settings.toml` writes back the contract counter the page had read, so a number given meanwhile on another computer is given again. Its people, titles and other lists in one file each can lose records added elsewhere in the same way.
+**Corrected in ContractMgr2 1.11.1 (2026-12-27), in its own repository.** Found by running its own code on a folder in memory; nothing was changed there from here. In ContractMgr2 before that version, "Overwrite" after a conflict on `settings.toml` wrote back the contract counter the page had read, so a number given meanwhile on another computer was given again. Its people, titles and other lists in one file each could lose records added elsewhere in the same way.
 
 ## Not done
 

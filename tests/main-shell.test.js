@@ -1,0 +1,777 @@
+// The shell (app/js/main.js) run under Node over a small stand-in of the document, with the real pure modules (router,
+// who, errors, forms, html, return-to-core, repo, storage in memory, services) and stand-ins for the parts that need a
+// browser (the dialog, the side panel's wiring, the folder chooser) and for the pages (one page that records what it is
+// given). From ContractMgr2's main-shell.test.js. What needs a real browser (toasts as drawn, focus in a real <dialog>,
+// the folder chooser) is walked by the acceptance tests and by the smoke run of the milestone.
+// @relation(UI-0003, scope=file)
+// @relation(UI-0014, scope=file)
+// @relation(UI-0017, scope=file)
+// @relation(UI-0019, scope=file)
+// @relation(UI-0020, scope=file)
+// @relation(UI-0021, scope=file)
+// @relation(UI-0022, scope=file)
+// @relation(UI-0032, scope=file)
+// @relation(STO-0003, scope=file)
+// @relation(STO-0005, scope=file)
+// @relation(STO-0034, scope=file)
+// @relation(STO-0035, scope=file)
+// @relation(STO-0045, scope=file)
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { texts } = require('./example.js');
+const { MemoryStorage } = require('../app/js/storage.js');
+
+const MAIN = fs.readFileSync(path.join(__dirname, '../app/js/main.js'), 'utf8');
+const H = require('../app/js/ui/html.js');
+const tick = () => new Promise((r) => setTimeout(r, 0));
+async function settle() { for (let i = 0; i < 20; i++) await tick(); }
+
+class El {
+  constructor(tag, id) {
+    this.tagName = String(tag || 'div').toUpperCase(); this.id = id || ''; this.hidden = false; this.className = ''; this.title = '';
+    this.attrs = {}; this.kids = []; this._html = ''; this.events = []; this.parent = null; this._outer = null;
+    const cls = new Set();
+    this.classList = { add: (c) => cls.add(c), remove: (c) => cls.delete(c), contains: (c) => cls.has(c) };
+    this.style = { setProperty: (k, v) => { this.style[k] = v; } };
+  }
+  set innerHTML(t) { this._html = String(t); this.kids = []; }
+  get innerHTML() { return this._html + this.kids.map((k) => k.outerHTML).join(''); }
+  set textContent(t) { this._html = String(t); this.kids = []; }
+  get textContent() { return this.innerHTML.replace(/<[^>]*>/g, ''); }
+  get outerHTML() { return this._outer !== null ? this._outer : this.innerHTML; }
+  get firstChild() { const n = new El('p'); n._outer = this._html; return n; }
+  appendChild(n) { n.parent = this; this.kids.push(n); return n; }
+  remove() { if (this.parent) this.parent.kids = this.parent.kids.filter((k) => k !== this); }
+  dispatchEvent(ev) { this.events.push(ev); return true; }
+  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getBoundingClientRect() { return { height: 52 }; }
+  removeAttribute(k) { delete this.attrs[k]; }
+  contains(n) { return !!n && n.inView === true; }
+  querySelector(q) { return this.find ? this.find(q)[0] || null : null; }
+  querySelectorAll(q) { return this.find ? this.find(q) : []; }
+}
+
+// A target of a click or of a change: an element with these attributes (`data-action`, `data-confirm`, `href`).
+function target(attrs, tag) {
+  return {
+    tagName: tag || 'BUTTON', attrs, value: attrs.value,
+    getAttribute: (k) => (k in attrs ? attrs[k] : null), hasAttribute: (k) => k in attrs,
+    matches: (sel) => (tag === 'SELECT' && 'data-who' in attrs && sel === 'select[data-who]') || (tag === 'INPUT' && 'data-action' in attrs && sel.startsWith('input[data-action]')),
+    closest(sel) {
+      if (sel === 'a[href]') return 'href' in attrs ? this : null;
+      if (sel === '[data-action]') return 'data-action' in attrs ? this : null;
+      return null;
+    }
+  };
+}
+// A form of the view: `data-form` name, its fields {name: value now, or [value drawn, value now]}, more attributes.
+function formEl(name, fields, more) {
+  const attrs = Object.assign({ 'data-form': name }, more);
+  return {
+    tagName: 'FORM', attrs, elements: Object.entries(fields || {}).map(([n, v]) => Object.assign({ name: n, type: 'text', tagName: 'INPUT' },
+      Array.isArray(v) ? { defaultValue: v[0], value: v[1] } : { defaultValue: v, value: v })),
+    matches: (sel) => sel === 'form[data-form]', getAttribute: (k) => (k in attrs ? attrs[k] : null), hasAttribute: (k) => k in attrs,
+    closest: (sel) => (sel.startsWith('#view form[data-form]') && !(name === 'table-filter' && sel.includes(':not([data-form="table-filter"])')) && !('data-keep' in attrs && sel.includes(':not([data-keep])')) ? {} : null)
+  };
+}
+
+// The shell started over `files` ({path: text}), as a demonstration when `demo`, else on the start view.
+async function shell(files, opts = {}) {
+  const ids = {};
+  for (const id of ['view', 'messages', 'banner', 'update', 'version', 'main-nav', 'tenant', 'who', 'problems-link', 'nav-today']) ids[id] = new El('div', id);
+  const header = new El('header');
+  const body = new El('body'), root = new El('html');
+  const docListeners = {}, winListeners = {};
+  const on = (map) => (type, fn) => { (map[type] = map[type] || []).push(fn); };
+  const fire = (map) => async (type, ev = {}) => {
+    const e = Object.assign({ type, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } }, ev);
+    await Promise.all((map[type] || []).map((fn) => fn(e)));
+    await settle();
+    return e;
+  };
+  const document = {
+    getElementById: (id) => ids[id] || null, createElement: (tag) => new El(tag), addEventListener: on(docListeners),
+    activeElement: null,
+    querySelector: (q) => (q === 'header.top' ? header : q === 'dialog[open]' ? (w.dialogOpen ? {} : null) : null),
+    body, documentElement: root, title: '', visibilityState: 'visible', contains: () => true
+  };
+  const session = {}, local = Object.assign({}, opts.local);
+  const store = (o) => ({ getItem: (k) => (k in o ? o[k] : null), setItem: (k, v) => { o[k] = String(v); }, removeItem: (k) => { delete o[k]; } });
+  const waited = [], conflicts = [], choices = [], asked = [], askedOptions = [], answers = [], scrolls = [], log = [], reopened = [], reloads = [];
+  const opened = {}, storage = opts.storage || new MemoryStorage(files, 'example');
+  if (opts.readOnly) storage.readOnly = true;
+  const panel = { reopen: (url, o) => { reopened.push(url); log.push('reopen ' + url); return true; }, state: () => null, close() {} };
+  const pageCalls = [];
+  const behaviour = { action: null, form: null, render: null };
+  const generic = {
+    title: (ctx) => ctx.route.name,
+    render(ctx) { pageCalls.push({ name: ctx.route.name, url: ctx.route.url, ctx }); return behaviour.render ? behaviour.render(ctx) : H.html`<p>${ctx.route.name}</p>`; },
+    actions: { act: (ctx, el) => (behaviour.action ? behaviour.action(ctx, el) : null) },
+    forms: { f: (ctx, values, form) => (behaviour.form ? behaviour.form(ctx, values, form) : null) }
+  };
+  const TABS = {
+    version: '9.9.9',
+    build: 'x', taskStatus: require('../app/js/domain/tasks/status.js'), demoDates: opts.shift ? require('../app/js/domain/tasks/demo-dates.js') : { shift: (f) => f },
+    html: H, router: require('../app/js/ui/router.js'), who: require('../app/js/ui/who.js'), errors: require('../app/js/ui/errors.js'),
+    forms: require('../app/js/ui/forms.js'), repo: require('../app/js/repo.js'), names: require('../app/js/domain/names.js'),
+    services: { common: require('../app/js/services/common.js'), tasks: require('../app/js/services/tasks.js') },
+    dialog: { confirm: (text, o) => { asked.push(text); askedOptions.push(o || null); return Promise.resolve(answers.length ? answers.shift() : false); }, conflict: (text, overwrite) => { conflicts.push([text, overwrite]); waited.push(body.classList.contains('working')); return Promise.resolve(choices.length ? choices.shift() : null); } },
+    detailPanel: { wire: () => (opts.panel ? panel : null), layout: () => '', bar: () => H.html`` },
+    folders: { load: () => Promise.resolve(opts.remembered ? [opts.remembered] : []), pick: () => Promise.reject(Object.assign(new Error('x'), { name: 'AbortError' })), permission: () => Promise.resolve('prompt') },
+    storage: { canPick: opts.canPick !== false, demoStorage: (d) => { Object.assign(opened, d.files); return storage; }, MemoryStorage },
+    exampleData: { files },
+    pages: { placeholder: generic, notfound: generic, constructor: generic }
+  };
+  let hashNow = opts.hash || '';
+  const location = { get hash() { return hashNow; }, set hash(h) { hashNow = h; if (w.auto) fire(winListeners)('hashchange'); }, search: opts.demo === false ? '' : '?demo', pathname: '/index.html', href: '', reload: () => reloads.push(1) };
+  const w = {
+    TABS, ReturnToCore: require('../app/js/return-to-core.js'), document, location, history: { scrollRestoration: 'auto' },
+    sessionStorage: store(session), localStorage: store(local), scrollY: 0, innerWidth: 1400,
+    scrollTo: (x, y) => { scrolls.push(y); log.push('scroll ' + y); }, addEventListener: on(winListeners),
+    CustomEvent, URLSearchParams, console, setTimeout, clearTimeout, Promise, dialogOpen: false, auto: false
+  };
+  w.window = w;
+  vm.runInNewContext(MAIN, w);
+  await settle();
+  const messages = () => ids.messages.kids.map((k) => k.outerHTML);
+  return {
+    w, ids, TABS, body, root, storage, asked, askedOptions, answers, scrolls, log, reopened, reloads, pageCalls, behaviour, messages,
+    updateReady: () => fire(docListeners)('tabs-update'),
+    click: (attrs) => fire(docListeners)('click', { target: target(attrs), button: 0 }),
+    submit: (form) => fire(docListeners)('submit', { target: form }),
+    input: (form) => fire(docListeners)('input', { target: form }),
+    hash: (h) => { location.hash = h; return fire(winListeners)('hashchange'); },
+    unload: () => fire(winListeners)('beforeunload'), change: (attrs, tag) => fire(docListeners)('change', { target: target(attrs, tag) }), conflicts, waited, choices, opened, location, session, local,
+    focus: () => fire(winListeners)('focus'),
+    last: () => pageCalls[pageCalls.length - 1]
+  };
+}
+
+const T1 = 'tasks/items/1.toml';
+const outside = (s, p, from, to) => { s.storage.files[p] = { text: s.storage.files[p].text.replace(from, to), lastModified: ++s.storage.clock }; };
+const plain = (x) => JSON.parse(JSON.stringify(x));
+const S = require('../app/js/services/tasks.js');
+const C = require('../app/js/services/common.js');
+const E = require('../app/js/repo.js').RepoError;
+// The page of a task's form: it asks for the text it is drawn from, and saves with it.
+function taskForm(s, id) {
+  s.behaviour.render = (ctx) => { ctx.seen('task', id); return H.html`<p>form</p>`; };
+  s.behaviour.form = async (ctx, values) => {
+    const t = await ctx.run((repo) => S.save_task(repo, ctx.actor, id, values, ctx.seen('task', id)), { form: 'f', values, fields: ['title', 'notes'] });
+    if (t) ctx.done('Saved.', '#/tasks');
+  };
+}
+
+// ---- the menubar, the banner, the start view
+
+// @relation(UI-0020, scope=function)
+test('menubar: the organisation or the folder, the folder in its title, no problems link, the entry of the view marked', async () => {
+  const s = await shell(texts());
+  assert.equal(s.ids.tenant.textContent, 'Ministério Exemplo');
+  assert.equal(s.ids.tenant.title, 'Data folder: example');
+  assert.equal(s.ids['main-nav'].hidden, false);
+  assert.equal(s.ids.who.hidden, false);
+  assert.equal(s.ids['problems-link'].hidden, true);
+  assert.equal(s.w.document.title, 'today · Ministério Exemplo');
+  const none = await shell({});
+  assert.equal(none.ids.tenant.textContent, 'example');
+  assert.equal(none.w.document.title, 'today · example');
+  const hostile = await shell({ 'settings.toml': 'schema = 1\norganisation = "<img src=x>"\n' });
+  assert.equal(hostile.ids.tenant.title, 'Data folder: example');
+  const links = ['#/', '#/tasks', '#/settings'].map((h) => { const a = new El('a'); a.attrs.href = h; return a; });
+  s.ids['main-nav'].find = () => links;
+  const marked = () => links.filter((a) => a.attrs['aria-current'] === 'page').map((a) => a.attrs.href);
+  await s.hash('#/tasks/1/edit'); assert.deepEqual(marked(), ['#/tasks']);
+  await s.hash('#/'); assert.deepEqual(marked(), ['#/']);
+  await s.hash('#/people'); assert.deepEqual(marked(), []);
+  await s.hash('#/tasks/a/b/c'); assert.deepEqual(marked(), [], 'no page, no entry');
+});
+
+// @relation(UI-0031, scope=function)
+test('menubar: how many tasks to do now, of the person chosen and of nobody; again after a change and with the clock', async () => {
+  const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const task = (due, more) => 'schema = 1\ntitle = "T"\ndue = ' + due + '\n' + (more || '');
+  const base = { 'people.toml': texts()['people.toml'], 'settings.toml': 'schema = 1\ntime_zone = "UTC"\n' };
+  const nav = (s) => s.ids['nav-today'].innerHTML;
+  assert.equal(nav(await shell(base)), 'Today', 'nothing to do, nothing shown');
+  const files = Object.assign({}, base, { 'tasks/items/a.toml': task(day(-1), 'assignee = "1"\n'), 'tasks/items/b.toml': task(day(0)),
+    'tasks/items/c.toml': task(day(0), 'assignee = "2"\n'), 'tasks/items/d.toml': task(day(3)), 'tasks/items/e.toml': task(day(-1), 'archived = true\n') });
+  const s = await shell(files);
+  assert.equal(nav(s), 'Today <span class="badge overdue" title="1 overdue, 2 due today">3</span>', 'nobody chosen: every task');
+  await s.change({ 'data-who': '', value: '2' }, 'SELECT');
+  assert.equal(nav(s), 'Today <span class="badge" title="0 overdue, 2 due today">2</span>');
+  s.behaviour.action = async (ctx) => { if (await ctx.run((repo) => S.complete_task(repo, ctx.actor, 'b'))) ctx.done('Done.'); };
+  await s.click({ 'data-action': 'act' });
+  assert.match(nav(s), />1<\/span>/);
+  s.w.TABS.shell.repo.clock = () => Date.now() + 864e5; // tomorrow
+  await s.focus();
+  assert.match(nav(s), /class="badge overdue" title="1 overdue, 0 due today">1</);
+});
+
+// @relation(STO-0033, scope=function)
+// @relation(STO-0007, scope=function)
+test('menubar: who box offers the people, selects the one chosen and says the role; the choice is kept per folder', async () => {
+  const f = texts();
+  for (const [id, role] of [['1', 'Administrator'], ['2', 'Editor'], ['3', 'Viewer']]) {
+    const s = await shell(f, { local: { 'tabs.whoami.demo': id } }), box = s.ids.who.innerHTML;
+    assert.match(box, /^<select data-who aria-label="Who am I\?"/);
+    assert.match(box, new RegExp('<option value="' + id + '" selected>'), id);
+    assert.equal((box.match(/ selected>/g) || []).length, 1, id);
+    assert.match(box, new RegExp('</select> · ' + role + '$'), id);
+    assert.equal(s.last().ctx.can.edit, id !== '3');
+  }
+  // the demonstration starts as an administrator; the choice of another folder is not this one's
+  const s = await shell(f, { local: { 'tabs.whoami.folder:x': '3' } });
+  assert.match(s.ids.who.innerHTML, /· Administrator$/);
+  await s.change({ 'data-who': '', value: '2' }, 'SELECT');
+  assert.equal(s.local['tabs.whoami.demo'], '2');
+  assert.equal(s.last().ctx.actor.person, '2');
+  assert.equal(s.last().ctx.redraw, true);
+  await s.change({ 'data-who': '', value: '' }, 'SELECT');
+  assert.equal('tabs.whoami.demo' in s.local, false);
+  assert.match(s.ids.who.innerHTML, /<option value="" selected>Who am I\?<\/option>/);
+  assert.deepEqual(plain(s.last().ctx.can), { edit: false, admin: false });
+});
+
+// @relation(STO-0034, scope=function)
+test('menubar: files the application could not use give the problems link, counted, errors marked', async () => {
+  const s = await shell(Object.assign(texts(), { 'tasks/items/zz.toml': 'schema = 1\nthis is not toml' }));
+  const link = s.ids['problems-link'];
+  assert.equal(link.hidden, false);
+  assert.equal(link.textContent, '⚠ 1 problem');
+  assert.equal(link.className, 'problems-link has-errors');
+  assert.equal(link.title, '1 error, 0 warnings in the data folder');
+  const w = await shell({ 'tasks/items/1.toml': 'schema = 1\ntitle = "x"\nstart = 2027-01-02\ndue = 2027-01-01\nlist = "9"\n' });
+  assert.equal(w.ids['problems-link'].className, 'problems-link');
+  assert.equal(w.ids['problems-link'].textContent, '⚠ 2 problems');
+});
+
+// @relation(STO-0005, scope=function)
+// @relation(STO-0004, scope=function)
+test('the banner: the demonstration with the way out, a folder open for reading only, none for a folder', async () => {
+  const s = await shell(texts());
+  assert.match(s.ids.banner.innerHTML, /<p class="banner demo" role="note"><strong>Demonstration\.<\/strong> The example data, in memory/);
+  assert.match(s.ids.banner.innerHTML, /<a href="\/index\.html">Leave the demonstration<\/a>/);
+  assert.equal((await shell(texts(), { demo: false })).ids.banner.innerHTML, '');
+  const ro = await shell(texts(), { readOnly: true });
+  assert.deepEqual(plain(ro.last().ctx.can), { edit: false, admin: false }, 'an administrator changes nothing here');
+  assert.match(ro.ids.who.innerHTML, /· Administrator · read only$/);
+});
+
+// @relation(STO-0046, scope=function)
+test('the demonstration opens the example with its dates moved to today', async () => {
+  const s = await shell(texts(), { shift: true });
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Lisbon' }).format(new Date());
+  assert.match(s.opened['tasks/items/2.toml'], new RegExp('^due = ' + today + '$', 'm'));
+});
+
+// @relation(UI-0020, scope=function)
+// @relation(STO-0003, scope=function)
+test('the start view: the menubar hidden, Choose a folder, the last one offered and not opened, the demonstration, the version', async () => {
+  const s = await shell(texts(), { demo: false });
+  const v = s.ids.view.innerHTML;
+  for (const id of ['main-nav', 'tenant', 'who']) assert.equal(s.ids[id].hidden, true, id);
+  assert.match(v, /<button type="button" data-action="choose-folder">Choose a folder…<\/button>/);
+  assert.match(v, /<a href="\?demo">Try it with the example data<\/a>/);
+  assert.match(v, /Version 9\.9\.9\./);
+  assert.equal(s.ids.version.textContent, 'v9.9.9'); // @relation(UI-0030, scope=line)
+  assert.doesNotMatch(v, /reopen-folder/);
+  const known = { key: 'k1', name: 'Tarefas <2027>', handle: {} };
+  const r = await shell(texts(), { demo: false, remembered: known });
+  assert.match(r.ids.view.innerHTML, /<button type="button" class="default" data-action="reopen-folder">Reopen folder “Tarefas &lt;2027&gt;”<\/button>/);
+  assert.match(r.ids.view.innerHTML, /Choose another folder…/);
+  assert.equal(r.ids['main-nav'].hidden, true, 'not opened');
+  const ro = await shell(texts(), { demo: false, canPick: false, remembered: known });
+  assert.match(ro.ids.view.innerHTML, /<input type="file" webkitdirectory multiple hidden data-change="open-files">/);
+  assert.doesNotMatch(ro.ids.view.innerHTML, /reopen-folder/);
+});
+
+// @relation(STO-0037, scope=function)
+test('a folder that can\'t be read goes back to the start view, with the reason, escaped', async () => {
+  const storage = new MemoryStorage({}, '<b>x');
+  storage.list = () => Promise.reject(new Error('refused <i>'));
+  const s = await shell({}, { storage });
+  assert.match(s.ids.view.innerHTML, /<p class="msg error">The folder &quot;&lt;b&gt;x&quot; could not be read: refused &lt;i&gt;<\/p>/);
+  assert.equal(s.ids['main-nav'].hidden, true);
+});
+
+// @relation(UI-0017, scope=function)
+test('the menubar publishes its height for what sticks below it', async () => {
+  assert.equal((await shell(texts())).root.style['--top-h'], '52px');
+});
+
+// ---- messages (UI-0003, UI-0033)
+
+// @relation(UI-0003, scope=function)
+test('messages: a confirmation is handed to toast.js; an error stays until the next action or view; hostile text is text', async () => {
+  const s = await shell(texts());
+  s.behaviour.action = (ctx) => ctx.run(() => { throw C.ServiceError('Refused <b>here</b>.', { blockers: Array.from(ctx.model.tasks).slice(0, 1) }); });
+  await s.click({ 'data-action': 'act' });
+  assert.deepEqual(s.messages(), ['<p class="msg error" role="status">Refused &lt;b&gt;here&lt;/b&gt;. Change it in: <a href="#/tasks/1/edit">Preparar a reunião com o fornecedor</a></p>']);
+  assert.equal(s.ids.messages.events.filter((e) => e.type === 'htmx:afterSwap' && e.bubbles).length, 1, 'toast.js is told');
+  s.behaviour.action = (ctx) => ctx.run(async () => { ctx.done('Saved it.'); });
+  await s.click({ 'data-action': 'act' });
+  assert.deepEqual(s.messages(), ['<p class="msg success" role="status">Saved it.</p>'], 'the error of the last action is gone');
+  await s.hash('#/tasks');
+  assert.deepEqual(s.messages(), []);
+});
+
+// @relation(UI-0021, scope=function)
+test('a delete held back by many records names twenty and says how many more', async () => {
+  const s = await shell(texts()), t = s.last().ctx.model.tasks[0];
+  s.behaviour.action = (ctx) => ctx.run(() => { throw C.ServiceError('Used.', { blockers: Array(23).fill(t) }); });
+  await s.click({ 'data-action': 'act' });
+  assert.equal((s.messages()[0].match(/<a /g) || []).length, 20);
+  assert.match(s.messages()[0], / and 3 more<\/p>$/);
+});
+
+// @relation(UI-0033, scope=function)
+// @relation(TSK-0011, scope=function)
+test('Undo: offered with the confirmation, works after another action, and only once', async () => {
+  const s = await shell(texts());
+  const complete = (id) => async (ctx) => {
+    const r = await ctx.run((repo) => S.complete_task(repo, ctx.actor, id));
+    if (r) ctx.done('Completed.', null, 'success', { label: 'Undo', run: async (c) => { if (await c.run((repo) => S.undo_complete(repo, c.actor, r.undo))) c.done('Undone.'); } });
+  };
+  const status = (id) => s.w.TABS.shell.repo.model.task.get(id).status;
+  s.behaviour.action = complete('1');
+  await s.click({ 'data-action': 'act' });
+  const n = /data-action="offer" data-offer="(\d+)">Undo<\/button><\/p>$/.exec(s.messages()[0])[1];
+  s.behaviour.action = complete('2');
+  await s.click({ 'data-action': 'act' });
+  assert.deepEqual([status('1'), status('2')], ['done', 'done']);
+  await s.click({ 'data-action': 'offer', 'data-offer': n });
+  assert.deepEqual([status('1'), status('2')], ['doing', 'done']);
+  const drawn = s.pageCalls.length;
+  for (const k of [n, '999', 'constructor']) await s.click({ 'data-action': 'offer', 'data-offer': k });
+  assert.equal(s.pageCalls.length, drawn, 'a second press, or a number nobody gave, does nothing');
+});
+
+// ---- refusals
+
+// @relation(UI-0021, scope=function)
+test('a refused form is drawn again with what was typed, and an error no field shows is said in the page', async () => {
+  const s = await shell(texts(), { hash: '#/tasks/new' });
+  s.behaviour.form = (ctx, values) => ctx.run(() => { throw C.formError({ title: ['This field is required.'], repeat: ['Something else is wrong.'] }); }, { form: 'f', values, fields: ['title'] });
+  await s.submit(formEl('f', { title: '', notes: 'typed' }));
+  const ctx = s.last().ctx;
+  assert.deepEqual(plain(ctx.fill('f', { title: 'stored', notes: 'stored' })), { title: '', notes: 'typed' });
+  assert.deepEqual(plain(ctx.errors('f')), { title: ['This field is required.'], repeat: ['Something else is wrong.'] });
+  assert.deepEqual(plain(ctx.fill('other', { a: 1 })), { a: 1 }, 'another form of the page is its own');
+  assert.deepEqual(plain(ctx.errors('other')), {});
+  assert.deepEqual(s.messages(), ['<p class="msg error" role="status">Something else is wrong.</p>'], 'the field shows its own');
+  // it is something to lose; a new view, once agreed, forgets it
+  s.answers.push(true);
+  s.w.auto = true;
+  await s.click({ href: '#/tasks' });
+  assert.equal(s.asked.length, 1);
+  assert.equal(s.last().name, 'tasks:list');
+  assert.equal(s.last().ctx.form, null);
+});
+
+// @relation(STO-0045, scope=function)
+// @relation(STO-0044, scope=function)
+test('a form is compared with the text it was drawn from, also after it was refused and the folder read again', async () => {
+  const s = await shell(texts(), { hash: '#/tasks/1/edit' });
+  taskForm(s, '1');
+  await s.hash('#/tasks/1/edit');
+  await s.submit(formEl('f', { title: ['Old', ''], notes: 'n' })); // refused: no title
+  assert.equal(s.conflicts.length, 0);
+  outside(s, T1, /^priority = .*$/m, 'priority = "low"');
+  await s.w.TABS.shell.repo.refresh(); // read by another action: the form still shows the older record
+  await s.submit(formEl('f', { title: ['', 'Mine'], notes: 'n' }));
+  assert.equal(s.conflicts.length, 1);
+  assert.equal(s.conflicts[0][1], true, 'one task: it may be overwritten');
+  assert.match(s.storage.files[T1].text, /priority = "low"/, 'Cancel: nothing is written');
+  s.choices.push('overwrite');
+  await s.submit(formEl('f', { title: ['', 'Mine'], notes: 'n' }));
+  assert.match(s.storage.files[T1].text, /^title = "Mine"$/m);
+  assert.equal(s.location.hash, '#/tasks');
+});
+
+// @relation(STO-0044, scope=function)
+test('overwrite is offered, and done, only when the conflict allows it', async () => {
+  const s = await shell(texts());
+  let forced = 0;
+  s.behaviour.action = (ctx) => ctx.run((repo) => { if (repo !== ctx.repo) forced++; throw E('conflict', 'changed', { paths: ['people.toml'], overwrite: false }); });
+  s.choices.push('overwrite');
+  await s.click({ 'data-action': 'act' });
+  assert.deepEqual(plain(s.conflicts), [['changed', false]]);
+  assert.deepEqual(s.waited, [false], 'while the person is asked, nothing is working');
+  assert.equal(forced, 0);
+});
+
+// @relation(UI-0032, scope=function)
+test('Reload shows the record as it is now, and what the person had changed is one click away, their fields only', async () => {
+  const s = await shell(texts(), { hash: '#/tasks/2/edit' });
+  taskForm(s, '2');
+  await s.hash('#/tasks/2/edit');
+  outside(s, 'tasks/items/2.toml', /^notes = .*$/m, 'notes = "theirs"');
+  s.choices.push('reload');
+  await s.submit(formEl('f', { title: ['Rever a proposta de renovação', 'Mine'], notes: 'old notes' }));
+  assert.equal(s.last().ctx.form, null, 'the record as it is now');
+  assert.match(s.messages()[0], /^<p class="msg warning" role="status">The folder was read again; your change was not saved\. <button type="button" data-action="offer" data-offer="\d+">Put back what I typed<\/button><\/p>$/);
+  await s.click({ 'data-action': 'offer', 'data-offer': /data-offer="(\d+)"/.exec(s.messages()[0])[1] });
+  const values = plain(s.last().ctx.fill('f', { title: 'stored', notes: 'theirs' }));
+  assert.deepEqual(values, { title: 'Mine', notes: 'theirs' });
+  // saved now without a question: the form was drawn from the text as it is
+  await s.submit(formEl('f', { title: 'Mine', notes: 'theirs' }));
+  assert.equal(s.conflicts.length, 1);
+  assert.match(s.storage.files['tasks/items/2.toml'].text, /^title = "Mine"$/m);
+  assert.match(s.storage.files['tasks/items/2.toml'].text, /^notes = "theirs"$/m);
+});
+
+// @relation(UI-0032, scope=function)
+test('Reload after a second refusal still knows what was changed before the first; an action has nothing to put back', async () => {
+  const s = await shell(texts(), { hash: '#/tasks/2/edit' });
+  taskForm(s, '2');
+  await s.hash('#/tasks/2/edit');
+  await s.submit(formEl('f', { title: ['Rever', ''], notes: ['old', 'mine'] })); // refused: the form now shows what was typed
+  outside(s, 'tasks/items/2.toml', 'priority = "urgent"', 'priority = "low"');
+  s.choices.push('reload');
+  await s.submit(formEl('f', { title: ['', 'New'], notes: 'mine' })); // notes unchanged since the refusal
+  await s.click({ 'data-action': 'offer', 'data-offer': /data-offer="(\d+)"/.exec(s.messages()[0])[1] });
+  assert.deepEqual(plain(s.last().ctx.fill('f', {})), { title: 'New', notes: 'mine' });
+  const a = await shell(texts());
+  outside(a, T1, 'priority = "high"', 'priority = "low"');
+  a.behaviour.action = (ctx) => ctx.run((repo) => S.complete_task(repo, ctx.actor, '1'));
+  a.choices.push('reload');
+  await a.click({ 'data-action': 'act' });
+  assert.deepEqual(a.messages(), ['<p class="msg info" role="status">The folder was read again; your change was not saved.</p>']);
+});
+
+// @relation(STO-0043, scope=function)
+// @relation(STO-0020, scope=function)
+test('blocked with the folder read again, and written in part: drawn again with what was typed; a file to fix: not drawn again', async () => {
+  for (const [err, again] of [[E('blocked', 'm', { changed: true }), true], [E('blocked', 'm', { busy: true }), true], [E('partial', 'm'), true], [E('blocked', 'm'), false], [E('write', 'm'), false]]) {
+    const s = await shell(texts(), { hash: '#/tasks/1/edit' });
+    s.behaviour.form = (ctx, values) => ctx.run(() => { throw err; }, { form: 'f', values, fields: ['title'] });
+    const drawn = s.pageCalls.length;
+    await s.input(formEl('f', { title: 'typing' }));
+    await s.submit(formEl('f', { title: ['a', 'typed'] }));
+    assert.equal(s.pageCalls.length > drawn, again, err.code);
+    if (again) assert.deepEqual(plain(s.last().ctx.fill('f', { title: 'a' })), { title: 'typed' });
+    assert.deepEqual(s.messages(), ['<p class="msg error" role="status">m</p>'], err.code);
+    assert.equal(s.w.TABS.shell.dirty, true, 'still something to lose');
+  }
+});
+
+// @relation(STO-0037, scope=function)
+test('the folder gone: said, with the way to choose it again', async () => {
+  const s = await shell(texts());
+  s.behaviour.action = (ctx) => ctx.run(() => { throw E('gone', 'No longer there.'); });
+  await s.click({ 'data-action': 'act' });
+  assert.match(s.messages()[0], /No longer there\. Nothing was saved\. <button type="button" data-action="choose-folder">Choose the folder again…<\/button><\/p>$/);
+});
+
+test('a page that asks for ctx.seen only when the form is sent is told of its mistake; one that fails to draw says so', async () => {
+  const s = await shell(texts());
+  let said;
+  s.behaviour.action = (ctx) => { try { ctx.seen('task', '1'); } catch (e) { said = e.message; } };
+  await s.click({ 'data-action': 'act' });
+  assert.match(said, /did not ask for ctx\.seen\(task:1\)/);
+  const log = s.w.console;
+  s.w.console = { error() {} };
+  s.behaviour.render = () => { throw new Error('<b>broken'); };
+  await s.hash('#/tasks');
+  assert.match(s.ids.view.innerHTML, /This page could not be shown<\/h1><p class="msg error">&lt;b&gt;broken<\/p>/);
+  s.w.console = log;
+});
+
+// ---- one action at a time (UI-0034)
+
+// @relation(UI-0034, scope=function)
+test('while an action runs: the page says so, a second press is dropped, a box ticked waits its turn', async () => {
+  const s = await shell(texts());
+  const ran = []; let end;
+  s.behaviour.action = (ctx, el) => ctx.run(async () => { ran.push(el.getAttribute('n')); if (ran.length === 1) await new Promise((r) => { end = r; }); });
+  const first = s.click({ 'data-action': 'act', n: '1' });
+  await settle();
+  assert.equal(s.body.classList.contains('working'), true);
+  assert.equal(s.ids.view.attrs['aria-busy'], 'true');
+  await s.click({ 'data-action': 'act', n: '2' });
+  const third = s.change({ 'data-action': 'act', n: '3' }, 'INPUT'), fourth = s.change({ 'data-action': 'act', n: '4' }, 'INPUT');
+  await settle();
+  assert.deepEqual(ran, ['1']);
+  end();
+  await Promise.all([first, third, fourth]);
+  assert.deepEqual(ran.sort(), ['1', '3', '4']);
+  assert.equal(s.body.classList.contains('working'), false);
+  assert.equal(s.ids.view.attrs['aria-busy'], 'false');
+  // a refused tick: the page is drawn again as it is saved
+  const drawn = s.pageCalls.length;
+  s.behaviour.action = (ctx) => ctx.run(() => { throw C.ServiceError('No.'); });
+  await s.change({ 'data-action': 'act' }, 'INPUT');
+  assert.equal(s.pageCalls.length, drawn + 1);
+});
+
+test('an action that ends after the person left the view does not take them back', async () => {
+  const s = await shell(texts(), { hash: '#/tasks/1/edit' });
+  let end;
+  s.behaviour.form = async (ctx) => { if (await ctx.run(() => new Promise((r) => { end = r; }))) ctx.done('Saved.', '#/tasks'); };
+  const sent = s.submit(formEl('f', { title: 'x' }));
+  await settle();
+  await s.hash('#/people/new');
+  await s.input(formEl('f', { ref: 'typing' }));
+  const drawn = s.pageCalls.length;
+  end();
+  await sent;
+  assert.equal(s.location.hash, '#/people/new');
+  assert.equal(s.pageCalls.length, drawn, 'not drawn over what is typed');
+  assert.match(s.messages()[0], /Saved\./);
+  assert.equal(s.w.TABS.shell.dirty, true);
+});
+
+// ---- questions before acting (UI-0022, UI-0032)
+
+// @relation(UI-0022, scope=function)
+test('data-confirm: an action or a form is asked first; "no" does nothing, "yes" goes on', async () => {
+  const s = await shell(texts());
+  let acted = 0, sent = 0;
+  s.behaviour.action = () => { acted++; };
+  s.behaviour.form = () => { sent++; };
+  for (const answer of [false, true]) {
+    s.answers.push(answer, answer);
+    await s.click({ 'data-action': 'act', 'data-confirm': 'Delete this record?' });
+    await s.submit(formEl('f', {}, { 'data-confirm': 'Delete this list?' }));
+    assert.deepEqual([acted, sent], answer ? [1, 1] : [0, 0]);
+  }
+  assert.deepEqual(s.asked, ['Delete this record?', 'Delete this list?', 'Delete this record?', 'Delete this list?']);
+  await s.click({ 'data-action': 'act' });
+  await s.submit(formEl('f', {}));
+  assert.equal(s.asked.length, 4, 'nothing asked without data-confirm');
+  for (const name of ['constructor', 'toString', 'nothing']) { await s.click({ 'data-action': name }); await s.submit(formEl(name, {})); }
+  assert.deepEqual([acted, sent], [2, 2]);
+});
+
+// @relation(UI-0032, scope=function)
+test('a form being typed in: a link, who I am, closing the folder or the page ask first; the filter and quick add do not', async () => {
+  const s = await shell(texts(), { hash: '#/tasks/1/edit' });
+  s.w.auto = true;
+  assert.equal((await s.unload()).defaultPrevented, false);
+  await s.input(formEl('table-filter', { q: 'a' }));
+  await s.input(formEl('quick', { line: 'a' }, { 'data-keep': '' }));
+  assert.equal(s.w.TABS.shell.dirty, false);
+  await s.input(formEl('f', { title: 'typing' }));
+  assert.equal((await s.unload()).defaultPrevented, true);
+  const link = await s.click({ href: '#/tasks' });
+  assert.equal(link.defaultPrevented, true);
+  await s.change({ 'data-who': '', value: '3' }, 'SELECT');
+  await s.click({ 'data-action': 'close-folder' });
+  await s.click({ 'data-action': 'choose-folder' });
+  assert.deepEqual(s.asked, ['leaving this page', 'changing who you are', 'closing the folder', 'choosing another folder'].map((x) => 'The form has changes that are not saved: ' + x + ' loses them.'));
+  assert.equal(s.location.hash, '#/tasks/1/edit');
+  assert.equal(s.w.TABS.shell.who, '1');
+  assert.equal(s.location.href, '');
+  // a link opened in another tab leaves nothing
+  await s.click({ href: '#/tasks' }); // asked again: "no"
+  s.answers.push(true);
+  await s.click({ href: '#/tasks' });
+  assert.equal(s.last().name, 'tasks:list');
+  assert.equal(s.w.TABS.shell.dirty, false);
+  await s.click({ 'data-action': 'close-folder' });
+  assert.equal(s.location.href, '/index.html', 'the demonstration is left without a question');
+});
+
+// ---- navigation (UI-0019, UI-0014)
+
+// @relation(UI-0019, scope=function)
+test('a new address draws its view, scrolled to the top; a name of every object is no page', async () => {
+  const s = await shell(texts(), { hash: '#/' });
+  assert.equal(s.last().name, 'today');
+  s.scrolls.length = 0;
+  await s.hash('#/tasks/12');
+  assert.equal(s.last().name, 'tasks:detail');
+  assert.equal(s.last().ctx.route.params.id, '12');
+  assert.deepEqual(s.scrolls, [0]);
+  for (const h of ['#/nothing', '#/tasks/..%2f', '#/constructor']) { await s.hash(h); assert.equal(s.last().name, 'notfound', h); }
+});
+
+// @relation(UI-0019, scope=function)
+test('a filter goes to the address, and what is emptied leaves it', async () => {
+  const s = await shell(texts(), { hash: '#/tasks?list=2&sort=due&page=3' });
+  await s.submit(formEl('table-filter', { q: 'relatório & "x"', list: '' }));
+  assert.equal(s.location.hash, '#/tasks?sort=due&q=relat%C3%B3rio+%26+%22x%22');
+});
+
+// @relation(UI-0014, scope=function)
+test('back on a view left with the side panel open: the panel is opened again first, then the page is scrolled back', async () => {
+  const s = await shell(texts(), { hash: '#/tasks', panel: true });
+  const panelEl = { hidden: false, getAttribute: (k) => (k === 'data-panel-url' ? '/tasks/7' : null) };
+  s.ids.view.querySelector = (q) => (q === '#detail-panel' ? panelEl : null);
+  s.w.scrollY = 640;
+  await s.click({ href: '#/tasks/7/edit' });
+  s.ids.view.querySelector = () => null;
+  await s.hash('#/tasks/7/edit');
+  s.log.length = 0;
+  await s.hash('#/tasks');
+  assert.deepEqual(s.log, ['reopen /tasks/7', 'scroll 640']);
+  s.log.length = 0;
+  await s.hash('#/people');
+  assert.deepEqual(s.log, ['scroll 0']);
+});
+
+// @relation(UI-0026, scope=function)
+test('a view drawn again keeps the focus and what is typed in quick add', async () => {
+  const s = await shell(texts());
+  let box = { id: 'line', inView: true, name: 'line', type: 'text', tagName: 'INPUT', value: 'Call the bank' }, focused = 0;
+  const make = () => ({ getAttribute: (k) => (k === 'data-form' ? 'quick' : null), elements: [box] });
+  let form = make();
+  s.ids.view.find = (q) => (q === 'form[data-keep]' ? [form] : []);
+  s.w.document.activeElement = box;
+  s.behaviour.render = () => { box = Object.assign({}, box, { value: '', focus: () => { focused++; } }); form = make(); s.ids.line = box; s.w.document.activeElement = null; return H.html`x`; };
+  s.behaviour.action = (ctx) => ctx.render();
+  await s.click({ 'data-action': 'act' });
+  assert.equal(box.value, 'Call the bank');
+  assert.equal(focused, 1);
+  s.w.document.activeElement = box;
+  await s.hash('#/tasks');
+  assert.equal(box.value, '', 'another view starts empty');
+});
+
+// ---- refresh when the window gets the focus (STO-0035)
+
+// @relation(STO-0035, scope=function)
+test('focus: a change made outside is read and the view drawn again, said in the page; nothing changed, nothing drawn', async () => {
+  const s = await shell(texts(), { hash: '#/tasks' });
+  const drawn = s.pageCalls.length;
+  await s.focus();
+  assert.equal(s.pageCalls.length, drawn);
+  outside(s, T1, /^title = .*$/m, 'title = "Changed"');
+  await s.focus();
+  assert.equal(s.pageCalls.length, drawn + 1);
+  assert.equal(s.last().ctx.model.task.get('1').title, 'Changed');
+  assert.equal(s.last().ctx.redraw, true);
+  assert.match(s.messages()[0], /msg info[^>]*>The data folder changed outside the application; the page shows it now\./);
+  s.w.TABS.shell.repo.clock = () => Date.now() + 864e5;
+  await s.focus();
+  assert.equal(s.pageCalls.length, drawn + 2, 'another day: the view is drawn again');
+});
+
+// @relation(STO-0035, scope=function)
+test('focus: while a form is typed in, was refused, or a question is open, the folder is not read again', async () => {
+  const s = await shell(texts(), { hash: '#/tasks/new' });
+  await s.input(formEl('f', { title: 'typing' }));
+  outside(s, T1, /^title = .*$/m, 'title = "Changed"');
+  const drawn = s.pageCalls.length;
+  await s.focus();
+  assert.equal(s.pageCalls.length, drawn);
+  assert.notEqual(s.w.TABS.shell.repo.model.task.get('1').title, 'Changed', 'not even read');
+  assert.deepEqual(s.messages(), []);
+  await s.hash('#/tasks');
+  await s.focus();
+  assert.equal(s.last().ctx.model.task.get('1').title, 'Changed', 'read once the form was left');
+  const q = await shell(texts());
+  outside(q, T1, /^title = .*$/m, 'title = "Changed"');
+  q.w.dialogOpen = true;
+  const n = q.pageCalls.length;
+  await q.focus();
+  assert.equal(q.pageCalls.length, n);
+});
+
+// @relation(STO-0037, scope=function)
+test('focus: a folder that can\'t be read is said once, the page stays, and the message goes when it can', async () => {
+  const s = await shell(texts()), list = s.storage.list;
+  s.storage.list = () => Promise.reject(new Error('refused'));
+  await s.focus(); await s.focus();
+  assert.equal(s.messages().length, 1);
+  assert.match(s.messages()[0], /could not be read again \(refused\)\. The page shows what it read before\./);
+  s.storage.list = list;
+  await s.focus();
+  assert.deepEqual(s.messages(), []);
+});
+
+// ---- a new version of the application (UI-0028)
+
+// @relation(UI-0028, scope=function)
+test('a new version: the start view reloads at once; elsewhere the page offers it, and asks when something would be lost', async () => {
+  const start = await shell({}, { demo: false });
+  await start.updateReady();
+  assert.equal(start.reloads.length, 1);
+  const q = await shell({}, { demo: false });
+  q.w.dialogOpen = true;
+  await q.updateReady();
+  assert.equal(q.reloads.length, 0);
+  const s = await shell(texts());
+  await s.updateReady();
+  const notice = s.ids.update.innerHTML;
+  assert.match(notice, /A new version of TABS is ready\.[\s\S]*<button type="button" data-action="reload-app">Reload<\/button><\/p>$/);
+  await s.hash('#/tasks');
+  assert.equal(s.ids.update.innerHTML, notice, 'it stays');
+  await s.click({ 'data-action': 'reload-app' });
+  assert.deepEqual(s.asked, ['Reloading starts the demonstration again from the example data: the changes made in it are lost. Reload anyway?']);
+  s.w.TABS.shell.demo = false;
+  await s.input(formEl('f', { title: 'typing' }));
+  await s.click({ 'data-action': 'reload-app' });
+  assert.equal(s.asked[1], 'The form has changes that are not saved: reloading the page loses them. Reload anyway?');
+  assert.equal(s.reloads.length, 0, '"no": not reloaded');
+  s.answers.push(true);
+  await s.click({ 'data-action': 'reload-app' });
+  assert.equal(s.reloads.length, 1);
+  assert.equal((await s.unload()).defaultPrevented, false, 'asked once, not twice');
+});
+
+// ---- what the shell keeps, and for how long
+
+// @relation(STO-0045, scope=function)
+test('a form refused after the folder was read again is still compared with the text it was first drawn from', async () => {
+  const s = await shell(texts());
+  taskForm(s, '1');
+  await s.hash('#/tasks/1/edit');
+  outside(s, T1, /^priority = .*$/m, 'priority = "low"');
+  await s.w.TABS.shell.repo.refresh();
+  await s.submit(formEl('f', { title: ['Old', ''], notes: 'n' })); // refused, and drawn again
+  await s.submit(formEl('f', { title: ['', 'Mine'], notes: 'n' }));
+  assert.equal(s.conflicts.length, 1, 'the person never saw the new priority');
+  assert.match(s.storage.files[T1].text, /priority = "low"/);
+});
+
+// @relation(UI-0032, scope=function)
+test('a refused form left with the browser\'s Back starts anew; "Put back" does nothing once the page was left', async () => {
+  const s = await shell(texts());
+  taskForm(s, '2');
+  await s.hash('#/tasks/2/edit');
+  await s.submit(formEl('f', { title: ['x', ''], notes: 'n' }));
+  assert.ok(s.last().ctx.form);
+  await s.hash('#/people'); await s.hash('#/tasks/2/edit');
+  assert.equal(s.last().ctx.form, null);
+  outside(s, 'tasks/items/2.toml', 'priority = "urgent"', 'priority = "low"');
+  s.choices.push('reload');
+  await s.submit(formEl('f', { title: ['x', 'Mine'], notes: 'n' }));
+  const n = /data-offer="(\d+)"/.exec(s.messages()[0])[1];
+  await s.hash('#/people');
+  await s.click({ 'data-action': 'offer', 'data-offer': n });
+  assert.equal(s.w.TABS.shell.formState, null);
+  assert.equal(s.last().name, 'people:list');
+});
+
+// @relation(UI-0021, scope=function)
+test('the first wrong field of a refused form gets the focus', async () => {
+  const s = await shell(texts(), { hash: '#/tasks/new' });
+  let focused = 0;
+  s.ids.view.find = (q) => (q.startsWith('.has-error') ? [{ focus: () => { focused++; } }] : []);
+  s.behaviour.form = (ctx, values) => ctx.run(() => { throw C.formError({ title: ['No.'] }); }, { form: 'f', values, fields: ['title'] });
+  await s.submit(formEl('f', { title: '' }));
+  assert.equal(focused, 1);
+});
+
+test('another folder opened while the first is read again: nothing of the first is shown or said', async () => {
+  const s = await shell(texts()), sh = s.w.TABS.shell, list = s.storage.list.bind(s.storage);
+  let go;
+  outside(s, T1, /^title = .*$/m, 'title = "Changed"');
+  s.storage.list = async (...a) => { await new Promise((r) => { go = r; }); s.storage.list = list; return list(...a); };
+  const focus = s.focus();
+  await settle();
+  const other = new (require('../app/js/repo.js').Repo)(new MemoryStorage({}, 'other'));
+  await other.load();
+  sh.repo = other;
+  const drawn = s.pageCalls.length;
+  go();
+  await focus;
+  assert.equal(s.pageCalls.length, drawn);
+  assert.deepEqual(s.messages(), []);
+});

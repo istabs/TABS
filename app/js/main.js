@@ -1,41 +1,138 @@
 /*
- * The shell of the application (DOM): opening a data folder, the menubar, the routes and the handling of clicks by
- * delegation (no inline handler: SEC-0003). M1: a folder, or the demonstration, is read into the model; Today says how
- * much it holds and Problems lists what is wrong in it. The other routes are placeholders; the pages come in M4.
+ * The shell of the application (DOM): opening a data folder, the menubar, the routes, the messages, refreshing on
+ * focus, and the handling of every click and form of the pages by delegation (no inline handler: SEC-0003).
+ * The decisions are in pure modules tested under Node (ui/router, ui/who, ui/errors, ui/forms, ui/html, ui/folders,
+ * return-to-core); this file wires them to the page. How a page plugs in: Architecture.md, "How a page is built".
+ * From ContractMgr2's main.js.
  */
 // @relation(STO-0001, scope=file)
+// @relation(STO-0002, scope=file)
 // @relation(STO-0003, scope=file)
 // @relation(STO-0004, scope=file)
 // @relation(STO-0005, scope=file)
+// @relation(STO-0006, scope=file)
+// @relation(STO-0007, scope=file)
 // @relation(STO-0014, scope=file)
+// @relation(STO-0033, scope=file)
+// @relation(STO-0034, scope=file)
+// @relation(STO-0035, scope=file)
+// @relation(STO-0037, scope=file)
+// @relation(STO-0045, scope=file)
+// @relation(UI-0003, scope=file)
+// @relation(UI-0014, scope=file)
 // @relation(UI-0017, scope=file)
+// @relation(UI-0019, scope=file)
+// @relation(UI-0020, scope=file)
+// @relation(UI-0021, scope=file)
+// @relation(UI-0022, scope=file)
+// @relation(UI-0032, scope=file)
 // @relation(SEC-0003, scope=file)
+// @relation(SEC-0004, scope=file)
 (function () {
   'use strict';
-  var TABS = window.TABS, H = TABS.html, html = H.html, R = TABS.router, FOLDERS = TABS.folders;
+  var TABS = window.TABS, H = TABS.html, html = H.html, R = TABS.router, W = TABS.who, E = TABS.errors, F = TABS.forms, S = TABS.taskStatus;
+  var DLG = TABS.dialog, DP = TABS.detailPanel, FOLDERS = TABS.folders, RT = window.ReturnToCore;
   var $ = function (id) { return document.getElementById(id); };
-  var view = $('view'), banner = $('banner');
-  $('version').textContent = 'v' + TABS.version; // @relation(UI-0030, scope=line)
+  var own = function (o, k) { return !!o && Object.prototype.hasOwnProperty.call(o, k); };
+  var view = $('view'), messages = $('messages'), banner = $('banner');
+  $('version').textContent = 'v' + TABS.version; // from the start, also before a folder is open (UI-0030)
 
-  var shell = { repo: null, storage: null, demo: false, remembered: null };
+  // `visit` counts the views reached by navigation: an action that ends after the person left its view knows it.
+  var shell = {
+    repo: null, storage: null, folder: null, demo: false, readOnly: false, who: null, route: null, page: null, visit: 0, day: null,
+    formState: null, submitted: null, busy: false, idle: null, dirty: false, panel: null, remembered: null
+  };
   TABS.shell = shell; // for the console and the tests in a browser
 
+  /* ---------------- messages (UI-0003): confirmations become toasts (toast.js), errors stay ---------------- */
+
+  var refreshError = null; // the message of a reading that failed, removed once one succeeds
+  function clearMessages() { messages.textContent = ''; refreshError = null; }
+
+  // What a message offers to do (Undo, Put back what I typed): number -> function(ctx). A toast outlives the next
+  // action, so the last ones are kept.
+  var offers = new Map(), lastOffer = 0;
+  function offer(run) {
+    offers.set(String(++lastOffer), run);
+    if (offers.size > 20) offers.delete(offers.keys().next().value);
+    return lastOffer;
+  }
+
+  // `tag`: success or info (a toast), error or warning (stays in the page until the next action); `links`: [{href,
+  // label}]; `choose`: a button to choose the data folder again (it is gone, STO-0037); `button`: {label, run(ctx)},
+  // something to do about it. Returns the message's element.
+  // @relation(UI-0003, scope=function)
+  // @relation(UI-0033, scope=function)
+  function say(text, tag, links, choose, button) {
+    var el = document.createElement('div');
+    H.put(el, html`<p class="msg ${tag || 'success'}" role="status">${text}${links && links.length ? html` Change it in: ${H.join(links.slice(0, 20).map(function (l) {
+      return html`<a href="${l.href}">${l.label}</a>`;
+    }), ', ')}${links.length > 20 ? ' and ' + (links.length - 20) + ' more' : ''}` : ''}${choose && TABS.storage.canPick ? html` <button type="button" data-action="choose-folder">Choose the folder again…</button>` : ''}${button
+      ? html` <button type="button" data-action="offer" data-offer="${offer(button.run)}">${button.label}</button>` : ''}</p>`);
+    var node = el.firstChild;
+    messages.appendChild(node);
+    // toast.js turns the confirmations it finds after this event into toasts (the event is the original's)
+    messages.dispatchEvent(new CustomEvent('htmx:afterSwap', { bubbles: true }));
+    return node;
+  }
+
+  /* ---------------- the menubar ---------------- */
+
+  function now() { return shell.repo.instant(); }
+  function today() { return S.today(shell.repo.model, now()); }
+
+  // The tasks to do now beside Today: they change with the clock too, so they are drawn apart from the rest of the bar
+  // (drawing "Who am I?" again would close it under the person's hand).
+  // @relation(UI-0031, scope=function)
+  function paintCounts() {
+    if (!shell.repo) return;
+    var m = shell.repo.model, n = S.counts(m, W.chosen(m, shell.who), now()), all = n.overdue + n.today;
+    H.put($('nav-today'), html`Today${all ? html` <span class="badge${n.overdue ? ' overdue' : ''}" title="${n.overdue} overdue, ${n.today} due today">${all}</span>` : ''}`);
+  }
+
+  // @relation(STO-0007, scope=function)
+  // @relation(STO-0034, scope=function)
   function paintBar() {
-    var open = !!shell.storage, tenant = $('tenant');
-    $('main-nav').hidden = tenant.hidden = !open;
-    if (open) { tenant.textContent = shell.storage.name; tenant.title = 'Data folder: ' + shell.storage.name; }
-    var problems = open ? shell.repo.model.problems.length : 0, link = $('problems-link');
-    link.hidden = !problems;
-    link.textContent = problems === 1 ? '1 problem' : problems + ' problems';
+    var open = !!shell.repo, nav = $('main-nav'), tenant = $('tenant'), who = $('who'), problems = $('problems-link');
+    nav.hidden = tenant.hidden = who.hidden = !open;
+    problems.hidden = true;
+    if (!open) return;
+    var m = shell.repo.model;
+    tenant.textContent = m.settings.organisation || shell.storage.name;
+    tenant.title = 'Data folder: ' + shell.storage.name;
+    paintCounts();
+    var count = m.problems.length;
+    if (count) {
+      var errors = m.problems.filter(function (p) { return p.level === 'error'; }).length;
+      problems.hidden = false;
+      problems.className = 'problems-link' + (errors ? ' has-errors' : '');
+      problems.textContent = '⚠ ' + count + (count === 1 ? ' problem' : ' problems');
+      problems.title = errors + (errors === 1 ? ' error, ' : ' errors, ') + (count - errors) + (count - errors === 1 ? ' warning' : ' warnings') + ' in the data folder';
+    }
+    var actor = W.actor(m, shell.who);
+    H.put(who, html`<select data-who aria-label="Who am I?" title="Who you are: signs what you add and complete, and says which tasks are yours; your role decides what the page shows. Kept in this browser only: it is not a sign-in.">
+<option value=""${H.attr('selected', !actor.person)}>Who am I?</option>
+${W.options(m, TABS.names.compare_lower_icu).map(function (o) { return html`<option value="${o.id}"${H.attr('selected', o.id === actor.person)}>${o.label}</option>`; })}
+</select> · ${W.roleText(m, actor)}${shell.readOnly ? ' · read only' : ''}`);
+  }
+
+  // The entry of the menu the view is under.
+  // @relation(UI-0020, scope=function)
+  function markNav(route) {
+    var first = '#/' + (route.path.split('/')[1] || '');
+    $('main-nav').querySelectorAll('a').forEach(function (a) {
+      if (route.name !== 'notfound' && a.getAttribute('href') === first) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
   }
 
   // @relation(STO-0004, scope=function)
   // @relation(STO-0005, scope=function)
   function paintBanner() {
+    if (!shell.repo) { banner.textContent = ''; return; }
     if (shell.demo) {
-      H.put(banner, html`<p class="banner demo" role="note"><strong>Demonstration.</strong> The example data, in memory: nothing is
-saved anywhere, and reloading the page starts again from the example. <a href="${location.pathname}">Leave the demonstration</a></p>`);
-    } else if (shell.storage && shell.storage.readOnly) {
+      H.put(banner, html`<p class="banner demo" role="note"><strong>Demonstration.</strong> The example data, in memory: you can change
+them, nothing is saved anywhere, and reloading the page starts again from the example. <a href="${location.pathname}">Leave the demonstration</a></p>`);
+    } else if (shell.readOnly) {
       H.put(banner, html`<p class="banner read-only" role="note"><strong>Read only.</strong> This browser can't write a folder, so
 "${shell.storage.name}" is open for reading only and no control changes a record. The pages show the folder as it was when it
 was chosen: a change made to it since shows once it is chosen again, and reloading the page asks for it again. To edit, open it in
@@ -43,40 +140,385 @@ Chrome or Edge.</p>`);
     } else banner.textContent = '';
   }
 
-  function count(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  /* ---------------- return to the view one came from (UI-0014), with the hash's path and query ---------------- */
 
-  var SHOWN = 500; // problems on one page: a folder of thousands of broken files must still open
-  // @relation(STO-0014, scope=function)
-  function problemsPage(m) {
-    if (!m.problems.length) return html`<h1>Problems</h1><p class="muted">Every file of the folder was read without a problem.</p>`;
-    var errors = m.problems.filter(function (p) { return p.level === 'error'; });
-    var list = errors.concat(m.problems.filter(function (p) { return p.level !== 'error'; }));
-    return html`<h1>Problems</h1>
-<p class="muted">A file with an error is not written by the application until it is corrected; a warning is kept as it is.</p>
-<ul>${list.slice(0, SHOWN).map(function (p) { return html`<li><strong>${p.level === 'error' ? 'Error' : 'Warning'}</strong> ${p.file}: ${p.where} ${p.message}</li>`; })}</ul>
-${list.length > SHOWN ? html`<p>and ${count(list.length - SHOWN, 'more', 'more')}, shown when these are corrected.</p>` : ''}`;
+  var STACK = 'tabs.returnTo';
+  function loadStack() { try { return RT.clean(JSON.parse(sessionStorage.getItem(STACK))); } catch (e) { return []; } }
+  function saveStack(s) { try { sessionStorage.setItem(STACK, JSON.stringify(s)); } catch (e) { /* not kept: links keep their own address */ } }
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+
+  function panelUrl() {
+    var p = view.querySelector('#detail-panel');
+    return p && !p.hidden ? p.getAttribute('data-panel-url') || '' : '';
   }
 
-  function summary(m) {
-    return html`<h1>Today</h1>
-<p>${shell.demo ? 'The example' : 'This folder'} holds ${count(m.tasks.length, 'task', 'tasks')}, ${count(m.lists.length, 'list', 'lists')} and ${count(m.people.length, 'person', 'people')}.</p>
-<p class="muted">The pages that show and change them arrive in a later version (milestone M4).</p>`;
+  // @relation(UI-0014, scope=function)
+  function leaving(a) {
+    var href = a.getAttribute('href') || '';
+    if (href.indexOf('#/') !== 0 || !shell.route) return;
+    var inner = {};
+    view.querySelectorAll('[data-keep-scroll]').forEach(function (box) { inner[box.getAttribute('data-keep-scroll')] = [box.scrollLeft, box.scrollTop]; });
+    saveStack(RT.leave(loadStack(), shell.route.url, window.scrollY, R.parse(href).url, inner, panelUrl()));
   }
 
-  function render() {
-    if (!shell.storage) return;
-    var route = R.parse(location.hash), known = R.routeOf(route.name);
-    document.title = 'TABS · ' + shell.storage.name;
-    var m = shell.repo.model;
-    H.put(view, route.name === 'today' ? summary(m) : route.name === 'problems' ? problemsPage(m) : known
-      ? html`<h1>${route.name}</h1><p class="muted">This page arrives in a later version (milestone ${known.milestone}).</p>`
-      : html`<h1>Not found</h1><p><a href="#/">Today</a></p>`);
+  // After a view is drawn: scroll back to where it was left, point "‹ Back" links at the view to go back to.
+  function arrived(route, isNew) {
+    var stack = loadStack(), back = RT.arrive(stack, route.url);
+    if (back.scroll !== null) {
+      saveStack(back.stack);
+      // the panel first: the page with it is as tall as it was when it was left, so the scroll is not cut
+      if (back.panel && shell.panel) shell.panel.reopen(back.panel, { restore: true });
+      window.scrollTo(0, back.scroll);
+      view.querySelectorAll('[data-keep-scroll]').forEach(function (box) {
+        var at = back.inner[box.getAttribute('data-keep-scroll')];
+        if (at) { box.scrollLeft = at[0]; box.scrollTop = at[1]; }
+      });
+      stack = back.stack;
+    } else if (isNew) window.scrollTo(0, 0);
+    view.querySelectorAll('a[data-back], a[data-back-own]').forEach(function (a) {
+      var target = a.hasAttribute('data-back') ? RT.backTarget(stack, route.url) : RT.backTargetOwn(stack, R.parse(a.getAttribute('href')).url);
+      if (target) a.setAttribute('href', '#' + target);
+    });
+  }
+
+  /* ---------------- views ---------------- */
+
+  function pageOf(route) {
+    if (route.name === 'notfound') return TABS.pages.notfound;
+    return own(TABS.pages, route.name) ? TABS.pages[route.name] : TABS.pages.placeholder;
+  }
+
+  // The texts of the files the forms of a view were drawn from, by the view's address: {'task:n1': text or null}. The
+  // page asks for them with ctx.seen while it draws, and with the same words when the form is sent (STO-0045).
+  var drawnFrom = {};
+  // @relation(STO-0045, scope=function)
+  function seenIn(url, drawing) {
+    return function (kind, id) {
+      var key = kind + ':' + (id || ''), texts = drawnFrom[url] || {};
+      if (own(texts, key)) return texts[key];
+      // asked only now, it would be the text as it is, not the one the form shows: a mistake of the page, said at once
+      if (!drawing()) throw new Error('The page did not ask for ctx.seen(' + key + ') when it was drawn.');
+      texts[key] = shell.repo.seen(kind, id);
+      return texts[key];
+    };
+  }
+
+  // What was typed in the form of the view at `url` and is not saved, or null.
+  function typedAt(url) { return shell.formState && shell.formState.url === url ? shell.formState : null; }
+
+  // What a page is given (Architecture.md, "How a page is built").
+  // `redraw`: the view is drawn again where it stands (a refresh, an action, "Who am I?"), not reached by navigation.
+  function context(route, inPanel, redraw) {
+    var m = shell.repo.model, actor = W.actor(m, shell.who), form = typedAt(route.url), at = { url: route.url, visit: shell.visit };
+    var ctx = {
+      repo: shell.repo, model: m, route: route, actor: actor, can: W.permissions(actor, shell.readOnly),
+      readOnly: shell.readOnly, demo: shell.demo, folderName: shell.storage.name, folderKey: shell.folder, version: TABS.version,
+      panel: !!inPanel, redraw: !!redraw, drawing: false,
+      now: now(), today: today, form: form,
+      // The values a form shows: the record's, or what was typed when it was refused. After "Put back what I typed"
+      // only the fields changed are the person's, so that the rest shows the record as it is now (UI-0032).
+      fill: function (name, stored) { return !form || form.name !== name ? stored : form.partial ? Object.assign({}, stored, form.values) : form.values; },
+      errors: function (name) { return form && form.name === name ? form.errors : {}; },
+      seen: seenIn(route.url, function () { return ctx.drawing; }),
+      href: R.href, withQuery: function (changes, keepPage) { return R.withQuery(route, changes, keepPage); },
+      back: function (fallback) { var t = RT.backTarget(loadStack(), route.url); return t ? '#' + t : fallback; },
+      // the view of page `hash` left last, with its sort, search and page (UI-0014), else `hash` itself
+      backTo: function (hash) { var t = RT.backTargetOwn(loadStack(), R.parse(hash).url); return t ? '#' + t : hash; },
+      run: function (fn, opts) { return run(fn, opts, at); },
+      done: function (text, hash, tag, button) { return done(text, hash, tag, button, at); },
+      say: say, go: go, render: rerender
+    };
+    return ctx;
+  }
+
+  // A page that wires its own markup (drag and drop) has `mount(view, ctx)`: called once its markup is in the document,
+  // it returns what undoes it, called before the view is drawn again or left.
+  var unmountPage = null;
+  function unmount() {
+    var fn = unmountPage;
+    unmountPage = null;
+    if (fn) { try { fn(); } catch (e) { console.error(e); } }
+  }
+
+  function draw(target, route, inPanel, redraw) {
+    var page = pageOf(route), ctx = context(route, inPanel, redraw), body, form = ctx.form;
+    // a form shown again is still the one drawn from the older text
+    drawnFrom[route.url] = form && form.seen ? form.seen : {};
+    ctx.drawing = true;
+    try {
+      body = page.render(ctx);
+      if (!inPanel) document.title = (page.title ? page.title(ctx) : 'TABS') + ' · ' + (shell.repo.model.settings.organisation || shell.storage.name);
+    } catch (e) {
+      console.error(e);
+      page = {};
+      body = html`<h1>This page could not be shown</h1><p class="msg error">${e && e.message ? e.message : String(e)}</p>`;
+    }
+    ctx.drawing = false;
+    H.put(target, inPanel ? html`${DP.bar('#' + route.url)}${body}` : body);
+    if (!inPanel && page.mount) {
+      try { unmountPage = page.mount(target, ctx) || null; } catch (e) { console.error(e); H.put(target, html`<h1>This page could not be drawn</h1><p class="msg error">${e && e.message ? e.message : String(e)}</p>`); }
+    }
+    // errors of a refused form that none of its fields shows
+    if (form && !form.shown) {
+      form.shown = true;
+      var left = E.leftOver(form.errors, form.fields);
+      if (left) say(left, 'error');
+      var wrong = target.querySelector('.has-error input, .has-error select, .has-error textarea');
+      if (wrong) wrong.focus();
+    }
+    return page;
+  }
+
+  // A view drawn again where it stands loses its elements: which had the focus, and what was typed in a form that is
+  // no record's (`data-keep`: the box of quick add), are put back.
+  // @relation(UI-0026, scope=function)
+  function standing() {
+    var active = document.activeElement, id = active && active.id && view.contains(active) ? active.id : null, kept = [];
+    view.querySelectorAll('form[data-keep]').forEach(function (f) { kept.push([f.getAttribute('data-form'), F.values(f)]); });
+    return function () {
+      view.querySelectorAll('form[data-keep]').forEach(function (f) {
+        kept.filter(function (k) { return k[0] === f.getAttribute('data-form'); }).forEach(function (k) {
+          Array.prototype.forEach.call(f.elements, function (el) { if (el.type === 'text' && own(k[1], el.name)) el.value = k[1][el.name]; });
+        });
+      });
+      var el = id ? $(id) : null;
+      if (el && view.contains(el) && (!document.activeElement || !view.contains(document.activeElement))) el.focus({ preventScroll: true });
+    };
+  }
+
+  // Draw the current route; `isNew`: reached by navigation (scroll to the top, or back to where it was left).
+  // The same view drawn again keeps its side panel open on the item it shows (UI-0026); otherwise the panel is closed.
+  // @relation(UI-0026, scope=function)
+  function render(isNew) {
+    if (!shell.repo) return;
+    var route = R.parse(location.hash), same = !isNew && shell.route && shell.route.url === route.url;
+    var before = same && shell.panel ? shell.panel.state() : null, putBack = same ? standing() : null;
+    if (isNew) { shell.visit++; drawnFrom = {}; }
+    shell.route = route;
+    shell.day = today();
+    document.body.classList.remove('has-panel'); // the view is drawn with its panel closed; wire() opens it again
+    unmount();
+    markNav(route);
+    shell.page = draw(view, route, false, !isNew);
+    shell.panel = DP.wire(view, function (panel, hash) { draw(panel, R.parse(hash), true); }, before);
+    // what was typed and refused is still not saved
+    shell.dirty = !!(typedAt(route.url) || (before && typedAt(before.url)));
+    arrived(route, isNew);
+    if (putBack) putBack();
+  }
+  function rerender() { render(false); }
+
+  function go(hash) {
+    if (hash === null || hash === undefined) { rerender(); return; }
+    if (location.hash === hash || (hash === '#/' && !location.hash)) rerender(); else location.hash = hash;
+  }
+
+  // Has the person left the view of `at` for another?
+  function moved(at) { return !!at && at.visit !== shell.visit; }
+
+  // After an action that succeeded: a confirmation, which may offer something ({label, run(ctx)}: Undo), and the view to
+  // show (null: this one, drawn again). A person who left meanwhile stays where they are, with what they type.
+  function done(text, hash, tag, button, at) {
+    if (text) say(text, tag || 'success', null, false, button);
+    paintBar();
+    if (moved(at)) { if (!shell.dirty) rerender(); return; }
+    shell.formState = null;
+    shell.dirty = false;
+    go(hash);
+  }
+
+  /* ---------------- running a service: one way to show every refusal (ui/errors.js) ---------------- */
+
+  // The repository with every save forced: "Overwrite" after a conflict (STO-0006).
+  function forcing(repo) {
+    var p = Object.create(repo);
+    p.save = function (changes, opts) { return repo.save(changes, Object.assign({}, opts, { force: true })); };
+    p.refresh = function (opts) { return repo.refresh(opts); };
+    p.load = function () { return repo.load(); };
+    return p;
+  }
+
+  // While an action runs the page says so, once it takes long enough to be seen (shell.css).
+  // @relation(UI-0034, scope=function)
+  function working(on) {
+    document.body.classList[on ? 'add' : 'remove']('working');
+    view.setAttribute('aria-busy', String(on));
+  }
+
+  // `fn(repo)` calls a service; opts {form, values, fields}: the form to show again with the errors of a FormError.
+  // Returns the service's result (true when it gives none), or false when it was refused.
+  // @relation(STO-0006, scope=function)
+  // @relation(UI-0003, scope=function)
+  async function run(fn, opts, at) {
+    if (shell.busy || !shell.repo) return false; // a second click while the first runs
+    shell.busy = true;
+    var free;
+    shell.idle = new Promise(function (resolve) { free = resolve; });
+    working(true);
+    clearMessages();
+    try {
+      return await attempt(fn, shell.repo, opts || {}, at);
+    } finally {
+      shell.busy = false;
+      working(false);
+      free();
+    }
+  }
+
+  async function attempt(fn, repo, opts, at) {
+    try {
+      var result = await fn(repo);
+      return result === undefined ? true : result;
+    } catch (e) {
+      return await failed(e, fn, opts, at);
+    }
+  }
+
+  async function ask(question) {
+    working(false); // it is the person's turn
+    var answer = await question();
+    working(true);
+    return answer;
+  }
+
+  // @relation(UI-0021, scope=function)
+  // @relation(UI-0032, scope=function)
+  // @relation(STO-0044, scope=function)
+  async function failed(e, fn, opts, at) {
+    var d = E.describe(e, shell.repo.model);
+    if (d.unexpected) console.error(e);
+    var sent = shell.submitted && shell.submitted.url === at.url && shell.submitted.name === opts.form ? shell.submitted : null;
+    // what was typed, to be shown again: `errors` of the fields; the texts the form was drawn from stay (STO-0045)
+    var typed = function (errors) {
+      shell.formState = { url: at.url, name: opts.form, values: opts.values || {}, errors: errors, fields: opts.fields || [],
+        changed: sent ? Object.keys(sent.changes) : [], seen: (sent && sent.seen) || drawnFrom[at.url] || {}, shown: false };
+    };
+    if (d.show === 'form' && opts.form) {
+      typed(d.errors);
+      if (moved(at)) say(d.text, 'error'); else rerender();
+      return false;
+    }
+    if (d.show === 'conflict') {
+      var choice = await ask(function () { return DLG.conflict(d.text, d.overwrite); });
+      if (choice === 'overwrite' && d.overwrite) return await attempt(fn, forcing(shell.repo), opts, at);
+      if (choice === 'reload') await reloaded(opts, sent, at); else asSaved(opts);
+      return false;
+    }
+    say(d.text, 'error', d.links, d.gone);
+    if (d.keep && opts.form && !moved(at)) typed({});
+    // read again, or written in part: show it as it is
+    if (d.reload) { paintBar(); if (!moved(at) || !shell.dirty) rerender(); } else asSaved(opts);
+    return false;
+  }
+
+  // An action refused from a box or a choice of the page (not a form of a record) leaves it as the person set it: it
+  // is drawn again, so that the page shows what is saved.
+  function asSaved(opts) { if (!opts.form && !shell.dirty) rerender(); }
+
+  // "Reload" after a conflict: the folder as it is now, and what the person had changed one click away.
+  // @relation(UI-0032, scope=function)
+  async function reloaded(opts, sent, at) {
+    try { await shell.repo.refresh(); } catch (e) {
+      var failure = E.readFailed(e, shell.storage.name, 'refresh');
+      say(failure.text, 'error', null, failure.gone);
+      return; // the page stays as it is, with what was typed
+    }
+    paintBar();
+    if (moved(at)) { if (!shell.dirty) rerender(); return; }
+    shell.formState = null;
+    rerender();
+    var values = sent && sent.changes;
+    if (!values || !Object.keys(values).length) { say('The folder was read again; your change was not saved.', 'info'); return; }
+    say('The folder was read again; your change was not saved.', 'warning', null, false, { label: 'Put back what I typed', run: function () {
+      if (moved(at)) return;
+      shell.formState = { url: at.url, name: opts.form, values: values, partial: true, errors: {}, fields: opts.fields || [], changed: Object.keys(values), seen: null, shown: true };
+      rerender();
+    } });
+  }
+
+  /* ---------------- refresh when the window gets the focus (STO-0006) ---------------- */
+
+  var refreshing = false;
+  // @relation(STO-0006, scope=function)
+  // @relation(STO-0035, scope=function)
+  async function refreshNow() {
+    if (!shell.repo || refreshing || shell.busy || document.querySelector('dialog[open]')) return;
+    paintCounts(); // a due time, or midnight, may have passed
+    // a form being typed in keeps the page as it is: its save finds a change made elsewhere and asks
+    if (shell.dirty) return;
+    refreshing = true;
+    var repo = shell.repo, before = repo.model;
+    try {
+      await repo.refresh();
+      if (shell.repo !== repo) return; // another folder was opened meanwhile
+      if (refreshError) { refreshError.remove(); refreshError = null; }
+      if (repo.model === before) { if (shell.day !== today() && !shell.dirty) rerender(); return; }
+      paintBar();
+      if (shell.dirty) say('Files of the data folder changed outside the application. The page shows them once this form is saved or left.', 'info');
+      else { rerender(); say('The data folder changed outside the application; the page shows it now.', 'info'); }
+    } catch (e) {
+      if (shell.repo !== repo) return;
+      // @relation(STO-0037, scope=line)
+      var failure = E.readFailed(e, shell.storage.name, 'refresh');
+      if (refreshError) refreshError.remove();
+      refreshError = say(failure.text, 'error', null, failure.gone);
+    } finally {
+      refreshing = false;
+    }
+  }
+  window.addEventListener('focus', refreshNow);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') refreshNow(); });
+
+  /* ---------------- what is typed is not lost without asking (UI-0032) ---------------- */
+
+  // True when nothing typed would be lost, or the person agrees to lose it.
+  // @relation(UI-0032, scope=function)
+  async function mayLose(what) {
+    if (!shell.dirty) return true;
+    if (!(await DLG.confirm('The form has changes that are not saved: ' + what + ' loses them.', { danger: true, ok: 'Lose them' }))) return false;
+    shell.dirty = false;
+    shell.formState = null;
+    return true;
+  }
+  // @relation(UI-0032, scope=line)
+  window.addEventListener('beforeunload', function (ev) { if (shell.dirty) { ev.preventDefault(); ev.returnValue = ''; } });
+
+  /* ---------------- a new version of the application (UI-0028) ---------------- */
+
+  // sw-register.js says that a new version is ready. Nothing is open on the start view: it reloads. Elsewhere the page
+  // offers to reload, and asks first when that loses something (a form being typed in, the demonstration's changes).
+  // @relation(UI-0028, scope=function)
+  function updateReady() {
+    if (!shell.repo && !shell.busy && !document.querySelector('dialog[open]')) { location.reload(); return; }
+    H.put($('update'), html`<p class="banner update" role="status"><strong>A new version of TABS is ready.</strong>
+Reload the page to use it; the page may then ask to reopen the data folder. <button type="button" data-action="reload-app">Reload</button></p>`);
+  }
+  // @relation(UI-0028, scope=function)
+  async function reloadApp() {
+    var loses = shell.dirty ? 'The form has changes that are not saved: reloading the page loses them.'
+      : shell.demo ? 'Reloading starts the demonstration again from the example data: the changes made in it are lost.' : '';
+    if (loses && !(await DLG.confirm(loses + ' Reload anyway?', { danger: true, ok: 'Reload' }))) return;
+    shell.dirty = false; // answered: the browser does not ask again
+    location.reload();
+  }
+  document.addEventListener('tabs-update', updateReady);
+
+  /* ---------------- opening a folder (STO-0001, STO-0003, STO-0004, STO-0005) ---------------- */
+
+  function forget() {
+    unmount();
+    shell.formState = shell.submitted = null;
+    shell.dirty = false;
+    offers.clear();
+    clearMessages();
   }
 
   // @relation(STO-0003, scope=function)
   function showStart(error) {
-    shell.storage = shell.repo = null;
-    shell.demo = false;
+    forget();
+    shell.repo = shell.storage = shell.route = shell.panel = null;
+    shell.demo = shell.readOnly = false;
+    document.body.classList.remove('has-panel');
     paintBar(); paintBanner();
     document.title = 'TABS';
     var r = shell.remembered;
@@ -97,54 +539,170 @@ ${TABS.storage.canPick
 
   // The folder is shown only once it was read: a load that fails goes back to the start view with the reason.
   // @relation(STO-0001, scope=function)
-  async function open(storage, opts) {
+  async function open(storage, folderKey, opts) {
     var repo = new TABS.repo.Repo(storage);
     try { await repo.load(); } catch (e) {
-      showStart(e && e.code === 'gone' ? e.message : 'The folder “' + storage.name + '” could not be read: ' + (e && e.message ? e.message : String(e)));
+      showStart(E.readFailed(e, storage.name, 'load').text); // a folder gone is said so, with Reopen and Choose (STO-0037)
       return;
     }
-    shell.repo = repo;
-    shell.storage = storage;
-    shell.demo = !!(opts && opts.demo);
-    paintBar(); paintBanner(); render();
+    forget();
+    shell.repo = repo; shell.storage = storage; shell.folder = folderKey; shell.demo = !!(opts && opts.demo); shell.readOnly = !!storage.readOnly;
+    try { shell.who = localStorage.getItem(W.key(folderKey)); } catch (e) { shell.who = null; }
+    // the demonstration starts as someone who may change everything (STO-0005); the person can choose another
+    if (shell.demo && !W.chosen(repo.model, shell.who)) shell.who = Object.keys(repo.model.settings.roles).filter(function (id) { return W.roleOf(repo.model, id) === 'admin'; })[0] || null;
+    paintBar(); paintBanner();
+    render(true);
   }
 
   async function chooseFolder() {
+    if (shell.busy || !(await mayLose('choosing another folder'))) return;
     try {
       var picked = await FOLDERS.pick();
       shell.remembered = { key: picked.key, name: picked.handle.name, handle: picked.handle };
-      await open(new TABS.storage.FolderStorage(picked.handle));
+      await open(new TABS.storage.FolderStorage(picked.handle), 'folder:' + picked.key);
     } catch (e) {
       if (e && e.name === 'AbortError') return; // the chooser was closed
       showStart('Could not use the folder: ' + (e && e.message ? e.message : String(e)));
     }
   }
 
+  // @relation(STO-0003, scope=function)
   async function reopenFolder() {
     var r = shell.remembered;
     if (!r) return;
     try {
       await FOLDERS.reopen(r);
-      await open(new TABS.storage.FolderStorage(r.handle));
+      await open(new TABS.storage.FolderStorage(r.handle), 'folder:' + r.key);
     } catch (e) {
       showStart(e && e.message ? e.message : String(e));
     }
   }
 
-  var ACTIONS = { 'choose-folder': chooseFolder, 'reopen-folder': reopenFolder };
+  // @relation(STO-0004, scope=function)
+  function openFiles(input) {
+    if (!input.files || !input.files.length) return;
+    var storage = new TABS.storage.FileListStorage(input.files);
+    open(storage, 'files:' + storage.name);
+  }
 
-  document.addEventListener('click', function (ev) {
+  async function closeFolder() {
+    if (shell.busy || !(await mayLose('closing the folder'))) return;
+    if (shell.demo) { location.href = location.pathname; return; }
+    showStart();
+  }
+
+  /* ---------------- events, by delegation (SEC-0003) ---------------- */
+
+  // The page and the context of the element: the side panel draws another route than the view.
+  function owner(el) {
+    var panel = el.closest && el.closest('#detail-panel');
+    var route = panel ? R.parse('#' + panel.getAttribute('data-panel-url')) : shell.route;
+    return { page: pageOf(route), context: function () { return context(route, !!panel); } };
+  }
+
+  function takeOffer(el) {
+    var key = el.getAttribute('data-offer'), run = offers.get(key);
+    offers.delete(key); // once: a second press finds nothing
+    if (run && shell.repo) run(context(shell.route, false));
+  }
+
+  var SHELL_ACTIONS = { 'choose-folder': chooseFolder, 'reopen-folder': reopenFolder, 'close-folder': closeFolder, 'reload-app': reloadApp, offer: takeOffer };
+
+  async function act(el, ev) {
+    var name = el.getAttribute('data-action');
+    if (el.hasAttribute('data-confirm') && !(await DLG.confirm(el.getAttribute('data-confirm'), { danger: true }))) return;
+    if (own(SHELL_ACTIONS, name)) { await SHELL_ACTIONS[name](el); return; }
+    if (!shell.repo) return;
+    var o = owner(el); // before the wait, which may draw the view again without this element
+    // a box ticked while another action runs already shows its tick: it waits; a second press of a button is dropped (run)
+    while (ev.type === 'change' && shell.busy) await shell.idle;
+    if (shell.repo && own(o.page.actions, name)) await o.page.actions[name](o.context(), el, ev);
+  }
+
+  // A link to another view of the application, followed by a plain click.
+  function follows(ev, a) {
+    return a && !ev.button && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && !ev.altKey && !a.hasAttribute('data-action') &&
+      (a.getAttribute('href') || '').indexOf('#/') === 0;
+  }
+
+  document.addEventListener('click', async function (ev) {
+    if (ev.defaultPrevented) return;
+    var a = ev.target.closest && ev.target.closest('a[href]');
+    if (follows(ev, a)) {
+      var back = a.hasAttribute('data-back') || a.hasAttribute('data-back-own');
+      if (shell.dirty) { // the link waits for the answer
+        ev.preventDefault();
+        if (!(await mayLose('leaving this page'))) return;
+        if (!back) leaving(a);
+        go(a.getAttribute('href'));
+      } else if (!back) leaving(a);
+      return;
+    }
     var el = ev.target.closest && ev.target.closest('[data-action]');
-    if (!el || !Object.prototype.hasOwnProperty.call(ACTIONS, el.getAttribute('data-action'))) return;
+    if (!el || el.tagName === 'INPUT' || el.tagName === 'SELECT') return; // those act when they change
     ev.preventDefault();
-    ACTIONS[el.getAttribute('data-action')]();
+    await act(el, ev);
   });
-  document.addEventListener('change', function (ev) {
-    var t = ev.target;
-    if (t.matches('input[data-change="open-files"]') && t.files && t.files.length) open(new TABS.storage.FileListStorage(t.files));
-  });
-  window.addEventListener('hashchange', render);
 
+  // The fields of a filter go to the address, so that it can be kept and come back to (UI-0014, UI-0019).
+  // @relation(UI-0019, scope=function)
+  function filterBy(form) {
+    var changes = {}, values = F.values(form);
+    Array.prototype.forEach.call(form.elements, function (el) { if (el.name) changes[el.name] = own(values, el.name) ? values[el.name] : null; });
+    go(owner(form).context().withQuery(changes));
+  }
+
+  document.addEventListener('submit', async function (ev) {
+    var form = ev.target;
+    if (!form || !form.matches || !form.matches('form[data-form]')) return;
+    ev.preventDefault(); // nothing is sent anywhere (the policy forbids it: form-action 'none')
+    if (!shell.repo) return;
+    var name = form.getAttribute('data-form'), values = F.values(form);
+    if (name === 'table-filter') { filterBy(form); return; }
+    // the button pressed, with its name and value, as a browser sends it
+    var by = ev.submitter;
+    if (by && by.name && !by.disabled && by.form === form) values[by.name] = by.value;
+    if (form.hasAttribute('data-confirm') && !(await DLG.confirm(form.getAttribute('data-confirm'), { danger: true }))) return;
+    var o = owner(form), ctx = o.context(), before = ctx.form && ctx.form.name === name ? ctx.form.changed : [];
+    if (!own(o.page.forms, name)) return;
+    if (shell.busy) return; // the same form, sent twice
+    shell.submitted = { url: ctx.route.url, name: name, changes: F.changes(form, before), seen: drawnFrom[ctx.route.url] };
+    await o.page.forms[name](ctx, values, form);
+  });
+
+  // @relation(STO-0007, scope=function)
+  // @relation(STO-0033, scope=function)
+  async function chooseWho(id) {
+    if (!(await mayLose('changing who you are'))) { paintBar(); return; }
+    shell.who = id || null;
+    try { if (shell.who) localStorage.setItem(W.key(shell.folder), shell.who); else localStorage.removeItem(W.key(shell.folder)); } catch (e) { /* this page only */ }
+    paintBar();
+    rerender();
+    var box = document.querySelector('select[data-who]');
+    if (box) box.focus(); // it was drawn again under the person's hand
+  }
+
+  document.addEventListener('change', async function (ev) {
+    var t = ev.target;
+    if (t.matches('select[data-who]')) await chooseWho(t.value);
+    else if (t.matches('input[data-change="open-files"]')) openFiles(t);
+    else if (t.matches('form[data-form="table-filter"] select, form[data-form="table-filter"] input[type="checkbox"]')) filterBy(t.form);
+    else if (t.matches('input[data-action], select[data-action]')) await act(t, ev);
+  });
+
+  // A change to a form of a record is something to lose; a filter and the box of quick add are not.
+  document.addEventListener('input', function (ev) {
+    if (ev.target.closest && ev.target.closest('#view form[data-form]:not([data-form="table-filter"]):not([data-keep])')) shell.dirty = true;
+  });
+
+  window.addEventListener('hashchange', function () {
+    if (!shell.repo) return;
+    clearMessages();
+    if (shell.formState && shell.formState.url !== R.parse(location.hash).url) shell.formState = null;
+    render(true);
+  });
+
+  // The menubar's height for what sticks below it (UI-0017).
   // @relation(UI-0017, scope=function)
   (function () {
     var bar = document.querySelector('header.top');
@@ -153,12 +711,19 @@ ${TABS.storage.canPick
     if (window.ResizeObserver) new ResizeObserver(publish).observe(bar); else window.addEventListener('resize', publish);
   })();
 
+  /* ---------------- start ---------------- */
+
   (async function start() {
-    if (new URLSearchParams(location.search).has('demo')) { await open(TABS.storage.demoStorage(TABS.exampleData), { demo: true }); return; }
+    if (new URLSearchParams(location.search).has('demo')) {
+      // @relation(STO-0046, scope=line)
+      var files = TABS.demoDates.shift(TABS.exampleData.files, new Date());
+      await open(TABS.storage.demoStorage({ files: files }), 'demo', { demo: true });
+      return;
+    }
     var list = await FOLDERS.load();
     shell.remembered = list[0] || null;
     if (shell.remembered && TABS.storage.canPick && (await FOLDERS.permission(shell.remembered)) === 'granted') {
-      await open(new TABS.storage.FolderStorage(shell.remembered.handle));
+      await open(new TABS.storage.FolderStorage(shell.remembered.handle), 'folder:' + shell.remembered.key);
       return;
     }
     if (!TABS.storage.canPick) shell.remembered = null;

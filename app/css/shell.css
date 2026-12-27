@@ -6,7 +6,10 @@
 .top .problems-link { font-size: .85em; text-decoration: none; color: var(--muted); white-space: nowrap; }
 .top .problems-link.has-errors { color: var(--danger); }
 .top .problems-link:hover { text-decoration: underline; }
-.top { flex-wrap: wrap; }
+.top, .top .main-nav { flex-wrap: wrap; } /* on a phone too, nothing scrolls sideways */
+.top .main-nav { row-gap: .2rem; }
+.top .main-nav a { white-space: nowrap; }
+#toast-stack { top: calc(var(--top-h, 3rem) + .5rem); } /* below the menubar: a toast with Undo stays ten seconds over it */
 .top .version { font-size: 11px; color: var(--muted); margin-left: -.75rem; } /* beside the name, as in WABS (UI-0030) */
 
 /* Every page uses the width of the window (UI-0027): the original's app.css holds main to 72rem except on the Gantt,
@@ -30,3 +33,15 @@ table.data.roles td { vertical-align: middle; }
 table.data.roles tr.has-error select { border-color: var(--danger); }
 .cm-dialog { background: var(--bg); color: var(--fg); max-width: 30rem; }
 .cm-dialog button.danger.default { background: var(--danger); color: var(--bg); border-color: var(--danger); }
+
+.top .main-nav a[aria-current="page"] { font-weight: 600; }
+.badge.overdue { color: var(--danger); border-color: var(--danger); } /* something is late (UI-0031) */
+.msg.warning { background: var(--err-bg); } /* stays until the next action, as an error */
+.msg button { margin-left: .4rem; }
+.toast button[data-action] { flex: none; border: 1px solid currentColor; border-radius: 4px; background: none; color: inherit; padding: .1rem .5rem; cursor: pointer; } /* Undo */
+
+/* An action that takes longer than a moment says that it runs (UI-0034): a short one shows nothing. */
+body.working { cursor: progress; }
+body.working::before { content: ""; position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 200; background: var(--accent); opacity: 0;
+  animation: working .2s .25s forwards; }
+@keyframes working { to { opacity: 1; } }

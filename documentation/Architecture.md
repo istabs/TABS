@@ -1,12 +1,12 @@
 # Architecture
 
-As built (M3, after Gate B). The intended design is in [PLAN.md](../PLAN.md).
+As built (M4, first row: the shell). The intended design is in [PLAN.md](../PLAN.md).
 
 A static page: HTML, CSS and classic scripts in the namespace `TABS`, no build step. A service worker (`sw.js`) keeps only the application's own files in a cache named `tabs-<fingerprint>` and drops only caches of that prefix, so that another application on the same address keeps its own.
 
 ## Copied from ContractMgr2 (namespace and texts only)
 
-`app/js/theme.js`, `toast.js`, `row-link.js`, `return-to-core.js`, `sw-register.js`, `version.js`, `build.js`, `ui/html.js`, `ui/forms.js`, `ui/dialog.js`, `ui/who.js`, `ui/detail-panel.js`, `app/css/app.css`, `toast.css`, `serve.js`, `tools/stamp.js`, `tools/bump.js`, `vendor/smol-toml/`, `uat/uat-checklist.html`, `strictdoc_config.py`, the Pages workflow and the tests of each.
+`app/js/theme.js`, `row-link.js`, `return-to-core.js`, `sw-register.js`, `version.js`, `build.js`, `ui/html.js`, `ui/dialog.js`, `ui/who.js`, `ui/detail-panel.js`, `app/css/app.css`, `toast.css`, `serve.js`, `tools/stamp.js`, `tools/bump.js`, `vendor/smol-toml/`, `uat/uat-checklist.html`, `strictdoc_config.py`, the Pages workflow and the tests of each.
 
 ## Changed
 
@@ -14,9 +14,14 @@ A static page: HTML, CSS and classic scripts in the namespace `TABS`, no build s
 |---|---|
 | `ui/router.js` | TABS's routes |
 | `ui/folders.js` | no WABS folders |
+| `ui/forms.js` (M4) | `changes(form)`: the fields changed since the form was drawn |
+| `ui/errors.js` | a conflict may be overwritten only when it says `overwrite: true` (without it ContractMgr2 allows it); `blocked` with `changed` draws the page again, as `busy` does, and both keep what was typed; the links are to tasks, lists and people |
+| `ui/pages/shell-pages.js` | TABS's titles and texts; Today and Settings until their pages exist; at most 500 problems on the page |
+| `toast.js` | a toast may hold one button (Undo), and then stays ten seconds |
+| `main.js` | the frame is ContractMgr2's. Added: `ctx.seen`, `fill`, `errors` and `now`; `ctx.done` with a button; "Put back what I typed"; questions before what is typed is lost; the count beside Today; the entry of the menu marked; the "working" sign, and boxes that wait their turn; the focus and quick add kept when a view is drawn again. An action that ends after the person left its view does not take them back. Left out: pictures, `shell.invoke`, `shell.settled` |
 | `sw.js` | TABS's files; only `tabs-` caches are deleted |
 | `serve.js` | port 8438; `.ics` served as a calendar |
-| `shell.css` | without the rules of tenders and journals |
+| `shell.css` | without the rules of tenders and journals; the menu wraps on a phone, toasts are below the menubar |
 | `storage.js` (Gate A) | a file that is not UTF-8 gives no text and `notText`, instead of a text with U+FFFD in it; a write that succeeded is not reported as failed when the time of the file can't be read after it |
 | `util.js` | `isTime`, a time of the day HH:MM; `instantOf` refuses a moment whose year in UTC is not 1 to 9999 (Gate A) |
 | `toml-io.js` | the schemas: `settings` and `people` as ContractMgr2's, `lists` and `task` new. Two field types added, `time` and `strs` (a list of texts, with a fixed set of values, a pattern or a maximum length); `money`, `ids`, `imap`, `rows`, maps of fixed keys and pictures left out. An `inline` table reports what is wrong inside it, and is then left out whole. The writer also refuses a choice, a list of texts or a number the reader would refuse. `roleOf` ignores the files of ContractMgr2 and an unknown file at the top; `copyOf` also looks inside `tasks/`; a file named literally `<id>.toml` is not taken for a task |
@@ -39,7 +44,7 @@ A static page: HTML, CSS and classic scripts in the namespace `TABS`, no build s
 
 ## New
 
-`index.html`, `app/js/main.js` (a small shell; it grows in M4), `app/js/model.js` (ContractMgr2's shape: the same names for settings, titles, people, problems, blocked, unread, refs; the rules of lists and tasks are TABS's), `example/`, `manifest.webmanifest`, `tools/gen-icons.js`.
+`index.html`, `app/js/model.js` (ContractMgr2's shape: the same names for settings, titles, people, problems, blocked, unread, refs; the rules of lists and tasks are TABS's), `example/`, `manifest.webmanifest`, `tools/gen-icons.js`.
 
 ### The rules of tasks (`app/js/domain/tasks/`, M2)
 
@@ -55,6 +60,7 @@ Pure: they are given the model, the moment and the person, and change neither th
 | `filters.js` | `TABS.taskFilters` | the views, search, filters, sorts and groups |
 | `board.js` | `TABS.taskBoard` | the columns, and the new positions when a record moves (`place`, for lists too) |
 | `calendar.js` | `TABS.taskCalendar` | the weeks of a month, the tasks of each day, moving to a day |
+| `demo-dates.js` | `TABS.demoDates` | the example's dates moved to today, for the demonstration (STO-0046) |
 | `links.js` | `TABS.taskLinks` | the `[[kind:key]]` of the notes, as pieces and targets; no markup |
 
 A moment is always compared as UTC text to the second; a day is always that of the organisation's time zone.
@@ -76,10 +82,54 @@ The only code that writes. Each function is `(repo, actor, …)`, with `actor = 
 - **Overwriting after a conflict.** The page runs the same service again on a repository whose saves are forced, only when the conflict says `overwrite: true`. A move on the board reads its neighbours again first, so "overwrite" there concerns the task moved and no other.
 - **`next.skipped`** says how many dates of a repetition were passed over; `quick_add` returns `unknown`, what it did not understand. The pages must show both.
 
+## How a page is built
+
+A page is an object in `TABS.pages`, under the name of its route in `ui/router.js`; without one, the shell shows a placeholder. It holds no state and never writes: it draws `ctx.model` and calls a service through `ctx.run`.
+
+| Member | What it is |
+|---|---|
+| `title(ctx)` | the title of the window |
+| `render(ctx)` | the markup, made with `html` of `ui/html.js`, which escapes every value |
+| `actions` | name → `async (ctx, element, event)`, for `data-action="name"`: a click on a button or link, a change of a box or select. `data-confirm="question"` asks first |
+| `forms` | name → `async (ctx, values, form)`, for `<form data-form="name">` |
+| `mount(view, ctx)` | only for a page that wires its own markup; returns what undoes it |
+
+What `ctx` gives:
+
+| | |
+|---|---|
+| `model`, `repo`, `route`, `actor`, `now`, `today()` | what to draw, and who acts |
+| `can.edit`, `can.admin` | the only test of what to show. A page the role may not open returns `TABS.pages.forbidden.render(ctx)` |
+| `seen(kind, id)` | the text of the file the form is drawn from. Ask for it in `render`, and give it to the save with the same words; asked for only when the form is sent, it throws |
+| `fill(name, stored)`, `errors(name)` | the values and messages a form shows: the record's, or what was typed when it was refused |
+| `run(fn, {form, values, fields})` | calls `fn(repo)` and shows any refusal. Gives the result, or `false` when it was refused |
+| `done(text, hash, tag, {label, run})` | the confirmation, the view to go to (none: this one, drawn again) and what it may offer, such as Undo; `run(ctx)` receives a new `ctx` |
+| `href`, `withQuery`, `back`, `backTo` | addresses |
+
+```js
+render: function (ctx) {
+  var t = ctx.model.task.get(ctx.route.params.id);
+  ctx.seen('task', t.id);
+  return F.form({ name: 'task', fields: FIELDS, values: ctx.fill('task', t), errors: ctx.errors('task') });
+},
+forms: { task: async function (ctx, values) {
+  var id = ctx.route.params.id;
+  var ok = await ctx.run(function (repo) { return S.save_task(repo, ctx.actor, id, values, ctx.seen('task', id)); },
+    { form: 'task', values: values, fields: F.names(FIELDS) });
+  if (ok) ctx.done('Saved.', ctx.backTo('#/tasks'));
+} }
+```
+
+- **`values` in `run` are those of the form as sent**, not what the page made of them: they are what the form shows again.
+- **A filter** is `<form data-form="table-filter">`: the shell puts its fields in the address.
+- **Quick add** has `data-keep` on its form: it is not something to lose, and it survives the view being drawn again. Empty it with `form.reset()` once the task is added.
+- **Give an `id` to what may have the focus** when the view is drawn again (the button that completes a task), so that the keyboard stays there.
+- **Today** must list what the menubar counts: overdue or due today, `taskStatus.concerns(…, 'mine')` (UI-0031).
+
 ## From the folder to the page
 
 1. `storage.js` lists, reads and writes files: a chosen folder, a read-only list of files, or memory (the demonstration and the tests).
 2. `repo.js` reads every file TABS uses, keeps the text it read, and is the only way to write: it refuses a file changed elsewhere, one with an error, one too large, and a save built from an old model.
 3. `toml-io.js` turns a text into a record and back, by the schemas declared in it ([Data Format](Data%20Format.md)). What it does not understand it reports, and the file is blocked.
 4. `model.js` indexes the records, derives the other side of each relation and the tags, and checks the rules between fields and between records. It changes no record; each load, refresh or save builds a new model.
-5. The pages read `repo.model`; the services build new data and call `repo.save`.
+5. The pages read `repo.model`; the services build new data and call `repo.save`. The shell draws the page again after each save, and when the window gets the focus and the folder changed.

@@ -6,10 +6,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const W = require('../app/js/ui/who.js');
-// Who reads only what who.js asks of the model (model.js arrives in M1): people, settings.roles, blocked, problems.
-const PEOPLE = [{ id: '1', ref: 'CSA', name: 'Carla' }, { id: '2', ref: 'jpm' }, { id: '3', ref: 'Ana' }, { id: '4', ref: 'constructor' }];
-const model = (roles, blocked, problems) => ({ settings: { roles: roles || {} }, people: PEOPLE, person: new Map(PEOPLE.map((p) => [p.id, p])),
-  blocked: new Set(blocked || []), problems: problems || [] });
+const M = require('../app/js/model.js');
+const io = require('../app/js/toml-io.js');
+// A model of the application with these roles; blocked: settings.toml also holds something not understood.
+const PEOPLE = 'schema = 1\n' + [['1', 'CSA', 'Carla'], ['2', 'jpm'], ['3', 'Ana'], ['constructor', 'constructor']].map(([id, ref, name]) =>
+  '[[people]]\nid = "' + id + '"\nref = "' + ref + '"\n' + (name ? 'name = "' + name + '"\n' : '')).join('');
+const model = (roles, blocked) => M.build([io.parseFile('people.toml', PEOPLE), io.parseFile('settings.toml', 'schema = 1\n' + (blocked ? 'bogus = 1\n' : '') +
+  '[roles]\n' + Object.keys(roles || {}).map((id) => id + ' = "' + roles[id] + '"\n').join(''))]);
 const WITH_ROLES = { 1: 'admin', 2: 'editor', 3: 'viewer' };
 
 test('a folder with roles: each person has the role settings.toml gives; one without has none', () => {
@@ -18,10 +21,9 @@ test('a folder with roles: each person has the role settings.toml gives; one wit
   assert.equal(W.roleOf(m, '1'), 'admin');
   assert.equal(W.roleOf(m, '2'), 'editor');
   assert.equal(W.roleOf(m, '3'), 'viewer');
-  assert.equal(W.roleOf(m, '4'), null, 'no role');
+  assert.equal(W.roleOf(m, 'constructor'), null, 'no role, whatever the id');
   assert.equal(W.roleOf(m, null), null, 'nobody chosen');
   assert.equal(W.roleOf(m, '99'), null, 'a person that does not exist');
-  assert.equal(W.roleOf(m, 'constructor'), null);
   assert.equal(W.roleOf(m, '__proto__'), null);
 });
 
@@ -29,9 +31,9 @@ test('a folder with no role at all: everyone is an administrator, also with nobo
   for (const settings of [null, undefined, {}]) {
     const m = model(settings);
     assert.equal(W.hasRoles(m), false, String(settings));
-    for (const id of ['1', '4', null, '99']) assert.equal(W.roleOf(m, id), 'admin', String(id));
+    for (const id of ['1', 'constructor', null, '99']) assert.equal(W.roleOf(m, id), 'admin', String(id));
   }
-  const empty = model({}); empty.people = []; empty.person = new Map();
+  const empty = M.build([]);
   assert.deepEqual(W.actor(empty, null), { person: null, role: 'admin' }, 'an empty folder can be started');
 });
 
@@ -56,7 +58,7 @@ test('actor: the person kept in the browser only when the folder has that person
   const m = model(WITH_ROLES);
   assert.deepEqual(W.actor(m, '2'), { person: '2', role: 'editor' });
   for (const raw of [null, undefined, '', '99', 1, {}, 'constructor ', '1 ']) assert.deepEqual(W.actor(m, raw), { person: null, role: null }, String(raw));
-  assert.deepEqual(W.actor(m, 'constructor'), { person: null, role: null }, 'a key of every object is no person');
+  assert.deepEqual(W.actor(m, 'toString'), { person: null, role: null }, 'a key of every object is no person');
 });
 
 test('permissions: by role; nothing at all in a folder open for reading only, whatever the role (STO-0004)', () => {
