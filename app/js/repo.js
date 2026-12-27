@@ -127,6 +127,8 @@
           else if (IO.roleOf(p) !== 'ignore') paths.push(p);
         } else if (IO.FOLDERS.indexOf(p) >= 0) await walk(p, await s.list(p));
         else if (IO.kindOf(p) && (IO.kindOf(p).id === null)) problems.push({ level: 'error', file: p, where: '', message: 'is a folder, not a file' });
+        // "Tasks" for "tasks": a file system that ignores case would write into it what this reading never lists
+        else if (IO.FOLDERS.indexOf(p.toLowerCase()) >= 0) problems.push({ level: 'error', file: p, where: '', message: 'is the folder ' + p.toLowerCase() + ' written with other capitals, so what it holds is not read: rename it to ' + p.toLowerCase() });
         else if (dir) problems.push({ level: 'error', file: p, where: '', message: 'is a folder: the application reads no folder inside ' + dir + '/ but its own, so what it holds is left out' });
       }
     };
@@ -152,6 +154,7 @@
     if (!r) return null;
     var f = { text: null, size: r.size, lastModified: r.lastModified };
     if (role === 'report') { f.pathOnly = true; f.parsed = IO.pathFile(path); }
+    else if (r.notText) f.parsed = IO.notTextFile(path);
     else { f.text = r.text; f.parsed = IO.parseFile(path, r.text); }
     return f;
   };

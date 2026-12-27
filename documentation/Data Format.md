@@ -16,13 +16,15 @@ A complete folder that uses every field and relation is in [`example/`](../examp
     calendar.ics           a calendar for other programs, written only when asked for (milestone M6), never read
 ```
 
-`settings.toml` and `people.toml` are declared exactly as ContractMgr2 declares them and everything else is under `tasks/`, so one folder can serve both applications (LNK-0002). TABS ignores ContractMgr2's other files, hidden files (`.DS_Store`), other folders and other files at the top.
+`settings.toml` and `people.toml` are declared exactly as ContractMgr2 declares them and everything else is under `tasks/`, so one folder can serve both applications (LNK-0002). TABS ignores ContractMgr2's other files, hidden files (`.DS_Store`), other folders, other files at the top, and the temporary file Chrome or Edge keeps beside a file while writing it (`<name>.crswap`).
 
 Two things are reported and not read (see [Problems](#problems)): anything inside `tasks/` or `tasks/items/` that is not one of the files above, and a copy of `settings.toml`, `people.toml` or `tasks/tasks.toml`, such as `people (conflicted copy).toml`, `settings (1).toml` or `People.toml`.
 
+One file per task keeps each action to one file and each merge to one task. A folder of 5 000 tasks was measured to open in about one second and to be checked for changes in half a second (Chrome, on the browser's own file system; a network drive is slower).
+
 ## Rules of every file
 
-1. **Schema.** Every file starts with `schema = 1`. A file with another number was written by a newer version: it is not read, and never written.
+1. **Text and schema.** Every file is UTF-8 text (a byte order mark is accepted and not kept) and starts with `schema = 1`. A file with another number was written by a newer version: it is not read, and never written.
 2. **Ids.** An id is 1 to 40 lower-case letters, digits and hyphens, not starting with a hyphen (lower case because macOS and Windows do not tell `A1` from `a1` in file names). It never changes, is never reused and is never derived from a field a person can edit. A new id is `n`, then 9 base-36 digits of the moment of creation, then 5 random characters (`n0mbx2k4w1a7f3q`), so ids sort in the order the records were made. The id of a task is its file name and is not written inside the file.
 3. **Relations are stored on one side only**, and the other side is derived when the folder is read (`app/js/model.js`):
 
@@ -35,7 +37,8 @@ Two things are reported and not read (see [Problems](#problems)): anything insid
    | a person | `title` | the people who hold a title |
 
 4. **One action, one file.** A folder has no transactions. Completing a repeating task therefore moves the same file to its next date, and moving a task on the board changes only that task's `position`.
-5. **Types.**
+5. **One change, its own lines.** A change to one field changes only the lines of that field, and no line is rewritten by every save: a task's file keeps no moment of its last change (the file's own date tells it). Two people who change different fields of one task, each in a git clone, then get a clean merge, unless the two fields are on neighbouring lines.
+6. **Types.**
 
    | Type | Written | Example | In memory |
    |---|---|---|---|
@@ -50,16 +53,17 @@ Two things are reported and not read (see [Problems](#problems)): anything insid
    | texts | a list of strings | `tags = ["legal", "urgent"]` | the list |
 
    The reader also accepts a day written as `"2027-01-08"`, a time written as TOML's own `14:30:00`, and a moment with any zone or fractions of a second, which is converted to UTC and rounded down to the second. A moment without a zone is refused, because it is not clear when it was. Days and times are those of the organisation's time zone.
-6. **Canonical layout.** The writer always produces the same text for the same content, so that synchronisation and `git diff` show only what changed:
+7. **Canonical layout.** The writer always produces the same text for the same content, so that synchronisation and `git diff` show only what changed:
    - `schema = 1`, then the fields in the order of the tables below, then the tables, then the lists of tables, with a blank line between blocks;
    - empty fields are left out: empty text, no day, `false`, an empty list, and a choice equal to its default. Zero is a value and is written;
-   - lists of texts are sorted and without repeats (days of the week from Monday); lists of tables are sorted by id, completions by moment. The checklist alone keeps the order of the person;
+   - lists of texts are sorted and without repeats (days of the week from Monday); lists of tables are sorted by id, completions by moment, then by their due date and person. The checklist alone keeps the order of the person;
    - a text with a line break is written between `"""` lines, and its last line ends with a backslash so that the line break before the closing `"""` is not part of the text. Nothing is trimmed;
    - a required field is always written, even when it is empty, so that the record is not lost on the next read;
-   - the file ends with one line break and uses line feeds only.
-7. **Text survives exactly**: quotes, backslashes, line breaks of any kind, `#`, accents in composed or decomposed Unicode, emoji and control characters. Only half of a surrogate pair, which UTF-8 can't hold, becomes U+FFFD. Names and tags are compared with case, extra blanks and Unicode composition ignored, and stored as written.
-8. **The writer refuses what the reader would not read back**, with nothing written.
-9. **Hand edits** are welcome: keys and tables may be in any order. Comments do not survive the next save by the application.
+   - the file ends with one line break and uses line feeds only. Windows line endings are accepted when read, are not taken for part of a text, and become line feeds at the next save.
+8. **Text survives exactly**: quotes, backslashes, line breaks of any kind, `#`, accents in composed or decomposed Unicode, emoji and control characters. Only half of a surrogate pair, which UTF-8 can't hold, becomes U+FFFD. Names and tags are compared with case, extra blanks and Unicode composition ignored, and stored as written.
+9. **The writer refuses what the reader would not read back**, and a record with a property that is not a field, a key that is not valid or an id used twice in a list, with nothing written.
+10. **Other versions.** A field added by a later version is an unknown key to this one: the task is read and shown, its file is reported and not written until the application is updated, so the new value is never lost.
+11. **Hand edits** are welcome: keys and tables may be in any order. Comments do not survive the next save by the application.
 
 ## Problems
 
@@ -67,10 +71,12 @@ Everything read from the folder is untrusted. The reader never fails on a bad fi
 
 | Level | When | What happens |
 |---|---|---|
-| error | the file is not valid TOML (git's merge markers included); is empty; has no `schema` line, or another schema; has a day that is not in the calendar; has a name that is not an id; is larger than 5 MB; could not be read because another program holds it; is not a file of the application inside `tasks/`; is a copy of one of its files; a required field is missing; a value has the wrong type, format or range; a key is not a field; two entries of a list have the same id | what was not understood is left out (the field, the entry or the whole file). The file is **blocked**: the application does not write it until it is fixed, because writing it would lose what was left out |
+| error | the file is not UTF-8 text; is not valid TOML (git's merge markers included); is empty; has no `schema` line, or another schema; has a day that is not in the calendar; has a name that is not an id; is larger than 5 MB; could not be read because another program holds it; is not a file of the application inside `tasks/`; is a copy of one of its files; is a folder of the application written with other capitals (`Tasks`); a required field is missing; a value has the wrong type, format or range; a key is not a field; two entries of a list have the same id | what was not understood is left out (the field, the entry or the whole file). The file is **blocked**: the application does not write it until it is fixed, because writing it would lose what was left out |
 | warning | a rule is broken (too long, blank, a name or tag used twice, dates or a repetition that contradict each other, a link that is not one); a reference names something that does not exist; a task's file looks like a copy of another's | the value is kept as written and saved again as it is |
 
-A reference into a file that could not be read is not reported: that file is the problem to fix.
+At most 100 errors and 100 warnings are listed for one file, followed by how many more it has; the page shows at most 500 in all, errors first.
+
+A reference into a file that was not read whole (not at all, or with a part left out) is not reported: the error of that file is the problem to fix.
 
 ## settings.toml
 
@@ -155,20 +161,19 @@ One task.
 | `archived` | yes/no | hidden from the lists |
 | `created_at` | moment | |
 | `created_by` | id | a person; one since deleted is nobody, without a warning. The same for `done_by` and `by` |
-| `updated_at` | moment | the last change made by the application |
 | `done_at` | moment | only when `status` is done |
 | `done_by` | id | a person, only when `status` is done |
 | `notes` | text | plain text, with links written `[[kind:key]]` or `[[kind:key\|label]]`; HTML in it is shown as text |
 
-`repeat = { every = 2, unit = "weeks", weekdays = ["mon", "thu"] }`. With anything wrong in it, all of it is left out:
+`repeat = { every = 2, unit = "weeks", weekdays = ["mon", "thu"] }`. With anything wrong in it, all of it is left out. In memory a task that does not repeat has `repeat` null. Weeks start on Monday.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `every` | whole number, required, 1 to 999 | how many units between dates |
 | `unit` | choice, required | `days`, `weeks`, `months`, `years` |
-| `weekdays` | texts | with weeks only: `mon`, `tue`, `wed`, `thu`, `fri`, `sat`, `sun`; absent, the weekday of `due` |
-| `day` | whole number, 1 to 31 | with months and years only: the day of the month aimed at. A shorter month uses its last day, and `day` is what brings the 31st back after February; absent, the day of `due` |
-| `from` | choice | `due` (the default): the next date is counted from the due date; `done`: from the day it was completed |
+| `weekdays` | texts | with weeks counted from the due date only: `mon`, `tue`, `wed`, `thu`, `fri`, `sat`, `sun`; absent, the weekday of `due` |
+| `day` | whole number, 1 to 31 | with months and years counted from the due date only: the day of the month aimed at. A shorter month uses its last day, and `day` is what brings the 31st back after February; absent, the day of `due` |
+| `from` | choice | `due` (the default): the next date is counted from the due date; `done`: the next date is the day it was completed plus the interval |
 | `until` | day | the last day a date may fall on |
 
 Each `[[checklist]]`, in the order of the person:
@@ -224,4 +229,4 @@ due = 2026-12-31
 
 ## Positions
 
-A position is any whole number between -9007199254740991 and 9007199254740991. Lower comes first; equal positions, and records without one (which come last), are ordered by id. A record put between two others takes a number between theirs, so only its own file changes.
+A position is any whole number between -9007199254740991 and 9007199254740991. Lower comes first; equal positions, and records without one (which come last), are ordered by id. A record put between two others takes a number between theirs, so only its own file changes. When two neighbours leave no number free between them, the application gives new positions to as many neighbours as it needs, and their files change too.

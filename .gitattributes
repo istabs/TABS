@@ -1,0 +1,6 @@
+# The files of the example are compared byte for byte by the tests, and the fingerprint of the
+# application is that of its bytes: git must not give any of them Windows line endings.
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.woff2 binary

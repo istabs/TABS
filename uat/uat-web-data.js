@@ -30,7 +30,10 @@ window.UAT_DATA = {
           expected: "The header says 2 problems. The list names both files, says that bogus is not a field, and that people (1).toml looks like a copy of people.toml." },
         { id: "WEB-STO-007", title: "A folder of ContractMgr2",
           steps: ["Copy the example folder of ContractMgr2 to your computer", "Choose the copy as the data folder in TABS"],
-          expected: "Today says 0 tasks, 0 lists and 3 people, and no problem shows in the header." }
+          expected: "Today says 0 tasks, 0 lists and 3 people, and no problem shows in the header." },
+        { id: "WEB-STO-008", title: "A file in another encoding",
+          steps: ["In a copy of the example folder, open tasks/items/1.toml in a text editor, write ação in its title and save it with the encoding Windows 1252 or ISO 8859-1", "Choose that folder and press the problems link in the header", "Save the file again as UTF-8 and go back to the page"],
+          expected: "The list says that tasks/items/1.toml is not UTF-8 text. After saving it as UTF-8 the problem is gone." }
       ]
     },
     {

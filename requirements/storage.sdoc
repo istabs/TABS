@@ -129,9 +129,15 @@ TITLE: Problems in the folder are reported, not fatal
 STATEMENT: >>>
 The system shall read every file of the data folder that it can and report, with the file,
 the place and a message, what it could not. A file with an error (not valid TOML, a wrong
-type, an unknown key, a missing required field, a repeated id) is left out in part or whole
-and is not written until it is fixed. A broken rule is a warning and the value is kept as
-written. A file larger than the limit shall be refused without reading its text.
+type, an unknown key, a missing required field, a repeated id) is left out in part or
+whole and is not written until it is fixed. A broken rule is a warning and the value is
+kept as written. A reference into a file that was not read whole is not reported: the
+error of that file is. A file larger than the limit shall be refused without reading its
+text. A file that is not UTF-8 text shall be reported and left out whole, never read with
+replacement characters in place of its accents. Of one file at most 100 errors and 100
+warnings shall be listed, with how many more there are. A folder of the application whose name is written with other capitals (Tasks for
+tasks) shall be reported, because some file systems would write into it what the reading
+does not list.
 <<<
 
 [REQUIREMENT]
@@ -142,7 +148,8 @@ Any text a person writes shall be read back from the data folder exactly as it w
 written, including quotes, backslashes, line breaks of any kind (also at the end of the
 text), spaces at either end, the character #, accents in composed or decomposed Unicode,
 emoji and control characters. Only half of a surrogate pair, which can't be stored in
-UTF-8, shall become the replacement character.
+UTF-8, shall become the replacement character. Windows line endings given to a whole file
+by another program (such as git) are not part of its texts and shall not be added to them.
 <<<
 
 [REQUIREMENT]
@@ -174,6 +181,7 @@ a problem that blocks writing, a folder open for reading only) before it writes 
 and shall write nothing if any check fails. If a write fails after another succeeded, the
 system shall say which files were saved and which was not, and shall show what was saved.
 A file the failed write created and left empty shall be removed again (STO-0038).
+A file whose text was written is saved, even when its time can't be read right after it.
 <<<
 
 [REQUIREMENT]
@@ -210,7 +218,10 @@ The system shall refuse a save, writing nothing, when the text of any file it wo
 is larger than the limit of a file of the data folder (5 MB counted in UTF-8 bytes,
 STO-0014), and shall name that file and say how to make it smaller; a file of exactly the
 limit shall be written. It shall also refuse a value that is not one its field can hold (a
-day that does not exist, a number out of range, a choice that is not offered).
+day or a moment that does not exist, a number out of range, a choice that is not offered,
+something other than text in a text), a key that is not valid, the same id twice in a
+list, and a record with a property that is not a field of its file, instead of leaving
+that property out.
 <<<
 
 [REQUIREMENT]
@@ -232,7 +243,8 @@ A file of tasks/ or tasks/items/ that is not one of the application (such as a P
 beside the tasks), and a task file whose name is not an id, shall be reported from its
 name and size without its content being read or kept in memory. Changing such a file
 elsewhere shall not count as a change of the records. The calendar the application writes,
-tasks/calendar.ics, shall not be reported.
+tasks/calendar.ics, shall not be reported, nor the temporary file a browser keeps beside a
+file while it writes it (its name followed by .crswap).
 <<<
 
 [REQUIREMENT]

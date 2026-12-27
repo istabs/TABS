@@ -12,7 +12,6 @@ links = ["contract:1", "person:3", "task:2"]
 position = 1024
 created_at = 2026-12-14T10:00:00Z
 created_by = "1"
-updated_at = 2026-12-21T16:42:10Z
 notes = """
 Pontos a tratar:
 - preço "fechado" até 2027

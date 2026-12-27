@@ -54,7 +54,8 @@
       }
     });
 
-    function warn(file, at, message) { m.problems.push({ level: 'warning', file: file, where: at, message: message }); }
+    var found = IO.problemList(m.problems);
+    function warn(file, at, message) { found.add('warning', file, at, message); }
 
     var index = function (list) { var map = new Map(); list.forEach(function (r) { map.set(r.id, r); }); return map; };
     m.title = index(m.titles); m.person = index(m.people); m.list = index(m.lists); m.task = index(m.tasks);
@@ -64,6 +65,7 @@
     deriveTags(m, warn);
     checkLookups(m, warn);
     m.tasks.forEach(function (t) { checkTask(m, t, IO.pathOf('task', t.id), warn); });
+    found.close();
     return m;
   }
 
@@ -94,8 +96,9 @@
     function ref(id, target, file, at) {
       if (!id) return false;
       if (m[target].has(id)) return true;
-      // when the file that would hold it could not be read, that file is the problem to fix, not every reference to it
-      if (!m.unread.has(target === 'task' ? IO.pathOf('task', id) : target === 'list' ? IO.pathOf('lists') : 'people.toml')) warn(file, at, 'names ' + target + ' ' + id + ', which does not exist');
+      // when the file that would hold it was not read whole (not at all, or with a part left out), its error is the
+      // problem to fix, not every reference into it
+      if (!m.blocked.has(target === 'task' ? IO.pathOf('task', id) : target === 'list' ? IO.pathOf('lists') : 'people.toml')) warn(file, at, 'names ' + target + ' ' + id + ', which does not exist');
       return false;
     }
     m.people.forEach(function (p) {
@@ -160,7 +163,7 @@
     unique(m.titles, 'name', 'people.toml', 'titles', warn);
     unique(m.people, 'ref', 'people.toml', 'people', warn);
     unique(m.lists, 'name', IO.pathOf('lists'), 'lists', warn);
-    if (!m.unread.has('people.toml')) {
+    if (!m.blocked.has('people.toml')) {
       Object.keys(m.settings.roles).forEach(function (id) {
         if (!m.person.has(id)) warn('settings.toml', 'roles.' + id, 'names person ' + id + ', which does not exist');
       });
@@ -178,10 +181,11 @@
       ['done_at', 'done_by'].forEach(function (k) { if (t[k]) warn(file, k, 'is given but the task is not done'); });
     }
     var r = t.repeat;
-    if (r.unit) {
+    if (r) {
       if (r.from === 'due' && !t.due) warn(file, 'repeat', 'counts from the due date, and there is none');
-      if (r.weekdays.length && r.unit !== 'weeks') warn(file, 'repeat.weekdays', 'is used only when the unit is weeks');
-      if (r.day !== null && r.unit !== 'months' && r.unit !== 'years') warn(file, 'repeat.day', 'is used only when the unit is months or years');
+      // counted from the day of completion, the next date is that day plus the interval: there is no day to aim at
+      if (r.weekdays.length && (r.unit !== 'weeks' || r.from === 'done')) warn(file, 'repeat.weekdays', r.unit !== 'weeks' ? 'is used only when the unit is weeks' : 'is not used when the repetition counts from the completion');
+      if (r.day !== null && ((r.unit !== 'months' && r.unit !== 'years') || r.from === 'done')) warn(file, 'repeat.day', r.unit !== 'months' && r.unit !== 'years' ? 'is used only when the unit is months or years' : 'is not used when the repetition counts from the completion');
       if (r.until && t.due && t.due > r.until) warn(file, 'repeat.until', 'is before the due date');
     }
     t.reminders.forEach(function (x) {

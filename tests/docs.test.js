@@ -85,3 +85,15 @@ test('the requirements files have one blank line between requirements and end wi
     assert.ok(text.endsWith('\n'), f + ': no newline at the end');
   }
 });
+
+// StrictDoc refuses a source file with two line markers in a row ("Consecutive LineMarkers are not allowed") and the
+// export of the requirements then fails whole, with no test failing (Gate A).
+test('no source has two @relation markers of scope=line on consecutive lines', () => {
+  const sources = ['app', 'tests', 'tools'].flatMap((d) => walk(path.join(ROOT, d))).concat(['sw.js', 'serve.js'].map((f) => path.join(ROOT, f))).filter((f) => f.endsWith('.js'));
+  const twice = [];
+  for (const file of sources) {
+    const lines = read(file).split('\n');
+    lines.forEach((line, i) => { if (i && /@relation\([^)]*scope=line\)\s*$/.test(line) && /@relation\([^)]*scope=line\)\s*$/.test(lines[i - 1])) twice.push(path.relative(ROOT, file) + ':' + (i + 1)); });
+  }
+  assert.deepEqual(twice, []);
+});

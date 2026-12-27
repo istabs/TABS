@@ -9,7 +9,6 @@ tags = ["relatórios"]
 position = 3072
 created_at = 2026-12-14T10:00:00Z
 created_by = "1"
-updated_at = 2026-12-30T17:20:00Z
 
 [[checklist]]
 id = "c1"
