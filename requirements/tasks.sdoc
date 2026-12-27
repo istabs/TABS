@@ -359,6 +359,15 @@ today. A day of the month shall show at most 4 tasks and lead to its week for th
 <<<
 
 [REQUIREMENT]
+UID: CAL-0005
+TITLE: Week numbers
+STATEMENT: >>>
+The calendar shall show the number of the week, counted as ISO 8601 does (weeks from Monday,
+week 1 the one with the first Thursday of the year): beside each week of the month, and in
+the heading of the week view.
+<<<
+
+[REQUIREMENT]
 UID: LNK-0003
 TITLE: Links inside the notes
 STATEMENT: >>>

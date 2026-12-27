@@ -117,7 +117,10 @@ window.UAT_DATA = {
           expected: "Weeks start on Monday, today is marked, and the new tab shows the same days with the same filter." },
         { id: "WEB-CAL-003", title: "On a phone or a touch screen",
           steps: ["Open the demonstration on a touch screen, or make the window as narrow as a phone", "Open Board and Calendar and move a task with its arrows"],
-          expected: "The columns are one below the other, the calendar lists the days that have tasks, and nothing scrolls sideways." }
+          expected: "The columns are one below the other, the calendar lists the days that have tasks, and nothing scrolls sideways." },
+        { id: "WEB-CAL-004", title: "Week numbers",
+          steps: ["On Calendar go to January 2027", "Press Week, then ›", "Make the window as narrow as a phone and go back to Month"],
+          expected: "The month shows 53, 1, 2, 3 and 4 beside its weeks; the week view names its number in the heading; on the narrow window each week that has tasks is headed by its number." }
       ]
     },
     {

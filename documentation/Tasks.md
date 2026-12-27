@@ -61,6 +61,6 @@ What cannot be understood (a person or list that does not exist, a day such as 3
 
 The board has a column for each status; moving a task to **Done** completes it. A repeating task moved there goes back to *To do* on its next date. The order in a column is the one you give it, the same for everyone who uses the folder. With a filter, a task moves among the tasks shown. A column shows 100 tasks and leads to the others.
 
-The calendar shows each open and completed task on its due date, Monday first; moving it changes the due date (and a start date that would then be later). A repeating task shows on its current date only. A day of the month shows 4 tasks and leads to its week for the others.
+The calendar shows each open and completed task on its due date, Monday first; moving it changes the due date (and a start date that would then be later). A repeating task shows on its current date only. Weeks are numbered as ISO 8601 does: week 1 is the one with the first Thursday of the year. A day of the month shows 4 tasks and leads to its week for the others.
 
 Roles decide what the pages show; they do not protect the files.

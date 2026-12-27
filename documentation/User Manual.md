@@ -28,7 +28,7 @@ Tick the box beside a task to complete it; untick it to reopen it. A repeating t
 
 ## The calendar
 
-**Calendar** shows a month or a week. Drag a task to another day, or use its arrows **‹ ›** to move it one day (in the month they appear when you point at the task or reach it with the keyboard). Press the number of a day to add a task due on it. **Today** comes back to the present.
+**Calendar** shows a month or a week, with the week numbers (ISO 8601). Drag a task to another day, or use its arrows **‹ ›** to move it one day (in the month they appear when you point at the task or reach it with the keyboard). Press the number of a day to add a task due on it. **Today** comes back to the present.
 
 The board and the calendar have the filters of the list. As they are in the address, a view can be kept as a bookmark.
 

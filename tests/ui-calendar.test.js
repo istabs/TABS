@@ -4,11 +4,13 @@
 // @relation(CAL-0002, scope=file)
 // @relation(CAL-0003, scope=file)
 // @relation(CAL-0004, scope=file)
+// @relation(CAL-0005, scope=file)
 // @relation(UI-0036, scope=file)
 // @relation(SEC-0004, scope=file)
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const calendar = require('../app/js/ui/pages/calendar.js');
+const C = require('../app/js/domain/tasks/calendar.js');
 const { pages, clean, HOSTILE } = require('./pages.js');
 
 const open = (tasks, files) => pages({ calendar }, files, tasks);
@@ -28,8 +30,30 @@ test('the month of today when the address says none or nonsense; months and week
   assert.equal((v.html.match(/is-today/g) || []).length, 1);
   assert.equal(h1(p.open('#/calendar?month=2028-02').html), 'February 2028');
   const w = p.open('#/calendar?week=2027-01-07&month=2030-01').html;
-  assert.equal(h1(w), 'Week of 4 Jan 2027');
+  assert.equal(h1(w), 'Week 1, from 4 Jan 2027');
   assert.equal(days(w).length, 7);
+});
+
+test('week numbers as ISO 8601 counts them, at the turns of the years', () => {
+  const at = (d) => C.weekNumber(d);
+  assert.deepEqual(['2026-12-27', '2026-12-28', '2027-01-03', '2027-01-04'].map(at), [52, 53, 53, 1]);
+  assert.deepEqual(['2024-12-29', '2024-12-30', '2025-12-28', '2025-12-29'].map(at), [52, 1, 52, 1]);
+  assert.deepEqual(['0001-01-01', '9999-12-31'].map(at), [1, 52]);
+  for (const bad of ['', null, '2027-02-30', 'x']) assert.equal(at(bad), null, String(bad));
+});
+
+test('the month shows the number of each week, the week view in its heading; bare weeks are marked for a phone', async () => {
+  const p = await open({ a: due('2027-01-20') });
+  const numbers = (html) => (html.match(/aria-label="Week \d+"/g) || []).map((x) => +x.slice(17, -1));
+  const m = p.open('#/calendar').html;
+  assert.deepEqual(numbers(m), [53, 1, 2, 3, 4]);
+  assert.match(m, /<abbr title="Week">Wk<\/abbr>/);
+  assert.equal((m.match(/<tr class="bare">/g) || []).length, 3, 'not the week of today, nor the one with a task');
+  const w = p.open('#/calendar?week=2027-01-20').html;
+  assert.equal(h1(w), 'Week 3, from 18 Jan 2027');
+  assert.deepEqual(numbers(w), []);
+  assert.doesNotMatch(w, /week-number|class="bare"/);
+  assert.deepEqual(numbers(p.open('#/calendar?month=9999-12').html).length, 5);
 });
 
 test('before, after, today, and between month and week, keeping the filters', async () => {
@@ -50,7 +74,7 @@ test('the first and the last days a file can hold', async () => {
   assert.match(first, /id="earlier-a"[^>]* disabled/);
   assert.doesNotMatch(last, /The week after/);
   assert.match(last, /id="later-z"[^>]* disabled/);
-  assert.match(p.open('#/calendar?week=0001-01-01').html, /Week of 1 Jan 1</);
+  assert.match(p.open('#/calendar?week=0001-01-01').html, /Week 1, from 1 Jan 1</);
 });
 
 test('the tasks of a day: 4 in the month with a way to the others, all in the week; archived and undated ones never', async () => {
