@@ -10,6 +10,7 @@
 | [Data Format](Data%20Format.md) | know the files of the data folder |
 | [Gate A Review](Gate%20A%20Review.md) | know what the review of the data format changed, kept and left open |
 | [Gate B Review](Gate%20B%20Review.md) | know what the review of the write side changed, kept and left to later milestones |
+| [M8 Audit](M8%20Audit.md) | know what the security review and audit of version 0.3.0 found, and what is still to fix or decide |
 | [Tasks](Tasks.md) | know how a task works |
 | [Alerts](Alerts.md) | know which alerts reach you, and when |
 | [Shared Folder and Git](Shared%20Folder%20and%20Git.md) | work from several computers |
