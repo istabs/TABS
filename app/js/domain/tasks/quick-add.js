@@ -41,6 +41,13 @@
       .sort(function (a, b) { return (a.archived ? 1 : 0) - (b.archived ? 1 : 0) || U.compareIds(a.id, b.id); })[0] : undefined;
   }
 
+  // In how many folders there is a list of that name, archived ones too.
+  // @relation(TSK-0014, scope=function)
+  function folders(m, name) {
+    var key = N.name_key(name);
+    return new Set(m.lists.filter(function (l) { return N.name_key(l.name) === key; }).map(function (l) { return (m.folderOf && m.folderOf.list.get(l.id)) || ''; })).size;
+  }
+
   // The fields of the task and what was not understood: {title, priority, tags, assignee, list, due, due_time, start,
   // unknown: [{text, why}]}. `today` is the organisation's day (status.today).
   // @relation(TSK-0009, scope=function)
@@ -77,6 +84,8 @@
       } else if (mark === '^' && value) {
         var list = byName(m.lists, 'name', value);
         if (!list) return keep('is not a list of the folder');
+        // guessed wrong, the title would be read by who may not (TSK-0014)
+        if (folders(m, value) > 1) return keep('is a list in more than one folder');
         if (out.list) return keep('is a second list');
         out.list = list.id;
       } else if ((x = /^(due|start):(.*)$/i.exec(piece))) {

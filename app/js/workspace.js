@@ -11,6 +11,7 @@
  *                                   state 'open', 'read-only' or 'unavailable'; `reason` of the last: 'failed' (it
  *                                   can't be read), 'empty', 'own' (it is a data folder of its own) or 'clash' (it has a
  *                                   list of another folder); `shown`: its records are in the model
+ *   ws.move({id, from, to, data}, {seen, base})   a task to another folder, see below
  *   load, refresh, save, seen, saveCalendar, newId, instant, model, files, storage, readOnly   as those of Repo
  *
  * Each folder has a Repo of its own, unchanged: its conflicts, its files not understood and its absence are its own. A
@@ -357,6 +358,66 @@
       return R.RepoError('partial', written.join(', ') + ' saved, but ' + message, { paths: written.concat(code === 'partial' ? extra.paths : []), failed: extra.failed || (extra.paths || [])[0], cause: e });
     }
     return R.RepoError(code, message, extra);
+  };
+
+  // Moves a task: writes it as `c.data` in the folder c.to, reads it back, and only then removes it from c.from. What can
+  // be known beforehand is asked before the first write: both folders can be written, and the file is still what was read
+  // (`opts.seen`: what its form was drawn from). A conflict can only be reloaded: overwriting would be the end of a
+  // change nobody saw, with the file that held it.
+  // When it can't be removed the new copy is taken back, but only while the old file is seen to be there: a remove that
+  // failed after it was done would leave none. What can't be put right leaves both, which the model reports (STO-0050).
+  // @relation(TSK-0013, scope=function)
+  Workspace.prototype.move = function (c, opts) {
+    var base = (opts && opts.base) || this.model;
+    return this._serial(this._move.bind(this, c, opts || {}, base));
+  };
+  Workspace.prototype._move = async function (c, opts, base) {
+    var self = this, m = this.model, path = IO.pathOf('task', c.id);
+    if (base !== m) throw R.RepoError('stale', 'The data folder was read again or another change was saved while this one was being made, so nothing was written. Try again.');
+    if (!m.task.has(c.id) || M.folderOf(m, 'task', c.id) !== c.from || c.from === c.to) refuse('The task is not where it was to be moved from, so nothing was saved.');
+    this._usable(c.from); this._usable(c.to);
+    var from = this._repo(c.from), to = this._repo(c.to), old = M.place(m, c.from, path), fresh = M.place(m, c.to, path);
+    if (from.readOnly || to.readOnly) throw R.RepoError('read-only', 'The folder is open for reading only.');
+    guard(m, { kind: 'task', id: c.id, data: c.data }, c.to);
+    var known = from.files.get(path), now, before = to.files.get(path), why;
+    try { now = await from.storage.read(path, IO.MAX_FILE); } catch (e) {
+      throw R.RepoError('write', old + ' could not be read to check it before moving it, so nothing was saved: ' + reasonOf(e), { paths: [], failed: old, cause: e });
+    }
+    if (!now || now.text !== known.text || (opts.seen !== undefined && opts.seen !== known.text)) {
+      throw R.RepoError('conflict', old + ' was ' + (now ? 'changed' : 'deleted') + ' since it was read, so it was not moved. Reload to see it as it is, then move it again.',
+        { paths: [old], removed: now ? [] : [old], overwrite: false });
+    }
+    try {
+      try { await to.save([{ kind: 'task', id: c.id, data: c.data }]); } catch (e) {
+        var told = this._told(e, c.to, []);
+        if (told.code === 'conflict') told.overwrite = false;
+        throw told;
+      }
+      try {
+        var back = await to.storage.read(path, IO.MAX_FILE);
+        if (!back || back.text !== to.files.get(path).text) throw new Error('the new file does not read back as it was written');
+        await from.save([{ kind: 'task', id: c.id, remove: true }]);
+        return this._join();
+      } catch (e) { why = this._told(e, c.from, []); }
+      return await this._undo(c, from, to, before, old, fresh, why);
+    } finally { self._join(); }
+  };
+
+  // The task is in both folders and should be in the first: takes the new copy back, or says that both are there. The one
+  // case that ends well is the old file gone after all.
+  // @relation(TSK-0013, scope=function)
+  Workspace.prototype._undo = async function (c, from, to, before, old, fresh, why) {
+    var path = IO.pathOf('task', c.id), both = false, there = null, reason = reasonOf(why && why.cause || why); // what the storage said, once
+    try {
+      there = await from.storage.read(path, IO.MAX_FILE);
+      if (there) {
+        await to.save([before ? { kind: 'task', id: c.id, data: before.parsed.data } : { kind: 'task', id: c.id, remove: true }]);
+      } else if (!(await to.storage.read(path, 0))) await to.save([{ kind: 'task', id: c.id, data: c.data }], { force: true }); // in neither: written again
+    } catch (e) { both = true; }
+    if (!there && !both) { try { await from.refresh(); } catch (e) { /* the next reading sees it gone */ } return this._join(); }
+    if (!both) throw R.RepoError('write', old + ' could not be removed, so the task was not moved: ' + reason + '.', { paths: [], failed: old, cause: why });
+    throw R.RepoError('partial', 'The task was written as ' + fresh + ', but ' + old + ' could not be removed: ' + reason + '. It may now be in both folders: see Problems.',
+      { paths: [fresh], failed: old, cause: why });
   };
 
   // `folder`: which calendar, always said: that of a folder must have no task of a more restricted one, and here it is

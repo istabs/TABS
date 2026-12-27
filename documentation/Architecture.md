@@ -63,15 +63,16 @@ A static page: HTML, CSS and classic scripts in the namespace `TABS`, no build s
 
 ### Several folders as one (`app/js/workspace.js`, M9)
 
-Not used by the page yet: the services, the shell and the pages take it in rows 2 to 5 of M9 ([PLAN.md](../PLAN.md)).
+The services work over it, or over a plain `Repo`; the page does not use it yet: the shell, the alerts and the pages take it in rows 3 to 5 of M9 ([PLAN.md](../PLAN.md)).
 
 `Workspace` has the members of `Repo` and holds one `Repo` for the base and one for each restricted folder; `repo.js` is unchanged. One storage for all was rejected: `repo.js` treats a folder that is gone as everything gone, so a restricted folder that was disconnected would have closed the base.
 
 - **The joint model** is built by `model.js` from the files of every folder that can be used. The folder of a record is kept beside the records (`m.folderOf`), never in them: the writer refuses a property that is not a field.
 - **Names.** A file of a restricted folder is `<label>: <path>` in problems, `m.blocked`, `repo.files`, `hold`, `seen` and errors. Code asks `model.pathOf(m, kind, id)` and does not take that name apart. The label is the folder's name on one line, at most 60 characters, numbered when two are alike.
 - **States.** `folders()` gives `open`, `read-only` or `unavailable`, with a reason: `failed`, `empty` (it had files), `own` (it has `settings.toml` or `people.toml`), `clash` (a list id of another folder). A folder lost after it was read keeps what was read, and refuses writes. A folder failing never makes `load` or `refresh` fail; the base failing does, as before.
-- **One gate for what is written.** `save` refuses, before the first write, a list of another folder, a link to a task of another restricted folder and a new task whose list is not known; `saveCalendar` refuses when the folder is not said (SEC-0008). The services will explain the same rules to the person; the gate holds when one of them is wrong.
+- **One gate for what is written.** `save` refuses, before the first write, a list of another folder, a link to a task of another restricted folder and a new task whose list is not known; `saveCalendar` refuses when the folder is not said (SEC-0008). The services explain the same rules to the person; the gate holds when one of them is wrong.
 - **Changes of several folders** are written in order, one save for each run of the same folder. What each folder must allow is asked before the first; a refusal after a folder was written is `partial`.
+- **Moving a task** (`move({id, from, to, data}, {seen, base})`, TSK-0013), the one save that writes the same task in two folders. A folder has no transactions, so the order is what protects the task: the old file is compared with what was read, the new one is written and read back, and only then is the old one removed. If it can't be removed, the new one is taken back (or put back as it was, when a stopped move had left it), but only after the old one was seen to be still there; if both are gone it is written again. What can't be put right is `partial`: the task may be in both folders, never in none. A conflict never offers to overwrite. `_serial` keeps the queue on the object it is called on, so `move` is called on the workspace itself and never on an object made from it.
 - **Read only.** The browser does not say it beforehand: a write refused with `NotAllowedError` marks the folder until `retry`.
 
 ### The rules of tasks (`app/js/domain/tasks/`, M2)
@@ -95,11 +96,11 @@ A moment is always compared as UTC text to the second; a day is always that of t
 
 ### What a person does (`app/js/services/`, M3)
 
-The only code that writes. Each function is `(repo, actor, …)`, with `actor = {person, role}`, and returns what was saved. A field that is not given, or given as `undefined`, stays as it is. The saves of forms take one more argument, `seen`: the text `repo.seen(kind, id)` gave when the form was drawn, so that the save is compared with what the form showed and not with what was read since (STO-0045). A refusal throws and writes nothing: a `ServiceError`, whose `name` says the kind (`FormError` with the messages of each field, `Forbidden`, `NotFound`, `InUse` with the records in `blockers`, `Unreadable` with the files in `paths`, `ReadFailed`, `TaskError`, `SettingsError`), or a `RepoError` (`conflict`, `blocked`, `stale`, `write`…). The one exception to "writes nothing" is `partial`: a move on the board that renumbers neighbours writes the moved task first, and says which files were saved if the disk fails after it.
+The only code that writes. Each function is `(repo, actor, …)`, with `actor = {person, role}`, and returns what was saved. A field that is not given, or given as `undefined`, stays as it is. The saves of forms take one more argument, `seen`: the text `repo.seen(kind, id)` gave when the form was drawn, so that the save is compared with what the form showed and not with what was read since (STO-0045). A refusal throws and writes nothing: a `ServiceError`, whose `name` says the kind (`FormError` with the messages of each field, `Forbidden`, `NotFound`, `InUse` with the records in `blockers`, `Unreadable` with the files in `paths`, `ReadFailed`, `TaskError`, `SettingsError`), or a `RepoError` (`conflict`, `blocked`, `stale`, `write`…). The one exception to "writes nothing" is `partial`: a move on the board that renumbers neighbours writes the moved task first, and says which files were saved if the disk fails after it; and a move to another folder may leave the task in both.
 
 | File | Functions |
 |---|---|
-| `tasks.js` | `save_task`, `quick_add`, `complete_task`, `undo_complete`, `reopen_task`, `check_item`, `move_task`, `move_to_day`, `delete_task` |
+| `tasks.js` | `save_task`, `move_to_folder`, `remove_copy`, `quick_add`, `complete_task`, `undo_complete`, `reopen_task`, `check_item`, `move_task`, `move_to_day`, `delete_task` |
 | `lists.js` | `save_list`, `move_list`, `delete_list`, `save_defaults` |
 | `people.js` | `save_person`, `save_title`, `delete_person`, `delete_title` |
 | `settings.js` | `save_settings`, `set_roles` |
@@ -109,6 +110,12 @@ The only code that writes. Each function is `(repo, actor, …)`, with `actor = 
 - **Files not understood.** A list or a person is not deleted while a file that may name them can't be read whole. A task is: a link to a task that is gone is only a warning.
 - **Undoing a completion** needs what `complete_task` or `move_task` returned in `undo`: the text of the task's file before and after. The page keeps it, so it ends when the page closes; it is refused once the task has changed, and what it gives back is read as any file of the folder is before it is written.
 - **Overwriting after a conflict.** The page runs the same service again on a repository whose saves are forced, only when the conflict says `overwrite: true`. A move on the board reads its neighbours again first, so "overwrite" there concerns the task moved and no other.
+- **Several folders (M9).** The services take paths from `model.pathOf` and `fileOf`, so they are the same for one folder and for many.
+  - *Where a task is kept:* the folder said (`fields.folder`), else that of the list chosen, else where it is; a new one, the base. When that changes, `save_task` checks every field and then refuses with the name `Moving` and `error.move = {from, to}`; the page asks, and calls again with `fields.move` equal to `to`. That is a question, not an error.
+  - *Links:* a link given, and in a move also those the task has, may name only its own folder or the base; a task linked from outside the restricted folder it would go to is `InUse`.
+  - *A task in two folders:* it can't be deleted, and is moved only onto a copy that says the same. `remove_copy` removes the other copy, unless a field but the list and the position differs.
+  - *Lists and calendars* are of a folder: `fields.folder` for a new list, the last argument of `save_calendar`. A file not understood holds back a list or the calendar of its own folder only; a person, in any folder, and also while one is unavailable (`C.needFolders`).
+  - *Quick add* refuses a list it does not understand while a restricted folder is attached, unavailable ones too, and returns `folder` for the page to say. A tag is spelled as the base and the task's own folder spell it.
 - **`next.skipped`** says how many dates of a repetition were passed over; `quick_add` returns `unknown`, what it did not understand. The pages must show both.
 
 ### Alerts (`app/js/`, M6)

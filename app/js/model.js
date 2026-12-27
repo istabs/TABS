@@ -49,6 +49,15 @@
     return place(m, kind === 'lists' ? id || '' : '', IO.pathOf(kind));
   }
 
+  // The other way: {folder, path} of the name of a file in the model. Of two labels it may begin with, the longer.
+  function fileOf(m, name) {
+    var found = { folder: '', path: name }, longest = 0;
+    m.labels.forEach(function (label, key) {
+      if (label.length >= longest && name.indexOf(label + ': ') === 0) { longest = label.length; found = { folder: key, path: name.slice(label.length + 2) }; }
+    });
+    return found;
+  }
+
   // The model of the files read by toml-io.parseFile (any order). Files that could not be read are skipped; their
   // problems are kept. `folders`: the restricted folders, [{key, label}], in the order they come after the base; a file
   // of one has its key in `folder`.
@@ -273,5 +282,5 @@
     if (copy && m.task.has(copy[1]) && folderOf(m, 'task', copy[1]) === folderOf(m, 'task', t.id)) warn(file, '', 'looks like a copy of ' + pathOf(m, 'task', copy[1]) + ', such as a synchronisation client leaves: compare the two, then remove the one that is not needed');
   }
 
-  return { build: build, place: place, folderOf: folderOf, pathOf: pathOf, emptySettings: emptySettings, LINK_KINDS: LINK_KINDS, REMIND_AT: REMIND_AT };
+  return { build: build, place: place, folderOf: folderOf, pathOf: pathOf, fileOf: fileOf, emptySettings: emptySettings, LINK_KINDS: LINK_KINDS, REMIND_AT: REMIND_AT };
 });

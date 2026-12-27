@@ -487,5 +487,56 @@ TITLE: Links between folders
 STATEMENT: >>>
 A task may link to tasks of its own folder and of the base. A link to a task of another
 restricted folder, and a list of another folder, that a file gives shall be reported as a
-warning that names that folder, and kept.
+warning that names that folder, and kept. The system shall not add one.
+<<<
+
+[REQUIREMENT]
+UID: TSK-0013
+TITLE: Moving a task to another folder
+STATEMENT: >>>
+An administrator or an editor shall move a task between the base and a restricted folder, or
+between two restricted ones, by choosing a list of the other folder or that folder with no
+list, with the other changes of the same save. It shall be done only once the person agreed to
+who will be able to open the task, with every field checked before. It shall be refused when
+either folder cannot be written, when the task was changed or deleted since it was read, or
+when a link of the task, or to it, would no longer be open to who reads it. The task keeps its
+id. The new file shall be written and read back before the old one is removed; when that one
+cannot be removed the new one shall be taken back, and when neither can be, both stay and it is
+said. At no moment shall the task be in no folder.
+<<<
+
+[REQUIREMENT]
+UID: TSK-0014
+TITLE: A task from one line with restricted folders
+STATEMENT: >>>
+While a restricted folder is attached, also one that is unavailable, a task from one line
+(TSK-0009) that names a list that does not exist, that is in more than one folder or that is a
+second one shall not be added, and the refusal shall name it and the folder the task would have
+gone to. What is added shall be said with its folder.
+<<<
+
+[REQUIREMENT]
+UID: LST-0004
+TITLE: The lists of each folder
+STATEMENT: >>>
+Each folder shall have its own lists, in its own file: a name is of one list of the folder, a
+list is ordered among those of its folder, and saving one writes that file only. A new list is
+of the folder chosen, or of the base. A file that is not understood holds back deleting a list
+of its own folder only.
+<<<
+
+[REQUIREMENT]
+UID: ALR-0013
+TITLE: The calendar file of each folder
+STATEMENT: >>>
+The calendar file kept in a folder shall have the tasks of that folder and of no other. The one
+to download shall have those of every folder.
+<<<
+
+[REQUIREMENT]
+UID: PPL-0003
+TITLE: Deleting a person while a folder is unavailable
+STATEMENT: >>>
+A person shall not be deleted while a restricted folder attached is unavailable, as a task there
+may name them; the refusal shall name the folder.
 <<<

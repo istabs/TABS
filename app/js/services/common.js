@@ -12,15 +12,17 @@
 (function (root, factory) {
   var node = typeof module === 'object' && module.exports;
   var api = factory(node ? require('../util.js') : root.TABS.util, node ? require('../domain/days.js') : root.TABS.days,
-    node ? require('../domain/names.js') : root.TABS.names, node ? require('../toml-io.js') : root.TABS.tomlIo);
+    node ? require('../domain/names.js') : root.TABS.names, node ? require('../toml-io.js') : root.TABS.tomlIo,
+    node ? require('../model.js') : root.TABS.model);
   if (node) module.exports = api;
   else ((root.TABS = root.TABS || {}).services = root.TABS.services || {}).common = api;
-})(typeof self !== 'undefined' ? self : globalThis, function (U, D, N, IO) {
+})(typeof self !== 'undefined' ? self : globalThis, function (U, D, N, IO, M) {
   'use strict';
 
   // `extra.name`: the kind of refusal (FormError, NotFound, Forbidden, InUse, Unreadable, ReadFailed, TaskError,
   // SettingsError); `extra.blockers`: the records that caused it; `extra.errors`: {field: [message]} for a form;
-  // `extra.paths`: the files that caused it (Unreadable).
+  // `extra.paths`: the files that caused it (Unreadable); `extra.move`: {from, to}, the folders of a task that would go
+  // from one to the other (Moving: a question for the person, services/tasks.js).
   function ServiceError(message, extra) {
     extra = extra || {};
     var e = new Error(message);
@@ -28,6 +30,7 @@
     e.blockers = extra.blockers || [];
     e.errors = extra.errors || {};
     e.paths = extra.paths || [];
+    if (extra.move) e.move = extra.move;
     Object.setPrototypeOf(e, ServiceError.prototype);
     return e;
   }
@@ -106,7 +109,7 @@
   // @relation(STO-0043, scope=function)
   function lookup(repo, m, kind, id, what) {
     var r = typeof id === 'string' ? m[kind].get(id) : undefined;
-    if (!r && unknown(m, kind, id)) waitFor(repo, m, [holder(kind, id)], 'That ' + what + " can't be changed", function () { return 'what it holds is not known'; });
+    if (!r && unknown(m, kind, id)) waitFor(repo, m, [heldBy(m, kind, id)], 'That ' + what + " can't be changed", function () { return 'what it holds is not known'; });
     if (!r) throw ServiceError('That ' + what + ' no longer exists.', { name: 'NotFound' });
     return r;
   }
@@ -115,10 +118,11 @@
 
   // What a save gives the repository when its form kept the text it was drawn from (repo.seen): see STO-0045.
   // @relation(STO-0045, scope=function)
-  function seenOf(kind, id, seen) {
+  // `m`: the model, for a task and for a file of lists, whose folder may not be the base (`id`: the folder of the latter).
+  function seenOf(kind, id, seen, m) {
     if (seen === undefined) return undefined;
     var o = { seen: {} };
-    o.seen[IO.pathOf(kind, id)] = seen;
+    o.seen[m ? M.pathOf(m, kind, id) : IO.pathOf(kind, id)] = seen;
     return o;
   }
 
@@ -242,6 +246,7 @@
   function stateOf(repo, m, path) {
     var f = repo && repo.files && typeof repo.files.get === 'function' ? repo.files.get(path) : null;
     if (f && f.unreadable) return 'busy';
+    if (Array.from(m.twins.values()).some(function (l) { return l.some(function (x) { return x.path === path; }); })) return 'twice';
     return m.unread.has(path) ? 'unread' : 'partly';
   }
 
@@ -251,9 +256,9 @@
     return items.length === 1 ? items[0] : items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1];
   }
 
-  var STATES = ['unread', 'partly', 'busy'];
+  var STATES = ['unread', 'partly', 'twice', 'busy'];
   var STATE = { unread: ['is not understood', 'are not understood'], partly: ['is only partly understood', 'are only partly understood'],
-    busy: ['could not be read just now', 'could not be read just now'] };
+    twice: ['is a second copy of a task', 'are second copies of tasks'], busy: ['could not be read just now', 'could not be read just now'] };
   var IN_USE = 'another program, such as a synchronisation client, may be using ';
 
   // Refuses `what` while any of `paths` (blocked files) is not fully known: "<head> while <files> <state>: <why>.
@@ -263,7 +268,7 @@
   function waitFor(repo, m, paths, head, why) {
     paths = Array.from(new Set(paths)).sort();
     if (!paths.length) return;
-    var groups = { unread: [], partly: [], busy: [] };
+    var groups = { unread: [], partly: [], twice: [], busy: [] };
     paths.forEach(function (p) { groups[stateOf(repo, m, p)].push(p); });
     var used = STATES.filter(function (k) { return groups[k].length; });
     var parts = used.map(function (k) { return listOf(groups[k]) + ' ' + STATE[k][groups[k].length === 1 ? 0 : 1]; });
@@ -273,6 +278,7 @@
       advice = {
         unread: 'Fix or remove ' + (one ? 'that file' : 'those files') + ' first.',
         partly: 'Fix ' + (one ? 'that file first: its' : 'those files first: their') + ' problems say what is wrong.',
+        twice: 'Remove the ' + (one ? 'copy' : 'copies') + ' not needed first: Problems says which.',
         busy: 'Try again in a moment: ' + IN_USE + (one ? 'it.' : 'them.')
       }[used[0]];
     } else {
@@ -281,6 +287,7 @@
         return {
           unread: 'fix or remove ' + which + ' not understood',
           partly: 'fix ' + which + ' only partly understood (' + (single ? 'its' : 'their') + ' problems say what is wrong)',
+          twice: 'remove ' + which + ' not needed of a task in two folders',
           busy: 'try again in a moment for ' + which + ' that could not be read: ' + IN_USE + (single ? 'it' : 'them')
         }[k];
       });
@@ -293,32 +300,50 @@
   // The blocked files of the model (unread ones included) that hold records of one of `kinds` (toml-io's kinds:
   // 'task', 'settings'...), but `except`. A file that is no record (a PDF kept in tasks/, a copy of
   // settings.toml at the top) holds none.
-  function blockedFiles(m, kinds, except) {
+  // `folder`: only those of that folder.
+  function blockedFiles(m, kinds, except, folder) {
     return Array.from(m.blocked).filter(function (p) {
-      var what = IO.kindOf(p);
-      return p !== except && !!what && kinds.indexOf(what.kind) >= 0;
+      var file = M.fileOf(m, p), what = IO.kindOf(file.path);
+      return p !== except && !!what && kinds.indexOf(what.kind) >= 0 && (folder === undefined || folder === file.folder);
     }).sort();
   }
 
   // Is `path` a file a record is read from (not a copy of one, whose name is no id)?
-  function isRecord(path) { var k = IO.kindOf(path); return !!k && (k.id === null || U.isId(k.id)); }
+  function isRecord(m, path) { var k = IO.kindOf(M.fileOf(m, path).path); return !!k && (k.id === null || U.isId(k.id)); }
 
   // A record is deleted only when nothing uses it. A file that may use it and is not fully known (not understood,
   // read with a field left out, or in use by another program for now) may name it, so the delete waits for it
   // (STO-0022). `kinds`: the kinds of file that can refer to the one deleted.
   // @relation(STO-0022, scope=function)
-  function needReadable(repo, m, kinds, label, except) {
-    waitFor(repo, m, blockedFiles(m, kinds, except), label + " can't be deleted", function (n) { return n === 1 ? 'it may use it' : 'they may use it'; });
+  function needReadable(repo, m, kinds, label, except, folder) {
+    waitFor(repo, m, blockedFiles(m, kinds, except, folder), label + " can't be deleted", function (n) { return n === 1 ? 'it may use it' : 'they may use it'; });
+  }
+
+  // A folder by the words a person is told it with.
+  function folderLabel(m, folder) { return folder ? 'the restricted folder “' + m.labels.get(folder) + '”' : 'the base folder'; }
+
+  // Refuses to delete what a task of a restricted folder may use while that folder is unavailable (STO-0049).
+  // @relation(PPL-0003, scope=function)
+  function needFolders(repo, label) {
+    var away = (repo.folders ? repo.folders() : []).filter(function (f) { return f.state === 'unavailable'; });
+    if (!away.length) return;
+    throw ServiceError(label + " can't be deleted while " + listOf(away.map(function (f) { return 'the restricted folder “' + f.label + '”'; })) + (away.length === 1 ? ' is' : ' are') +
+      ' unavailable: a task there may use it. Try again when ' + (away.length === 1 ? 'it is' : 'they are') + ' back.', { name: 'Unreadable' });
   }
 
   // Whether a link to record `id` of `kind` (person, title, list, task) can't be checked now: the model does not have it
   // and the file that would hold it is blocked, so it may be there all the same (STO-0023).
   // @relation(STO-0023, scope=function)
-  var HOLDER = { person: 'people', title: 'people', list: 'lists' };
-  function holder(kind, id) { return HOLDER[kind] ? IO.pathOf(HOLDER[kind]) : IO.pathOf(kind, id); }
+  var HOLDER = { person: 'people', title: 'people' };
+  // The files that may hold it: for a list, the file of lists of every folder.
+  function holders(m, kind, id) {
+    if (kind === 'list') return [''].concat(m.folders.map(function (f) { return f.key; })).map(function (f) { return M.pathOf(m, 'lists', f); });
+    return [HOLDER[kind] ? IO.pathOf(HOLDER[kind]) : M.pathOf(m, kind, id)];
+  }
+  function heldBy(m, kind, id) { return holders(m, kind, id).filter(function (p) { return m.blocked.has(p); })[0]; }
   function unknown(m, kind, id) {
     if (typeof id !== 'string' || !U.isId(id) || m[kind].has(id)) return false;
-    return m.blocked.has(holder(kind, id));
+    return heldBy(m, kind, id) !== undefined;
   }
 
   // A link to a record of `kind`: its id, or null. The link the record holds, sent back unchanged, is kept as written
@@ -337,5 +362,5 @@
   return { ServiceError: ServiceError, need: need, MESSAGES: MESSAGES, charField: charField, cleanName: cleanName, sameName: sameName,
     uniqueName: uniqueName, formError: formError, count: count, has: has, given: given, field: field, lookup: lookup, existing: existing, seenOf: seenOf, unchanged: unchanged, form: form, text: text,
     blank: blank, date: date, time: time, int: int, bool: bool, oneOf: oneOf, personLabel: personLabel, actorId: actorId, current: current,
-    reread: reread, waitFor: waitFor, blockedFiles: blockedFiles, isRecord: isRecord, needReadable: needReadable, unknown: unknown, link: link };
+    reread: reread, waitFor: waitFor, blockedFiles: blockedFiles, isRecord: isRecord, needReadable: needReadable, needFolders: needFolders, folderLabel: folderLabel, unknown: unknown, link: link };
 });
