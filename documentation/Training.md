@@ -1,6 +1,16 @@
 # Training
 
-Five modules.
+Seven modules. Modules 1 to 3 are for everyone who will use TABS; the others as the role needs.
+
+| Module | For | Time |
+|---|---|---|
+| 1 Open and install | everyone | 10 minutes |
+| 2 The files of a folder | who looks after the folder | 20 minutes |
+| 3 Plan a week of work | everyone | 20 minutes |
+| 4 The board and the calendar | everyone | 15 minutes |
+| 5 Be reminded | everyone | 15 minutes |
+| 6 People, roles and links | administrators | 20 minutes |
+| 7 Work together | teams sharing a folder | 20 minutes |
 
 ## Module 1: Open and install
 
@@ -70,3 +80,34 @@ Five modules.
 5. Under **Calendar file** press **Download** and open the file with your calendar program.
 
 **Expected result:** the notification of step 2 has the title of the task; in step 3 the bell has no number and the task is put off by ten minutes; the calendar of step 5 has the open tasks with a due date.
+
+## Module 6: People, roles and links
+
+**Objective:** say who can do what, assign work and link records.
+
+**For:** whoever administers a folder. **Needs:** module 3; the demonstration is enough. It starts as an administrator.
+
+1. In **Settings** → **Titles**, add a title; in **People**, add a person with a **Ref** `ZZZ` and that title.
+2. In **Settings**, under **Roles**, give the new person *Viewer* and press **Save roles**.
+3. Choose the new person in **Who am I?** and open **Tasks** and a task.
+4. Choose an administrator again. Under **Roles**, try to make that only administrator a *Viewer*.
+5. Open a task, press **Edit**, write `[[person:ZZZ|the new colleague]]` in **Notes** and `task:3` in **Links**, save and follow both links.
+6. Under **People**, press the person's reference and then **Delete**.
+
+**Expected result:** step 3 shows no box to add a task, no Edit and no Delete; step 4 is refused (a folder keeps an administrator); step 5 opens the person and the task; step 6 is refused and says what holds the person.
+
+## Module 7: Work together
+
+**Objective:** see what happens when two people change the same folder.
+
+**For:** a team sharing a folder. **Needs:** module 3, a copy of the `example` folder, two windows of TABS and a text editor.
+
+1. Open the copy in two windows. Change a task's title in one; watch the other, without clicking it, for a minute.
+2. In the first window, open a task and press **Edit**; in the second, change the same task and save. Now save in the first.
+3. Press **Reload**, then **Put back what I typed**, and save.
+4. In the text editor, add a line `<<<<<<< HEAD` and a line `>>>>>>> other` inside the notes of one task file, save, and open the problems.
+5. Remove the two lines and save.
+
+**Expected result:** step 1 shows the new title and says the folder changed; step 2 asks before writing; step 3 keeps the other person's change and yours; step 4 leaves that task out and names the file and the line; after step 5 it is back.
+
+See [Shared Folder and Git](Shared%20Folder%20and%20Git.md).

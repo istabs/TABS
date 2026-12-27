@@ -1,57 +1,146 @@
 # User Manual
 
-This version shows and changes tasks, lists, tags, people and settings in a data folder, with a board and a calendar, reminds of them, and reports what is wrong in the folder.
+TABS keeps your tasks as text files in a folder you choose. There is no account and no server: whoever has the folder has the tasks. This manual is for the people who use it; to set it up, see [Installation](Installation.md).
+
+- [Start](#start)
+- [The header](#the-header)
+- [Who am I?](#who-am-i)
+- [Adding a task](#adding-a-task)
+- [The lists of tasks](#the-lists-of-tasks)
+- [A task](#a-task)
+- [Tasks that repeat](#tasks-that-repeat)
+- [Links between records](#links-between-records)
+- [The board](#the-board)
+- [The calendar](#the-calendar)
+- [Alerts](#alerts)
+- [Lists, tags, people and settings](#lists-tags-people-and-settings)
+- [Working with others](#working-with-others)
+- [Problems](#problems)
+- [What TABS does not do](#what-tabs-does-not-do)
 
 ## Start
 
-Open the application and press **Choose a folder…** (Chrome or Edge ask to allow the changes). The browser remembers the folder and offers **Reopen folder** next time, at the same address only: opened from another address (or by double click), TABS does not know it, and any other application served from this same address could reach it. In Safari or Firefox, **Open a folder (read only)…** shows a folder without changing it.
+Open the application and press **Choose a folder…**. Chrome or Edge ask you to allow the changes. An empty folder is fine: TABS writes what it needs as you go.
+
+Next time, the browser offers **Reopen folder** with its name, or opens it at once if you kept the permission. This holds for the same address only: opened from another address (or by double click), TABS does not know the folder, and any other application served from the same address could reach it.
+
+In Safari or Firefox, **Open a folder (read only)…** shows a folder without changing it.
 
 **Try it with the example data** opens a demonstration in memory: nothing is saved, and reloading starts again. Its dates are always around today, and it starts as an administrator of the example.
 
 A folder of ContractMgr2 can be opened too: TABS uses its people and settings and leaves its other files alone.
 
+**Settings** → **Close this folder**, at the bottom, goes back to the start page.
+
+## The header
+
+The name TABS leads to Today. Beside it are the version and the name of your organisation, or of the folder. The entries are **Today**, **Upcoming**, **Tasks**, **Board**, **Calendar** and **Settings**. At the right are the bell, the choice of theme (light, dark or the system's) and **Who am I?**.
+
+The number beside **Today** is how many open tasks are overdue or due today: yours and those of nobody. It turns red when one is overdue.
+
+## Who am I?
+
+Choose yourself at the right of the header. TABS then knows which tasks are yours, signs what you add and complete, and shows what your role allows.
+
+| Role | May |
+|---|---|
+| Viewer | read |
+| Editor | also add, change and complete tasks, and add and change lists, people and titles |
+| Administrator | also delete lists, people and titles, and change the organisation, the reminder defaults and the roles |
+
+In a folder that gives no roles, everyone is an administrator. A person without a role in a folder that gives some is a viewer.
+
+The choice is kept in this browser, for this folder. **It is not a sign-in**: whoever can write the folder can change its files.
+
 ## Adding a task
 
-Type it in the box above any list of tasks and press Enter: `Send the minutes !high #meeting ^Work due:tomorrow 14:00` (the words are explained in [Tasks](Tasks.md)). What TABS does not understand stays in the title, and it says so. **New task…** opens the form with every field.
+Type it in the box above any list of tasks and press Enter:
 
-## Today, Upcoming, Overdue, Tasks and Done
+`Send the minutes !high #meeting ^Work due:tomorrow 14:00`
 
-Tick the box beside a task to complete it; untick it to reopen it. A repeating task moves to its next date, and the message that confirms it offers **Undo**.
+| Write | For |
+|---|---|
+| `!low` `!medium` `!high` `!urgent` | the priority |
+| `#tag` | a tag |
+| `@ref` | the person, by their reference |
+| `^list` | the list |
+| `due:` `start:` | a day: `2027-01-05`, `today`, `tomorrow`, `mon` to `sun`, `+3d`, `+2w` |
+| a time after `due:` | the time it is due |
 
-**Today** and **Upcoming** are grouped by date. **Show everyone's** adds the tasks of other people. **Tasks** lists every task with search, filters, sorting and groups.
+What TABS does not understand stays in the title, and it says so. [Tasks](Tasks.md) has the full rules. **New task…** opens the form with every field.
+
+## The lists of tasks
+
+- **Today** holds what is overdue and due today; **Upcoming** what is due later. Both are grouped by date and show your tasks and those of nobody; **Show everyone's** adds the rest.
+- **Tasks** lists every task, with search, filters, sorting and groups. Search looks in titles, notes, tags and checklists. All of it is in the address, so a view can be kept as a bookmark.
+- **Done** (a link on **Tasks**) holds what was completed. Overdue tasks alone are at the address ending `#/overdue`.
+- Archived tasks are hidden unless you tick **Archived** and press **Filter**.
+
+Tick the box beside a task to complete it; untick it to reopen it. The message that confirms a completion offers **Undo** for a few seconds. If a task changed since the page showed it, ticking it does nothing: TABS says so and shows it as it is now.
 
 **Open as** chooses what happens when you press a task's title: a page of its own, or a panel beside the list. The choice is kept in this browser.
 
+## A task
+
+Its page shows everything about it. There you can tick the lines of its checklist, and **Edit**, **Archive** or **Delete** it. A task that others link to cannot be deleted: archive it, or remove the links first.
+
+In the form, a title is the only field needed.
+
+- **Checklist:** one line each. **Add a line** gives another; a line left empty is removed.
+- **Reminders:** so long before the due moment (the task needs a due date), or at a moment you choose. A row left empty is ignored.
+- **Tags:** separated by commas.
+
+## Tasks that repeat
+
+In the form, under **Repeats**, write how often in **Every** and choose days, weeks, months or years. Leave **Every** empty for a task that happens once.
+
+- **Counted from the due date** (the usual): every Monday, the 31st of each month. Completing late moves the task to the first date still to come, and the message says how many dates were passed over.
+- **Counted from the day it is completed**: "ten days after the last time I did it".
+- For weeks you can choose the weekdays. For months and years, **On day** fixes the day of the month; a shorter month uses its last day.
+- **Until** ends the repetition. When no date is left, the task is done.
+
+Completing a repeating task moves the same task to its next date: the checklist is cleared, the start date and the fixed reminders move with it, and the page of the task keeps the **Past completions**. **Undo** puts back the old date.
+
+## Links between records
+
+In the form's **Links**, write `task:3 person:2 contract:12`. In **Notes**, `[[task:3]]` or `[[person:CSA|Carla]]` becomes a link: a person is named by their reference, the others by id. TABS follows links to tasks and people. Contracts, tenders, suppliers and scopes are ContractMgr2's records and show as text.
+
 ## The board
 
-**Board** has a column for each status. Drag a card to another column, or up and down in its own. The arrows on each card do the same with the keyboard or on a phone. A task put in **Done** is completed, and the message offers **Undo**.
+**Board** has a column for each status: To do, Doing, Waiting, Done. Drag a card to another column, or up and down in its own. The arrows on each card do the same with the keyboard or on a phone. A task put in **Done** is completed, and the message offers **Undo**. The order in a column is the same for everyone who uses the folder.
 
 ## The calendar
 
-**Calendar** shows a month or a week, with the week numbers (ISO 8601). Drag a task to another day, or use its arrows **‹ ›** to move it one day (in the month they appear when you point at the task or reach it with the keyboard). Press the number of a day to add a task due on it. **Today** comes back to the present.
+**Calendar** shows a month or a week, with the week numbers (ISO 8601), weeks starting on Monday. Drag a task to another day, or use its arrows **‹ ›** to move it one day (in the month they appear when you point at the task or reach it with the keyboard). Press the number of a day to add a task due on it. **Today** comes back to the present.
 
-The board and the calendar have the filters of the list. As they are in the address, a view can be kept as a bookmark.
+The board and the calendar have the filters of the list.
 
-## A task
+## Alerts
 
-Its page shows everything about it. There you can tick the lines of its checklist, and **Edit**, **Archive** or **Delete** it.
+The bell leads to **Alerts**. The number beside it is how many reminders wait for you; the tab's title starts with it too.
 
-In the form:
+- When a reminder comes due, a message shows in the page. To get it also while TABS is behind other windows, press **Allow notifications…** on that page.
+- Each one that waits can be put off for **10 min**, **1 hour** or until **Tomorrow**, or dismissed. Completing the task removes it.
+- **On this device** chooses whose tasks remind you, and a reminder for tasks that have none.
+- With TABS closed, only a calendar file is certain to remind you: **Download** it there and import it into your calendar program.
 
-- **Repeats:** write how often in **Every** and choose days, weeks, months or years. Leave it empty for a task that happens once.
-- **Checklist:** one line each. **Add a line** gives another; a line left empty is removed.
-- **Reminders:** so long before the due moment (the task needs a due date), or at a moment you choose. A row left empty is ignored. How they reach you is under [Alerts](#alerts).
-- **Links:** `task:3 person:2 contract:12`. In **Notes**, `[[task:3]]` or `[[person:CSA|Carla]]` becomes a link.
+A task added after the moment its reminder would have come does not remind, and a hidden window does not read what others change meanwhile. [Alerts](Alerts.md) says which reminders you get and how punctual they are.
 
-## Lists, tags and people
+## Lists, tags, people and settings
 
-**Tasks** → **Lists and tags** (also under **Settings**) shows the lists with their open tasks. The arrows change their order. A list with tasks in it cannot be deleted: archive it instead. The tags in use are listed below; a tag exists while a task has it.
+**Tasks** → **Lists and tags** (also under **Settings**) shows the lists with their open tasks. The arrows change their order. A list with tasks in it cannot be deleted: archive it instead. A tag exists while a task has it.
 
-**Settings** → **People** and **Titles** hold who tasks can be given to.
+**Settings** also leads to **People** and **Titles**, who tasks can be given to. A person who is assigned, linked or has a role, and a title someone holds, cannot be deleted: TABS says what holds them.
 
-## Settings
+An administrator changes the organisation's name and time zone, when a task with only a due date counts as due (**Due at**), how long before it to be reminded (**Remind before**) and the role of each person. A folder that gives roles must keep at least one administrator. In a folder that ContractMgr2 also uses, delete people in ContractMgr2.
 
-An administrator changes the organisation's name and time zone, when a task with only a due date counts as due, how long before it to be reminded, and the role of each person. Others can read them.
+## Working with others
+
+Put the folder where the others reach it: a shared drive, a synchronised folder or a git repository. [Shared Folder and Git](Shared%20Folder%20and%20Git.md) says how for each.
+
+- TABS reads the folder again when you come back to the window, and every minute while you have it in view. It waits while you type, drag or have something not saved.
+- If someone changed a record while you were changing it, TABS asks before it saves. **Reload** shows the record as it is now, and **Put back what I typed** then puts your changes, and only those, over it. **Overwrite** keeps yours instead of theirs; it is not offered for lists, people and settings, which share one file.
+- Leaving a form with something not saved asks first. The browser's Back button does not ask.
 
 ## Problems
 
@@ -61,41 +150,14 @@ When a file of the folder has something wrong, the header shows how many problem
 - A **warning** is a rule not followed, such as a start after the due date. The value is kept.
 - A **copy** left by OneDrive, Dropbox or a similar program is not read: compare it with the original, move over what is missing, and remove it.
 
-Files can be corrected in any text editor ([Data Format](Data%20Format.md)); the page reads them again when you come back to it.
+Files can be corrected in any text editor ([Data Format](Data%20Format.md)).
 
-## The header
+## Installing it, and new versions
 
-The name TABS leads to Today. Beside it are the version and the name of your organisation, or of the folder. The entries are Today, Upcoming, Tasks, Board, Calendar and Settings. The selector at the right chooses a light theme, a dark theme or the system's.
+Opened from an address, the browser's address bar offers to install TABS as an app with its own icon; after the first visit it opens without the network. When a new version is ready, TABS says so and offers **Reload**.
 
-The number beside **Today** is how many open tasks are overdue or due today: yours and those of nobody. It turns red when one is overdue.
+## What TABS does not do
 
-## Alerts
-
-The bell in the header leads to **Alerts**. The number beside it is how many reminders wait for you; the tab's title starts with it too.
-
-- When a reminder comes due, a message shows in the page. To get it also while TABS is behind other windows, press **Allow notifications…** on that page.
-- Each one that waits can be put off for **10 min**, **1 hour** or until **Tomorrow**, or dismissed. Completing the task removes it.
-- With TABS closed, only a calendar file is certain to remind you: **Download** it there and import it into your calendar program.
-
-[Alerts](Alerts.md) says which reminders you get and how punctual they are.
-
-## Who am I?
-
-Choose yourself at the right of the header. TABS then knows which tasks are yours, signs what you add and complete, and shows what your role allows: a viewer reads, an editor also changes tasks, an administrator also changes lists, people, roles and settings. In a folder that gives no roles, everyone is an administrator.
-
-The choice is kept in this browser, for this folder. It is not a sign-in: whoever can write the folder can change its files.
-
-## Several people, or several windows
-
-- When you come back to the window, and every minute while you have it in view, TABS reads the folder again and shows what others changed. It waits while you are typing, dragging or have something not saved. More in [Shared Folder and Git](Shared%20Folder%20and%20Git.md).
-- If someone changed a record while you were changing it, TABS asks before it saves. **Reload** shows the record as it is now, and **Put back what I typed** then puts your changes, and only those, over it. **Overwrite** keeps yours instead of theirs; it is not offered for lists, people and settings, which share one file.
-- If a task changed since the page showed it, ticking, moving or deleting it does nothing: TABS says so and shows it as it is now, so that you can decide again.
-- Leaving a form with something not saved asks first. The browser's Back button does not ask.
-
-## Another folder
-
-**Settings** has **Close this folder**, at the bottom, which goes back to the start page.
-
-## Install it
-
-Served by `npm start`, the browser's address bar offers to install TABS as an app with its own icon; after the first visit it opens without the server.
+- It sends nothing from a server: no e-mail, no push to your phone. With TABS closed, use the calendar file.
+- It does not protect the files: roles decide what the pages show, not who can read or write the folder. Use the permissions of your drive for that.
+- It keeps no backup: keep the folder in something that does (a drive with versions, a sync client, git).

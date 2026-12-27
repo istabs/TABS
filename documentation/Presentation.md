@@ -1,17 +1,44 @@
-# Presentation
+# TABS in five minutes
+
+For people who are deciding whether to use TABS. Version 1.0.0.
+
+## The problem
+
+A small team needs to keep track of who does what and by when. Most tools ask for accounts, a server or a subscription, and keep the data somewhere else.
 
 ## What TABS is
 
-A tasks application for a small team that keeps everything as readable text files in a folder of its own: a shared drive, a synchronised folder or a git clone. No server to run, no database, no accounts.
+A tasks application that runs in your browser and keeps everything as readable text files in a folder of yours: a shared drive, a synchronised folder or a git repository.
 
-## Why
+- **No server, no database, no accounts.** Nothing to run or pay for.
+- **Your data is yours.** One small text file per task, readable and correctable with any editor.
+- **Installs like an app** and opens without the network.
+
+## What you can do
+
+| | |
+|---|---|
+| Plan | tasks with lists, tags, priority, start and due date, checklists, notes and links |
+| Repeat | daily, weekly, monthly or yearly, from the due date or from when done |
+| See | Today, Upcoming, a searchable list, a board and a calendar |
+| Share | people, assignees and roles (viewer, editor, administrator) |
+| Be reminded | in the page, by system notifications, and in your calendar program |
+
+## How working together goes
+
+Each person opens the same folder. Changes show within a minute. When two people change the same task, TABS asks before it writes anything over. Conflicts left by git or a sync client are reported, never read as if they were fine.
+
+## What it does not do
+
+- **No notification from a server.** With the application closed, the dependable reminder is the calendar file.
+- **No access control.** Roles decide what the pages show; who can reach the folder decides who can read and change it.
+- **No backup of its own.** Keep the folder somewhere that has versions.
+- **Editing needs Chrome or Edge** on a computer; other browsers and phones read only.
+
+## Where it comes from
 
 It follows the architecture of ContractMgr2, so that it can later be plugged into it and share its people and roles.
 
-## Where it stands (version 0.3.0)
+## Try it
 
-The application installs, opens a folder and reports what is wrong in it. Tasks, lists, tags, people and settings can be seen and changed, with roles, repetition, checklists and links, in lists, on a board and in a calendar. Reminders show in the page and as notifications of the system, and go to a calendar program as a file. A shared folder is read again every minute; conflicts left by git or a sync client are reported. The review and release follow (see [PLAN.md](../PLAN.md)). A demonstration runs on example data.
-
-## What it will not do
-
-It sends no notification from a server. With the application closed, Chrome and Edge may look for reminders now and then; the dependable reminder is the calendar file.
+Open the application and press **Try it with the example data**: a demonstration in memory, where nothing is saved.

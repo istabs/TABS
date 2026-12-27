@@ -144,7 +144,7 @@ Each fix began with a test that failed. All are on the branch `fix/m8-audit`; th
 | 29, 30 | fixed | a list left after a choice does not hold back the reading; the Alerts page is drawn again and keeps its choices |
 | 32, 33 | fixed | each name at the top of the project, links and ports are tested; a test for each guard |
 | 34, 35 | **to decide** | nothing was changed |
-| 36 | for the third row | |
+| 36 | fixed (third row) | 20 cases added: `WEB-REC`, `WEB-PPL`, `WEB-LNK`, `WEB-PWA`, `WEB-SEC` |
 | 39 | noted | the worker's repair (4) checks the version first; the installation still does not check the set |
 | 40, 41 | fixed | `style` and `srcdoc` refused; ids that can't collide; `none` is the id of a list that has it |
 | 44 | in part | the comment is corrected; old records and shared UIDs stay |
