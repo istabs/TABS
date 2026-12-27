@@ -40,7 +40,7 @@ A restricted folder keeps lists and tasks that only some people can open. It is 
 - The ids of lists are of one folder only: a folder with the list id of another is taken for a copy of it and is not joined. Two folders may each have a list with the same name.
 - A task with the same id in two folders is shown from the restricted one; the other file is reported.
 
-A complete example is in [`example-restricted/`](../example-restricted/tasks/tasks.toml); it goes with `example/`. The application can't open restricted folders yet (M9 in [PLAN.md](../PLAN.md)).
+A complete example is in [`example-restricted/`](../example-restricted/tasks/tasks.toml); it goes with `example/`. The address `?demo&restricted` opens the two in the demonstration. Which restricted folders a device has attached is kept by its browser and never in the data folder.
 
 ## Rules of every file
 

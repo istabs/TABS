@@ -51,6 +51,7 @@ A static page: HTML, CSS and classic scripts in the namespace `TABS`, no build s
 | `main.js` (M7) | the folder is read again each minute, standing aside while the person is busy; an action waits for a reading under way; a failed reading is said once |
 | `domain/days.js` (M6) | `plain`, a day as people read it ("Fri 8 Jan 2027"), from `task-views.js`: the worker needs it too |
 | `ui/folders.js` (M6) | its IndexedDB code is now `idb.js`, shared with the alerts |
+| `main.js`, `ui/folders.js`, `ui/who.js`, `ui/errors.js`, `storage.js`, `tools/gen-example.js` (M9) | restricted folders: attach, detach, reopen and their states; `canEdit`; the question of a move; `demoStorage` takes a name; the example has a restricted folder |
 | `repo.js` (M6) | `saveCalendar`; `_locked`, the wait for the other tabs, taken out of `save` |
 | `model.js` (M9) | `build(files, folders)`: the files of several folders. Beside the records: `folderOf` (which folder each task and list is of), `listsOf`, `twins`; `place`, `folderOf` and `pathOf` name a file of the model. With one folder nothing is different |
 | `sw.js` (M6) | loads the rules of the alerts, and answers `periodicsync` and `notificationclick` |
@@ -64,7 +65,7 @@ A static page: HTML, CSS and classic scripts in the namespace `TABS`, no build s
 
 ### Several folders as one (`app/js/workspace.js`, M9)
 
-The services work over it, or over a plain `Repo`; the page does not use it yet: the shell, the alerts and the pages take it in rows 3 to 5 of M9 ([PLAN.md](../PLAN.md)).
+The services work over it, or over a plain `Repo`. The shell opens it when a restricted folder is attached (below, "Restricted folders in the shell"); the alerts and the pages take what is particular to it in rows 4 and 5 of M9 ([PLAN.md](../PLAN.md)).
 
 `Workspace` has the members of `Repo` and holds one `Repo` for the base and one for each restricted folder; `repo.js` is unchanged. One storage for all was rejected: `repo.js` treats a folder that is gone as everything gone, so a restricted folder that was disconnected would have closed the base.
 
@@ -138,6 +139,16 @@ The only code that writes. Each function is `(repo, actor, …)`, with `actor = 
 - **Kept in IndexedDB:** `alerts:<folder>` (this device's choices and memory) and `alerts` (the coming ones, for the worker; only once notifications are allowed). The demonstration keeps its own in the page.
 - **Plugged into ContractMgr2,** these files come with the pages: `main.js` creates the alerts with `TABS.alerts.create(env)` and gives them to the pages as `ctx.alerts`; the handlers at the end of `sw.js` go into its worker.
 
+## Restricted folders in the shell (M9)
+
+- **Which repository.** `open()` makes a `Workspace` when the folder has restricted folders remembered, else a plain `Repo`, as before M9. Attaching the first one replaces the `Repo` by a `Workspace` over the same storage; detaching the last goes back to `workspace.base`. `use(repo)` is the one place that does it: it gives the repository to the alerts, draws the page again, and forgets what was offered or typed. An Undo made while a folder was attached would, over a plain `Repo`, write its task in the base.
+- **What is remembered** (`ui/folders.js`, STO-0053): the entry of the base in IndexedDB has `restricted: [{key, name, handle, had}]`. It is changed with `change(key, fn)`, in one step, since another tab may attach one too; `remember` and `reopen` carry it over. `had` is noted each time the menubar is drawn, only for a folder that can be used: one that could not be read is not one without files.
+- **Attaching** (`attach`): `place()` compares the handles (the base, one attached, one inside the base), then the workspace reads the folder and says what else forbids it (STO-0051). One that comes out unavailable is detached again, so nothing half attached is kept.
+- **Permission** (STO-0054): the click that reopens the base then asks for each folder in `prompt`. If the browser wants a click for each, that folder is unavailable with the reason, and "Try again" is that click. Nothing depends on one answer being enough for all.
+- **States** (`paintFolders`, `#folder-states`, UI-0038): drawn with the menubar and after every reading, only when the text changes, so that its button keeps the keyboard. A state that changes without any file changing (`refresh().folders`) draws the view again too, since what may be changed is another; `shell.stale` keeps that for later while the person is busy.
+- **A move is a question** (TSK-0013): `errors.describe` gives `{show: 'move', to}` for `Moving`; the shell asks, and calls `fn(repo, to)` again with the folder agreed to. A service that asks once more is shown as a refusal.
+- **A folder that was moved** is detached and attached where it is now. Choosing another place for one attached was left out: that it is the same folder can't be told from its handle.
+
 ## How a page is built
 
 A page is an object in `TABS.pages`, under the name of its route in `ui/router.js`; without one, the shell shows a placeholder. It holds no state and never writes: it draws `ctx.model` and calls a service through `ctx.run`.
@@ -156,10 +167,12 @@ What `ctx` gives:
 |---|---|
 | `model`, `repo`, `route`, `actor`, `now`, `today()` | what to draw, and who acts |
 | `can.edit`, `can.admin` | the only test of what to show. A page the role may not open returns `TABS.pages.forbidden.render(ctx)` |
+| `canEdit(record)` | whether this task or list may be changed: the role, and that its folder can be written (UI-0037). For a new one, `null` |
+| `folders`, `canAttach` | the restricted folders attached, as `workspace.folders()` gives them (`[]` without any), and whether one can be attached here |
 | `seen(kind, id)` | the text of the file the form is drawn from. Ask for it in `render`, and give it to the save with the same words; asked for only when the form is sent, it throws |
 | `shown(kind, id)` | the text of the file the view was drawn from. An action of a row gives it to the service as the last argument (`complete_task`, `reopen_task`, `check_item`, `move_task`, `move_to_day`, the deletes) |
 | `fill(name, stored)`, `errors(name)` | the values and messages a form shows: the record's, or what was typed when it was refused |
-| `run(fn, {form, values, fields})` | calls `fn(repo)` and shows any refusal. Gives the result, or `false` when it was refused |
+| `run(fn, {form, values, fields})` | calls `fn(repo)` and shows any refusal. A task that would go to another folder is asked about first, then `fn(repo, to)` is called: give `to` to the service as `move`. Gives the result, or `false` when it was refused |
 | `done(text, hash, tag, {label, run})` | the confirmation, the view to go to (none: this one, drawn again) and what it may offer, such as Undo; `run(ctx)` receives a new `ctx` |
 | `href`, `withQuery`, `back`, `backTo` | addresses |
 | `alerts` | the alerts of the shell (`app/js/alerts.js`): `view()`, `dismiss`, `snooze`, `choose`, `ask`, `test`, `download`. Only the page of alerts uses it |

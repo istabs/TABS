@@ -169,3 +169,25 @@ test('settings refused: the form keeps what was typed', async () => {
   assert.equal(v.refused.name, 'FormError');
   assert.match(v.render(), /value="Mars\/Base"[\s\S]*field-error/);
 });
+
+// @relation(STO-0053, scope=function)
+// @relation(UI-0038, scope=function)
+test('Settings lists the restricted folders with their state: none, one, many; each role; a hostile name is text', async () => {
+  const p = await open(), html = (o) => p.open('#/settings', o).html, f = (key, state, label) => ({ key, state, label: label || key });
+  assert.doesNotMatch(html({}), /Restricted folders/, 'where none can be attached nothing is said');
+  for (const person of ['1', '2', '3', null]) {
+    const none = html({ person, canAttach: true });
+    assert.match(none, /<h2>Restricted folders<\/h2>/);
+    assert.match(none, /data-action="attach-folder"/);
+    assert.doesNotMatch(none, /class="data folders"/);
+  }
+  const many = html({ canAttach: true, folders: [f('a', 'open'), f('b', 'read-only'), f('c', 'unavailable', HOSTILE)] });
+  clean(assert, many);
+  assert.match(many, /<td>a<\/td><td>open<\/td><td><button type="button" data-action="detach-folder" data-key="a"/);
+  assert.match(many, /<td>b<\/td><td>can only be read<\/td><td><button type="button" data-action="retry-folder" data-key="b"/);
+  assert.match(many, /<td>unavailable<\/td>/);
+  assert.equal((many.match(/data-action="detach-folder"/g) || []).length, 3);
+  const demo = html({ folders: [f('a', 'open')] });
+  assert.match(demo, /detach-folder/);
+  assert.doesNotMatch(demo, /data-action="attach-folder"/);
+});

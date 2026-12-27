@@ -558,3 +558,38 @@ copy. If removing a copy, or the old file of a task moved from one to the other,
 only file of the task, the system shall write it again and say that the two are the same
 folder and that one must be detached.
 <<<
+
+[REQUIREMENT]
+UID: STO-0053
+TITLE: Attaching and detaching a restricted folder
+STATEMENT: >>>
+In a browser that can write a folder, whoever has the data folder open, whatever the role,
+shall be able to attach to it a restricted folder chosen with the folder chooser, and to
+detach it. The system shall remember the folders attached with that data folder, on that
+device only, and join them again when it is opened; nothing in the data folder shall say
+that they exist. It shall refuse, saying why, the data folder itself, a folder already
+attached, one that cannot be read and one STO-0051 excludes, and ask first about one that is
+inside the data folder, which only permissions of its own protect. Detaching shall change no
+file, and shall forget what was offered before, so that no undo writes in the data folder a
+task of the folder detached. With the last one detached the system shall be as with one
+folder.
+<<<
+
+[REQUIREMENT]
+UID: STO-0054
+TITLE: Restricted folders are reopened with the data folder
+STATEMENT: >>>
+The click that reopens the data folder shall also ask the browser for each restricted folder
+attached to it whose permission it would ask for. One that is not allowed, or that the browser
+wants another click for, shall be unavailable, saying that the browser has to be asked, and
+be tried again with one click, without closing the data folder.
+<<<
+
+[REQUIREMENT]
+UID: STO-0055
+TITLE: A demonstration with a restricted folder
+STATEMENT: >>>
+The demonstration opened with the address ?demo&restricted shall have a restricted folder
+attached, with example data of its own, in memory and with its dates moved as those of the
+rest.
+<<<

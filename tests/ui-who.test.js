@@ -3,6 +3,7 @@
 // @relation(STO-0007, scope=file)
 // @relation(STO-0031, scope=file)
 // @relation(STO-0033, scope=file)
+// @relation(UI-0037, scope=file)
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const W = require('../app/js/ui/who.js');
@@ -87,4 +88,21 @@ test('labels and the menu: the roles of the original; people by reference, then 
   const m = model(WITH_ROLES);
   assert.deepEqual(W.options(m, byRef).map((o) => o.label), ['Ana', 'constructor', 'CSA - Carla', 'jpm']);
   assert.deepEqual(W.options({ people: [], settings: {}, person: new Map() }, byRef), []);
+});
+
+// @relation(UI-0037, scope=function)
+test('what may be changed: the role, and for a record of a restricted folder the state of that folder', async () => {
+  const { joined, board } = require('./folders.js');
+  const ws = await joined(undefined, board()), m = ws.model, yes = { role: 'editor' }, F = (state) => [{ key: 'board', state }];
+  const may = (r, a = yes, ro = false, f = F('open')) => W.canEdit(m, a, ro, f, r);
+  const a = m.task.get('a'), x = m.task.get('x'), l = m.list.get('b1'), p = m.people[0];
+  for (const r of [null, a, x, l, p, m.list.get('1')]) {
+    for (const role of ['admin', 'editor']) assert.equal(may(r, { role }), true);
+    for (const role of ['viewer', null]) assert.equal(may(r, { role }), false);
+  }
+  for (const state of ['read-only', 'unavailable']) assert.deepEqual([may(a, yes, false, F(state)), may(x, yes, false, F(state)), may(l, yes, false, F(state)), may(p, yes, false, F(state))], [true, false, false, true], state);
+  assert.equal(may(x, yes, false, []), false, 'detached');
+  // the base open for reading only: a restricted folder may still be written
+  assert.deepEqual([may(a, yes, true), may(null, yes, true), may(x, yes, true)], [false, false, true]);
+  assert.equal(may({ id: 'a' }), false, 'a record of before the folder was read again');
 });

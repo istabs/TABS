@@ -29,7 +29,7 @@ The folders a browser remembers, and the permission to edit them, belong to the 
 
 ## What the browser keeps, and removing it
 
-Your tasks are only in your folder. The browser keeps, per address: the folders it remembers, "Who am I?", the choice of theme and of panel, your reminder choices and which reminders it showed, and the application's files for offline use. **Clear the data of the site** in the browser's settings removes all of it; the folder is not touched.
+Your tasks are only in your folder. The browser keeps, per address: the folders it remembers, with the restricted folders attached to each, "Who am I?", the choice of theme and of panel, your reminder choices and which reminders it showed, and the application's files for offline use. **Clear the data of the site** in the browser's settings removes all of it; the folder is not touched.
 
 ## Backup
 

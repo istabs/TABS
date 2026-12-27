@@ -383,3 +383,27 @@ test('ids named as members of an object, and 5 000 tasks in three folders', asyn
   assert.equal(ws.model.tasks.length, 5003);
   assert.ok(performance.now() - start < 8000, 'took ' + Math.round(performance.now() - start) + ' ms');
 });
+
+// @relation(STO-0049, scope=function)
+// @relation(STO-0054, scope=function)
+test('why a folder can\'t be read is said of a folder that was attached, and whether it may be only empty', async () => {
+  const x = board(), ws = await joined(base(), x), now = async () => { await ws.refresh(); const f = ws.folders()[0]; return [f.message.replace(/^.*?can't be read: /, ''), f.emptied]; };
+  x.gone = true;
+  assert.match((await now())[0], /^it is no longer there\..*or detach it and attach it where it is now\. The page/);
+  assert.equal(ws.folders()[0].emptied, false);
+  x.gone = false; x.down = Object.assign(new Error('The request is not allowed by the user agent'), { name: 'NotAllowedError' });
+  assert.deepEqual(await now(), ['the browser has to be allowed to use it again. The page shows what it read before.', false]);
+  x.down = null;
+  const files = Object.assign({}, x.files);
+  for (const p of Object.keys(x.files)) delete x.files[p];
+  assert.match((await now())[0], /^it has no file any more\./);
+  assert.equal(ws.folders()[0].emptied, true);
+  assert.equal((await ws.retry('board')).emptied, true, 'also after trying again');
+  Object.assign(x.files, files);
+  await ws.refresh();
+  assert.deepEqual([ws.folders()[0].state, ws.folders()[0].emptied], ['open', false]);
+  // lost at the moment of a write
+  x.gone = true;
+  delete x.files[T('x')];
+  await assert.rejects(ws.save([change(ws, 'x', { title: 'Z' })]), (e) => { assert.match(e.message, /^Board: it is no longer there\..*Nothing was saved\.$/); return true; });
+});

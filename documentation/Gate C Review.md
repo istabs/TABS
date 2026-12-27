@@ -60,9 +60,11 @@ Each started with a test that failed (`tests/gate-c.test.js`).
 | 5 (pages) | The form asks on `Moving` and saves again with `fields.move`. Problems shows both copies of a task and offers "Remove the other copy" only for the copy that is not shown. Quick add says the folder, and its refusals as they are. A page must not ask `seen('lists', key)` for a folder that was detached. Draw the label of a folder escaped |
 | 7 (manual) | The limits above: positions, what a person types, the calendar after a move, removing by hand a copy that differs |
 
-## A question for the owner
+## A question for the owner, answered
 
 After a move with other changes stops half-way, should row 5 let the person remove the copy that is not shown from the application, after it shows the fields that differ and asks, or keep rule 8 of the plan (the person compares, and removes the file by hand)?
+
+**Answer (2026-12-27):** row 5 offers it, after showing the fields that differ and asking.
 
 ## Not done
 

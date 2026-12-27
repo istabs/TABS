@@ -19,6 +19,7 @@
 // @relation(STO-0004, scope=file)
 // @relation(STO-0031, scope=file)
 // @relation(STO-0041, scope=file)
+// @relation(UI-0037, scope=file)
 (function (root, factory) {
   var api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -69,6 +70,19 @@
     return { edit: r === 'admin' || r === 'editor', admin: r === 'admin' };
   }
 
+  // May the person change this record? The role, and the folder the record is kept in: a restricted folder that can't be
+  // used, or only read, refuses the change whatever the role. `folders`: those of workspace.js ([] without any);
+  // `r`: a task or a list of the model, a person or a title (always of the base), or null for a new one.
+  // @relation(UI-0037, scope=function)
+  function canEdit(m, a, readOnly, folders, r) {
+    if (!r) return permissions(a, readOnly).edit;
+    var kind = ['task', 'list', 'person', 'title'].filter(function (k) { return m[k].get(r.id) === r; })[0];
+    if (!kind) return false; // no longer a record of the folder
+    var key = (m.folderOf[kind] && m.folderOf[kind].get(r.id)) || '';
+    if (!key) return permissions(a, readOnly).edit;
+    return permissions(a, false).edit && folders.some(function (f) { return f.key === key && f.state === 'open'; });
+  }
+
   function label(role) { return own(LABELS, role) ? LABELS[role] : 'no role'; }
 
   // The problem of settings.toml that keeps the roles from being known (it is not understood, or read with a part left
@@ -114,5 +128,5 @@
   }
 
   return { ROLES: ROLES, LABELS: LABELS, PREFIX: PREFIX, hasRoles: hasRoles, roleOf: roleOf, chosen: chosen, actor: actor,
-    permissions: permissions, label: label, key: key, options: options, settingsProblem: settingsProblem, why: why, roleText: roleText };
+    permissions: permissions, canEdit: canEdit, label: label, key: key, options: options, settingsProblem: settingsProblem, why: why, roleText: roleText };
 });

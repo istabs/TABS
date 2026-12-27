@@ -8,6 +8,8 @@
 // @relation(STO-0041, scope=file)
 // @relation(ALR-0006, scope=file)
 // @relation(SEC-0004, scope=file)
+// @relation(STO-0053, scope=file)
+// @relation(UI-0038, scope=file)
 (function (root, factory) {
   var node = typeof module === 'object' && module.exports;
   var api = factory(node ? require('../html.js') : root.TABS.html, node ? require('../forms.js') : root.TABS.forms,
@@ -46,6 +48,24 @@
         })}</select>${errs.map(function (e) { return html`<span class="field-error">${e}</span>`; })}`
         : html`${m.settings.roles[p.id] ? W.label(m.settings.roles[p.id]) : W.hasRoles(m) ? 'No role' : 'Administrator (no roles given)'}`}</td></tr>`;
     });
+  }
+
+  // The restricted folders attached on this device, whatever the role: attaching one changes nothing in the data folder.
+  // The shell does what the buttons ask (main.js).
+  // @relation(STO-0053, scope=function)
+  // @relation(UI-0038, scope=function)
+  var STATES = { open: 'open', 'read-only': 'can only be read', unavailable: 'unavailable' };
+  function folderRows(ctx) {
+    var list = ctx.folders || [];
+    if (!list.length && !ctx.canAttach) return '';
+    return html`<h2>Restricted folders</h2>
+<p class="muted">A restricted folder keeps lists and tasks that only some people can open: it is a folder of its own, shared with those people only.
+Attached here, its tasks show together with the others, on this device only. Nothing in the data folder says that it exists.</p>
+${list.length ? html`<table class="data folders"><thead><tr><th scope="col">Folder</th><th scope="col">State</th><th scope="col" aria-label="Actions"></th></tr></thead>
+<tbody>${list.map(function (f) {
+      return html`<tr><td>${f.label}</td><td>${STATES[f.state]}</td><td>${f.state === 'open' ? '' : html`<button type="button" data-action="retry-folder" data-key="${f.key}" aria-label="Try the folder ${f.label} again">Try again</button> `}<button type="button" data-action="detach-folder" data-key="${f.key}" aria-label="Detach the folder ${f.label}">Detach…</button></td></tr>`;
+    })}</tbody></table>` : ''}
+${ctx.canAttach ? html`<p><button type="button" id="attach-folder" data-action="attach-folder">Attach a restricted folder…</button></p>` : ''}`;
   }
 
   function render(ctx) {
@@ -88,7 +108,8 @@ ${!people.length ? html`<p class="muted">There are no people yet: add them under
   <dt>Problems</dt><dd>${n ? html`<a href="#/problems">${n} ${n === 1 ? 'problem' : 'problems'}</a>` : 'none'}</dd>
   <dt>Version</dt><dd>TABS ${ctx.version}</dd>
 </dl>
-<p><button type="button" data-action="close-folder">${ctx.demo ? 'Leave the demonstration' : 'Close this folder'}</button></p>`;
+<p><button type="button" data-action="close-folder">${ctx.demo ? 'Leave the demonstration' : 'Close this folder'}</button></p>
+${folderRows(ctx)}`;
   }
 
   // Only the people whose role changed, as the service takes them.

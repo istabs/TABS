@@ -8,6 +8,8 @@
  *   {show: 'conflict', text, paths, overwrite}           a question: Reload (read the folder again, the edit is not
  *                                                       saved) or, only when `overwrite` is true, Overwrite (save it
  *                                                       over the change made outside; STO-0044)
+ *   {show: 'move', text, to}                            a question: the task goes to another folder, `to` ('' is the
+ *                                                       base), and others will be able to read it, or no longer (TSK-0013)
  *   {show: 'message', text, links, reload, keep, gone}  an error message that stays in the page until the next
  *                                                       action (UI-0003); links: the records to change first; reload:
  *                                                       the folder was read again or partly written, so the view is
@@ -63,6 +65,8 @@
         case 'blocked': return { show: 'message', text: text, links: [], reload: !!(e.busy || e.changed), keep: !!(e.busy || e.changed) };
         // written in part: drawn again as it is now, the form with what was typed
         case 'partial': return { show: 'message', text: text, links: [], reload: true, keep: true };
+        // a restricted folder that can't be used, or a record that is of another: what the page shows of it may be old
+        case 'unavailable': case 'folder': return { show: 'message', text: text, links: [], reload: true, keep: true };
         case 'gone': return { show: 'message', text: text + ' Nothing was saved.', links: [], reload: false, gone: true };
         default: return { show: 'message', text: text, links: [], reload: false }; // stale, too-large, lock, read-only, write, twice
       }
@@ -70,6 +74,8 @@
     if (e && e.name === 'FormError' && e.errors && Object.keys(e.errors).length) {
       return { show: 'form', errors: e.errors, text: text };
     }
+    // @relation(TSK-0013, scope=line)
+    if (e && e.name === 'Moving' && e.move) return { show: 'move', text: text, to: e.move.to };
     if (e && e.name && Array.isArray(e.blockers) && Object.prototype.hasOwnProperty.call(e, 'errors')) {
       // a ServiceError: Forbidden, NotFound, InUse, Unreadable (its message names the files and what to do)
       var links = e.blockers.map(function (b) { return blockerLink(m, b); }).filter(Boolean);
