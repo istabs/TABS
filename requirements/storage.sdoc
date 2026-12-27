@@ -320,7 +320,8 @@ Only an administrator shall change the name of the organisation, its time zone a
 roles of the people. A change of roles that would leave at least one role given and no
 administrator shall be refused, with a message that says to give that role to someone
 first. Taking every role away is allowed (STO-0031). A role shall be given only to a person
-of the folder, and only as administrator, editor or viewer.
+of the folder, and only as administrator, editor or viewer. A role left to an id that is no
+person of the folder shall not count as an administrator, and may be taken away.
 <<<
 
 [REQUIREMENT]
@@ -402,4 +403,40 @@ STATEMENT: >>>
 While the data folder has a problem of its own (a folder of the application written with
 other capitals, a file where a folder should be, or a folder where a file should be), the
 system shall refuse every save to a file that problem concerns, and say what to correct.
+A file with the name of a file of the application in other capitals shall be reported as
+such, and nothing shall be saved to that name while it is there, overwriting included: a
+disk that ignores capitals would write over it.
+<<<
+
+[REQUIREMENT]
+UID: STO-0043
+TITLE: A file that is no longer understood is never written over
+STATEMENT: >>>
+When a file the system is about to write or remove was changed elsewhere into one it does
+not understand as it is now (not UTF-8, too large, not valid TOML, of a newer schema, empty,
+or with a part it would leave out), the system shall write nothing, whether or not the person
+chose to overwrite, say that the file is no longer understood and why, and read the folder
+again so that the problem is shown. A task whose file is there and not understood shall be
+said to be so, not to be gone.
+<<<
+
+[REQUIREMENT]
+UID: STO-0044
+TITLE: A file of many records is never written over whole
+STATEMENT: >>>
+When settings.toml, people.toml or tasks/tasks.toml was changed elsewhere since it was read,
+the system shall write nothing, whether or not the person chose to overwrite, and offer only
+to reload: the file may hold records added meanwhile (a list, a person, a contract number
+given by ContractMgr2). A change to one task, which has a file of its own, may be overwritten
+when the person chooses to (STO-0006). A file that was deleted elsewhere may be written again.
+<<<
+
+[REQUIREMENT]
+UID: STO-0045
+TITLE: A form is compared with what it was drawn from
+STATEMENT: >>>
+A form shall be able to keep the text of the file it was drawn from and give it back with its
+save. When the system knows another text of that file by then, because another action or the
+window getting the focus read the folder again, the save shall write nothing and ask, as for
+a file changed elsewhere (STO-0006), whether to reload or to overwrite.
 <<<

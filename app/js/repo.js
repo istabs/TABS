@@ -7,6 +7,9 @@
  *                             [{kind, id, remove: true}]; then repo.model is rebuilt from what was written
  *   repo.refresh(opts)        read again the files changed, added or removed outside (when the window gets the focus);
  *                             opts.hold: paths kept as last read (a save that checks its links first, STO-0039)
+ *   repo.seen(kind, id)       the text last read of a file, or null: what a form keeps when it is drawn and gives back
+ *                             with its save (opts.seen: {path: text}), so that the save is compared with what the form
+ *                             was drawn from, whatever was read again meanwhile (STO-0045)
  *
  * A file is "changed outside" when its text is not the text this repository last read or wrote: the time of a file
  * is only a hint (a synchronisation client may touch it without a change, or change it within the same millisecond).
@@ -30,6 +33,12 @@
  * reads the folder again, and says to try again. A file whose problem depends on its path alone (a name that
  * is not an id, a file that is not the application's) is not read: only its size and time are asked (STO-0028, 0029).
  * Nothing larger than toml-io's MAX_FILE is written, or the application would refuse to read it back (STO-0026).
+ * "Overwrite" (force) writes over a change the application can show, never over a file it does not understand as it is
+ * now (a newer version's, another encoding, too large, not TOML): that save is refused ('blocked', changed: true) and
+ * the folder read again, so that the page shows the problem (STO-0043). Nor is anything saved to a name that another
+ * file of the folder has in other capitals (STO-0042). And a file that holds many records (settings.toml, people.toml,
+ * tasks/tasks.toml) is never written over whole: its conflict has overwrite: false, and force changes nothing; the
+ * person reloads and makes the change again, on the records as they are now (STO-0044).
  * A data folder that is no longer there (the storage's 'gone'), or that had files and has none at all, is the
  * RepoError 'gone' of load, refresh and save: it is never shown, nor written, as an empty folder (STO-0037).
  */
@@ -42,6 +51,9 @@
 // @relation(STO-0027, scope=file)
 // @relation(STO-0028, scope=file)
 // @relation(STO-0037, scope=file)
+// @relation(STO-0043, scope=file)
+// @relation(STO-0044, scope=file)
+// @relation(STO-0045, scope=file)
 (function (root, factory) {
   var node = typeof module === 'object' && module.exports;
   var api = factory(node ? require('./util.js') : root.TABS.util, node ? require('./toml-io.js') : root.TABS.tomlIo,
@@ -101,6 +113,21 @@
   // A new id (STO-0012) and the moment now, in the format of the files.
   Repo.prototype.newId = function () { return U.newId(this.random, this.clock()); };
   Repo.prototype.instant = function () { return U.instantOf(new Date(this.clock())); };
+
+  // The text last read (or written) of the file of a record, null when there is none: see the top of this file.
+  // @relation(STO-0045, scope=function)
+  Repo.prototype.seen = function (kind, id) {
+    var f = this.files.get(IO.pathOf(kind, id));
+    return f && typeof f.text === 'string' ? f.text : null;
+  };
+
+  // The problem of the folder's layout that concerns `path` (Tasks for tasks, a file named tasks), if any (STO-0042).
+  function folderProblem(problems, path) {
+    return problems.filter(function (p) {
+      var at = p.file.toLowerCase();
+      return path === at || path.indexOf(at + '/') === 0;
+    })[0];
+  }
 
   async function inBatches(items, fn) {
     for (var i = 0; i < items.length; i += PARALLEL) await Promise.all(items.slice(i, i + PARALLEL).map(fn));
@@ -273,7 +300,7 @@
   };
   Repo.prototype._save = async function (changes, opts, base) {
     var self = this, force = !!(opts && opts.force);
-    if (base !== this.model) throw RepoError('stale', 'Another change was saved while this one was being made, so nothing was written. Try again.');
+    if (base !== this.model) throw RepoError('stale', 'The data folder was read again or another change was saved while this one was being made, so nothing was written. Try again.');
     if (this.readOnly) throw RepoError('read-only', 'The folder is open for reading only.');
     if (!changes || !changes.length) return this.model;
     // a file to write that the storage could not read just now (another program held it) is not known, so it is not
@@ -291,12 +318,18 @@
     // a problem of the folder itself (Tasks for tasks, a file named tasks) means that what is written there may never
     // be read again: on a disk that ignores case it would go into the folder this reading does not list (STO-0042)
     // @relation(STO-0042, scope=line)
+    // nor to a name another file has in other capitals (People.toml): a disk that ignores capitals would give that
+    // file for this name, and "overwrite" would write over what was never read
+    var twins = new Map();
+    this.files.forEach(function (f, p) { if (p !== p.toLowerCase()) twins.set(p.toLowerCase(), p); });
     changes.forEach(function (c) {
-      var path = IO.pathOf(c.kind, c.id), wrong = self.folderProblems.filter(function (p) {
-        var at = p.file.toLowerCase();
-        return path === at || path.indexOf(at + '/') === 0;
-      })[0];
+      var path = IO.pathOf(c.kind, c.id), wrong = folderProblem(self.folderProblems, path);
       if (wrong) throw RepoError('blocked', path + ' can\'t be saved: ' + wrong.file + ' ' + wrong.message + '.', { paths: [wrong.file] });
+      var twin = twins.get(path.toLowerCase());
+      if (twin && twin !== path) {
+        throw RepoError('blocked', path + ' can\'t be saved: ' + twin + ' is the same file written with other capitals, and a disk that ignores capitals ' +
+          'would write over it. Rename it first.', { paths: [twin] });
+      }
     });
     // everything is checked before the first write: the paths, the texts, blocked files and conflicts
     var plan = changes.map(function (c) {
@@ -319,7 +352,7 @@
     });
     var entered = false;
     try {
-      return await this.lock(function () { entered = true; return self._write(plan, force); });
+      return await this.lock(function () { entered = true; return self._write(plan, force, (opts && opts.seen) || null); });
     } catch (e) {
       if (entered) throw e;
       throw RepoError('lock', 'The other tabs of this folder could not be held back while saving, so nothing was written: ' + reasonOf(e) + '. Try again.', { paths: [], cause: e });
@@ -329,8 +362,8 @@
   // The conflict check and the writes of a save, under the lock of the tabs.
   // @relation(STO-0006, scope=function)
   // @relation(STO-0020, scope=function)
-  Repo.prototype._write = async function (plan, force) {
-    var conflicts = [], removed = [], created = false;
+  Repo.prototype._write = async function (plan, force, seen) {
+    var conflicts = [], removed = [], created = false, unknown = [], why = '', whole = [];
     for (var i = 0; i < plan.length; i++) {
       var known = this.files.get(plan[i].path), now;
       try { now = await this.storage.read(plan[i].path, IO.MAX_FILE); } catch (e) {
@@ -341,18 +374,57 @@
       if ((now && now.text === null) || nowText !== knownText) {
         conflicts.push(plan[i].path);
         if (!now && known) removed.push(plan[i].path);
+        else if (now) {
+          // as it is now, would the application read it whole? (STO-0043)
+          var found = now.notText ? IO.notTextFile(plan[i].path) : IO.parseFile(plan[i].path, now.text);
+          if (found.blocked) {
+            if (!unknown.length) why = firstError({ problems: found.problems }, plan[i].path);
+            unknown.push(plan[i].path);
+          } else if (found.id === null) whole.push(plan[i].path); // a file of many records (STO-0044)
+        }
+      } else if (seen && Object.prototype.hasOwnProperty.call(seen, plan[i].path) && seen[plan[i].path] !== knownText) {
+        // as the folder has it, but not as the form was drawn from it: it was read again meanwhile, by another action
+        // or when the window got the focus, and what the form shows is the older text
+        // @relation(STO-0045, scope=line)
+        conflicts.push(plan[i].path);
       }
     }
     // a file removed outside may be the whole folder gone: say so, rather than offer to write it again; and a new file
     // is not written into a folder put in its place (STO-0037)
-    if (removed.length || (created && this.files.size)) this._notEmptied(await this._scan());
+    if (removed.length || created) {
+      var scan = await this._scan();
+      this._notEmptied(scan);
+      // a new file is not written either where a problem of the folder appeared since the last reading (STO-0042)
+      for (var j = 0; created && j < plan.length; j++) {
+        var wrong = folderProblem(scan.problems, plan[j].path);
+        if (!wrong) continue;
+        try { await this._refresh(); } catch (e) { /* the next refresh reads it again */ }
+        throw RepoError('blocked', plan[j].path + ' can\'t be saved: ' + wrong.file + ' ' + wrong.message + '.', { paths: [wrong.file] });
+      }
+    }
+    // what a file holds now is not understood: writing over it, asked or not, would lose what this version of the
+    // application can't even show. Nothing is written, and the folder is read again so that the page shows the problem
+    // @relation(STO-0043, scope=line)
+    if (unknown.length) {
+      try { await this._refresh(); } catch (e) { /* the next refresh reads it again */ }
+      throw RepoError('blocked', unknown[0] + ' was changed outside the application and is no longer understood (' + why + '), so nothing was saved, and it ' +
+        'is not written over. Fix that file first.', { paths: unknown, changed: true });
+    }
+    // a file of many records holds what others added meanwhile (a list with its tasks, a person, a contract number
+    // ContractMgr2 gave): written over whole, they would be lost for one name changed. Only reloading is offered
+    // @relation(STO-0044, scope=line)
+    if (whole.length) {
+      throw RepoError('conflict', (whole.length === 1 ? whole[0] + ' was' : whole.join(', ') + ' were') + ' changed outside the application since ' +
+        (whole.length === 1 ? 'it was read. It holds' : 'they were read. They hold') + ' many records, so ' + (whole.length === 1 ? 'it is' : 'they are') +
+        ' not written over: reload to see the change, then make yours again.', { paths: whole, removed: [], overwrite: false });
+    }
     if (conflicts.length && !force) {
       // a file deleted outside is said so: overwriting writes it again (F10)
       var all = removed.length === conflicts.length;
       throw RepoError('conflict', (conflicts.length === 1 ? conflicts[0] + ' was' : conflicts.join(', ') + ' were') +
         (all ? ' deleted outside the application since ' + (conflicts.length === 1 ? 'it was' : 'they were') + ' read. Reload to see ' +
           (conflicts.length === 1 ? 'it' : 'them') + ' gone, or overwrite to write ' + (conflicts.length === 1 ? 'it' : 'them') + ' again.'
-          : ' changed outside the application since it was read. Reload to see the change, or overwrite it.'), { paths: conflicts, removed: removed });
+          : ' changed outside the application since it was read. Reload to see the change, or overwrite it.'), { paths: conflicts, removed: removed, overwrite: true });
     }
     var written = [];
     try {

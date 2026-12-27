@@ -52,8 +52,8 @@ Found by the separate reviewer:
 | M2 (repetition) | When a task counted from the due date is completed late, whether the next date is the next of the pattern or the next that is still to come. What happens to a reminder at a fixed moment when the task moves to its next date. Both are behaviour, not format |
 | M2 (links), decided | `key` in `[[kind:key]]` of the notes is as in ContractMgr2's journal links: a contract by its number, a person by reference, the others by id |
 | M3, decided | A save is refused while the folder it goes into has a problem of its own (`Tasks` for `tasks`, a file named `tasks`): STO-0042. New ids of checklist lines and reminders are as long as those of tasks, so two copies of the folder never give the same one. A short id written by hand is accepted: it is unique in the task only |
-| Gate B | `People.toml`, with other capitals, on a disk that takes both names for one file: a save of `people.toml` is a conflict, and "overwrite" would write over it |
-| Gate B | A file replaced outside, behind an open form, by one this version can't read (a newer schema, another encoding) is a conflict, and "overwrite" would write over it. Decide whether overwriting is refused there |
+| Gate B, decided | `People.toml`, with other capitals, on a disk that takes both names for one file: nothing is saved to `people.toml` while it is there ([Gate B Review](Gate%20B%20Review.md)) |
+| Gate B, decided | A file replaced outside, behind an open form, by one this version can't read (a newer schema, another encoding) is never written over, asked or not ([Gate B Review](Gate%20B%20Review.md)) |
 | M7 | A message of its own for a file with git's merge markers; today it says the file is not valid TOML. Changes to fields on neighbouring lines (status and priority) still conflict in git |
 
 ## Accepted

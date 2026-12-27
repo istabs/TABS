@@ -6,7 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const T = require('../app/js/services/tasks.js');
 const io = require('../app/js/toml-io.js');
-const { ADMIN, EDITOR, NOW, world, refused, code, form, forbidden } = require('./services.js');
+const { ADMIN, EDITOR, NOW, world, refused, code, form, forbidden, forcing } = require('./services.js');
 
 const save = (w, id, fields, actor = EDITOR) => T.save_task(w.repo, actor, id, fields);
 const P = (id) => 'tasks/items/' + id + '.toml';
@@ -65,7 +65,8 @@ test('fields not given stay; one emptied is emptied; nothing changed writes noth
 test('each refused value names its field, and nothing is written', async () => {
   const w = await world({}, { a: 'due = 2027-01-08\n' });
   const no = (fields, errors, id = 'a') => assert.rejects(save(w, id, fields), form(errors), JSON.stringify(fields));
-  for (const title of ['', '   ', null, undefined]) await no({ title }, { title: /required/ });
+  for (const title of ['', '   ', null]) await no({ title }, { title: /required/ });
+  await no({ title: undefined }, { title: /required/ }, null); // not given: a new task still needs one
   await no({}, { title: /required/ }, null);
   await no({ title: 'x'.repeat(301) }, { title: /At most 300 characters \(this has 301\)/ });
   await no({ title: 'a\u0000b', notes: 'c\u0000' }, { title: /Null/, notes: /Null/ });
@@ -220,6 +221,26 @@ test('undo: the whole task as it was; refused once it changed, here or elsewhere
   await assert.rejects(T.undo_complete(w.repo, EDITOR, null), refused('NotFound'));
 });
 
+test('undo: what is given back is the task as it was read from its own file, and nothing else', async () => {
+  const w = await world({}, { a: 'due = 2027-01-05\n', b: '' });
+  const r = await T.complete_task(w.repo, EDITOR, 'a');
+  assert.deepEqual(Object.keys(r.undo).sort(), ['after', 'before', 'id']);
+  assert.equal(typeof r.undo.before, 'string');
+  const files = () => JSON.stringify(w.storage.files);
+  const was = files();
+  const other = w.text('b').replace('Task b', 'Forged');
+  for (const before of [null, undefined, 5, {}, { id: 'zz', title: 'Forged' }, '', 'not TOML', 'schema = 2\ntitle = "x"\n', 'schema = 1\n', other + 'bogus = 1\n']) {
+    await assert.rejects(T.undo_complete(w.repo, EDITOR, { id: 'a', before, after: r.undo.after }), refused('TaskError', /can't be undone/), JSON.stringify(before));
+  }
+  for (const undo of [{}, { id: 'zz' }, { id: {} }, 'a', 5]) await assert.rejects(T.undo_complete(w.repo, EDITOR, undo), refused('NotFound'));
+  await assert.rejects(T.undo_complete(w.repo, EDITOR, { id: 'a', before: r.undo.before }), refused('TaskError'));
+  assert.equal(files(), was);
+  // the text of another task, given for this one, is written to this one's file only
+  await T.undo_complete(w.repo, EDITOR, { id: 'a', before: other, after: r.undo.after });
+  assert.equal(w.text('a'), other);
+  assert.deepEqual(Object.keys(w.storage.files).filter((k) => /items/.test(k)), [P('a'), P('b')]);
+});
+
 // @relation(REC-0002, scope=function)
 test('reopen after the last date of a repetition: that completion is taken out, the others stay', async () => {
   const w = await world({}, { a: 'due = 2027-01-05\nrepeat = { every = 1, unit = "days", until = 2027-01-05 }\n[[completions]]\nat = 2027-01-04T10:00:00Z\ndue = 2027-01-04\n' });
@@ -297,10 +318,70 @@ test('the board without room: the task first, then as few neighbours as needed; 
   half.storage.fail = (p, n) => n === 1;
   await assert.rejects(T.move_task(half.repo, EDITOR, 'm', 'todo', 'b'), code('partial'));
   assert.deepEqual(half.writes, [P('m')]);
-  const changed = await world({}, bodies);
-  await changed.outside(P('b'), changed.text('b') + 'priority = "low"\n');
-  await assert.rejects(T.move_task(changed.repo, EDITOR, 'm', 'todo', 'b'), code('conflict'));
-  assert.deepEqual(changed.writes, []);
+});
+
+// @relation(BRD-0003, scope=function)
+test('the board: a neighbour changed elsewhere keeps that change and takes its new place; "overwrite" writes over the task moved only', async () => {
+  const bodies = { a: 'position = 1\n', b: 'position = 2\n', c: 'position = 5000\n', m: 'position = 9000\n' };
+  const w = await world({}, bodies);
+  await w.outside(P('b'), w.text('b') + 'priority = "low"\n');
+  await T.move_task(w.repo, EDITOR, 'm', 'todo', 'b');
+  assert.equal(order(w, 'todo'), 'ambc');
+  assert.equal(w.repo.model.task.get('b').priority, 'low');
+  // the task moved was changed elsewhere: asked; overwritten, the neighbour changed meanwhile still keeps its change
+  const o = await world({}, bodies);
+  await o.outside(P('m'), o.text('m') + 'priority = "high"\n');
+  await assert.rejects(T.move_task(o.repo, EDITOR, 'm', 'todo', 'b'), code('conflict'));
+  assert.deepEqual(o.writes, []);
+  await o.outside(P('b'), o.text('b') + 'priority = "low"\n');
+  await T.move_task(forcing(o.repo), EDITOR, 'm', 'todo', 'b');
+  assert.equal(order(o, 'todo'), 'ambc');
+  assert.deepEqual([o.repo.model.task.get('m').priority, o.repo.model.task.get('b').priority], ['none', 'low']);
+  // a neighbour that is gone meanwhile is not written again, and one no longer understood stops the move before any write
+  const g = await world({}, bodies);
+  delete g.storage.files[P('b')];
+  await T.move_task(g.repo, EDITOR, 'm', 'todo', 'b');
+  assert.equal(order(g, 'todo'), 'acm');
+  assert.equal(g.storage.files[P('b')], undefined);
+  const u = await world({}, bodies);
+  await u.outside(P('b'), u.text('b') + 'bogus = 1\n');
+  await assert.rejects(T.move_task(u.repo, EDITOR, 'm', 'todo', 'b'), code('blocked'));
+  assert.deepEqual(u.writes, []);
+  // without a neighbour to write, the folder is not read again
+  const quick = await world({}, bodies);
+  let lists = 0;
+  const list = quick.storage.list.bind(quick.storage);
+  quick.storage.list = (d) => { lists++; return list(d); };
+  await T.move_task(quick.repo, EDITOR, 'm', 'todo', 'c');
+  assert.equal(lists, 0);
+});
+
+// @relation(STO-0006, scope=function)
+// @relation(STO-0043, scope=function)
+test('overwrite after a conflict: the action run again on a repository that forces; never over a file no longer understood', async () => {
+  const w = await world({}, { a: 'notes = "mine"\n', b: 'due = 2027-01-05\nrepeat = { every = 1, unit = "days" }\n' });
+  await w.outside(P('a'), w.text('a').replace('mine', 'theirs'));
+  await assert.rejects(save(w, 'a', { title: 'New', assignee: '1' }), code('conflict'));
+  const t = await T.save_task(forcing(w.repo), EDITOR, 'a', { title: 'New', assignee: '1' });
+  assert.deepEqual([t.title, t.notes, t.assignee], ['New', 'mine', '1']);
+  await w.outside(P('b'), w.text('b') + 'priority = "low"\n');
+  await assert.rejects(T.complete_task(w.repo, EDITOR, 'b'), code('conflict'));
+  const r = await T.complete_task(forcing(w.repo), EDITOR, 'b');
+  assert.deepEqual([r.task.due, r.task.priority, r.task.completions.length], ['2027-01-06', 'none', 1]);
+  // a list is not a task: its file holds them all, and is read again rather than written over (STO-0044)
+  const L = require('../app/js/services/lists.js');
+  await w.outside('tasks/tasks.toml', w.storage.files['tasks/tasks.toml'].text + '\n[[lists]]\nid = "3"\nname = "Added elsewhere"\n');
+  await assert.rejects(L.save_list(forcing(w.repo), EDITOR, '1', { name: 'Renamed' }), (e) => code('conflict')(e) && e.overwrite === false);
+  await w.repo.refresh();
+  await L.save_list(w.repo, EDITOR, '1', { name: 'Renamed' });
+  assert.deepEqual(w.repo.model.lists.map((l) => l.name), ['Renamed', 'Home', 'Added elsewhere']);
+  await w.outside(P('a'), 'schema = 2\ntitle = "From a newer version"\n');
+  await assert.rejects(T.save_task(forcing(w.repo), EDITOR, 'a', { title: 'x' }), (e) => code('blocked')(e) && e.changed === true);
+  assert.match(w.text('a'), /newer version/);
+  // read again, it is said to be there and not understood, not gone
+  for (const f of [() => save(w, 'a', { title: 'x' }), () => T.complete_task(w.repo, EDITOR, 'a'), () => T.delete_task(w.repo, EDITOR, 'a'), () => T.move_task(w.repo, EDITOR, 'a', 'doing', null)]) {
+    await assert.rejects(f(), (e) => refused('Unreadable', /^That task can't be changed while tasks\/items\/a\.toml is not understood: what it holds is not known\. Fix or remove that file first\.$/)(e) && e.paths.join() === P('a'));
+  }
 });
 
 /* ---------- deleting ---------- */
@@ -342,4 +423,103 @@ test('whatever a service saves is read back without a problem', async () => {
     assert.deepEqual(r.problems, [], JSON.stringify(s));
   }
   await assert.rejects(save(w, null, { title: 'x', notes: 'x'.repeat(io.MAX_FILE) }), code('too-large'));
+});
+
+/* ---------- Gate B: what the separate review found ---------- */
+
+// @relation(STO-0045, scope=function)
+test('a form is compared with what it was drawn from, though another action read the folder again meanwhile', async () => {
+  for (const between of ['a delete', 'a quick add with a list', 'the focus', 'nothing']) {
+    const w = await world({}, { a: 'notes = "mine"\ndue = 2027-01-05\n', z: '' });
+    const seen = w.repo.seen('task', 'a');
+    assert.equal(seen, w.text('a'));
+    await w.outside(P('a'), w.text('a').replace('mine', 'theirs'));
+    if (between === 'a delete') await T.delete_task(w.repo, EDITOR, 'z');
+    if (between === 'a quick add with a list') await T.quick_add(w.repo, EDITOR, 'Call ^Work');
+    if (between === 'the focus') await w.repo.refresh();
+    const n = w.writes.length, form = { title: 'New', notes: 'mine', due: '2027-01-05' };
+    await assert.rejects(T.save_task(w.repo, EDITOR, 'a', form, seen), (e) => code('conflict')(e) && e.overwrite === true && e.paths.join() === P('a'), between);
+    assert.equal(w.writes.length, n, between);
+    assert.match(w.text('a'), /theirs/, between);
+    await assert.rejects(T.save_task(w.repo, EDITOR, 'a', Object.assign({ assignee: '1' }, form), seen), code('conflict'), between + ', with a link');
+    assert.equal((await T.save_task(forcing(w.repo), EDITOR, 'a', form, seen)).notes, 'mine', between);
+  }
+  // drawn from the file as it is: saved; and what was read again for another reason is not a change
+  const w = await world({}, { a: '', z: '' });
+  const seen = w.repo.seen('task', 'a');
+  await T.delete_task(w.repo, EDITOR, 'z');
+  assert.equal((await T.save_task(w.repo, EDITOR, 'a', { title: 'New' }, seen)).title, 'New');
+  assert.equal(w.repo.seen('task', 'nope'), null);
+  // a task that is new was drawn from no file
+  await T.save_task(w.repo, EDITOR, null, { title: 'x' }, null);
+});
+
+// @relation(TSK-0010, scope=function)
+test('a field given as undefined is not given; an empty status keeps the one it has; a checklist must be a list', async () => {
+  const w = await world({}, { a: 'status = "done"\ndone_at = 2027-01-01T10:00:00Z\ndue = 2027-01-05\ntags = ["x"]\nlinks = ["contract:1"]\nnotes = "n"\n[[checklist]]\nid = "c"\ntext = "l"\n[[reminders]]\nid = "r"\nbefore = 5\n' });
+  const before = w.text('a'), none = {};
+  for (const k of ['title', 'list', 'status', 'priority', 'start', 'due', 'due_time', 'repeat', 'assignee', 'tags', 'links', 'notes', 'checklist', 'reminders', 'archived']) none[k] = undefined;
+  await save(w, 'a', none);
+  await save(w, 'a', { status: '' });
+  await save(w, 'a', { status: null });
+  assert.equal(w.text('a'), before);
+  assert.deepEqual(w.writes, []);
+  for (const bad of ['[{"text":"x"}]', 5, { 0: { text: 'x' } }]) {
+    await assert.rejects(save(w, 'a', { checklist: bad }), form({ checklist: /list/ }));
+    await assert.rejects(save(w, 'a', { reminders: bad }), form({ reminders: /list/ }));
+  }
+  assert.deepEqual((await save(w, 'a', { checklist: null, reminders: '' })).checklist, []);
+  // a value that can't be compared is no error of the language
+  const round = {}; round.self = round;
+  for (const fields of [{ repeat: round }, { links: [round] }, { tags: [10n] }, { title: 10n }, { list: round }, { checklist: [round] }]) {
+    await save(w, 'a', fields).catch((e) => assert.ok(e.name === 'FormError', String(e.stack)));
+  }
+});
+
+// @relation(STO-0040, scope=function)
+test('what the task holds against a rule does not stop another change to the same list: a long tag, an empty line', async () => {
+  const long = 'x'.repeat(60);
+  const w = await world({}, { a: 'tags = ["' + long + '"]\n[[checklist]]\nid = "c"\ntext = ""\n' });
+  const t = await save(w, 'a', { tags: [long, 'new'], checklist: [{ id: 'c', text: '' }, { text: 'second' }] });
+  assert.deepEqual([t.tags, t.checklist.map((x) => x.text)], [['new', long], ['', 'second']]);
+  await assert.rejects(save(w, 'a', { tags: [long + 'y'] }), form({ tags: /50/ }));
+});
+
+// @relation(REC-0002, scope=function)
+test('reopen takes back the completion it made, wherever the clock of another computer put the others', async () => {
+  const w = await world({}, { a: 'due = 2027-01-05\nrepeat = { every = 1, unit = "days", until = 2027-01-05 }\n[[completions]]\nat = 2027-06-01T10:00:00Z\ndue = 2027-01-04\n' });
+  const done = (await T.complete_task(w.repo, EDITOR, 'a')).task;
+  assert.deepEqual([done.status, done.completions.length], ['done', 2]);
+  const open = await T.reopen_task(w.repo, EDITOR, 'a');
+  assert.deepEqual(open.completions.map((c) => c.at), ['2027-06-01T10:00:00Z']);
+});
+
+// @relation(BRD-0002, scope=function)
+// @relation(STO-0020, scope=function)
+test('the board: dropped on itself in another column it goes there; a write that fails half-way leaves the others in their order', async () => {
+  const w = await world({}, { a: 'position = 1\n', m: 'status = "doing"\n' });
+  assert.equal((await T.move_task(w.repo, EDITOR, 'm', 'todo', 'm')).task.status, 'todo');
+  assert.equal(order(w, 'todo'), 'am');
+  // every way a neighbour can move: up, down, and from no position
+  const columns = [{ a: 10, b: 10, c: 11, d: 12 }, { a: 10, b: 11, c: 12, d: 12 }, { a: 10, b: 10, c: 10, d: 10 }, { a: 5, b: null, c: null, d: null }, { a: 9007199254740989, b: 9007199254740990, c: 9007199254740991, d: null }];
+  for (const column of columns) for (const before of ['a', 'b', 'c', 'd', null]) for (let stop = 1; stop < 6; stop++) {
+    const bodies = { m: 'status = "doing"\n' };
+    for (const k of Object.keys(column)) bodies[k] = (column[k] === null ? '' : 'position = ' + column[k] + '\n') + 'created_at = 2027-01-01T00:00:0' + 'abcd'.indexOf(k) + 'Z\n';
+    const x = await world({}, bodies);
+    x.storage.fail = (p, n) => n === stop;
+    await T.move_task(x.repo, EDITOR, 'm', 'todo', before).catch((e) => code(stop ? 'partial' : 'write')(e));
+    await x.repo.load();
+    assert.equal(order(x, 'todo').replace('m', ''), 'abcd', JSON.stringify([column, before, stop, x.writes]));
+    if (x.writes.length) assert.equal(x.writes[0], P('m'), 'the task moved is written first');
+  }
+});
+
+// @relation(STO-0023, scope=function)
+test('a link to a task whose file is not understood is said to be that, not to name nothing', async () => {
+  const w = await world({}, { a: '', b: 'bogus = 1\n' });
+  await w.outside(P('c'), 'not TOML');
+  await w.repo.refresh();
+  await assert.rejects(save(w, 'a', { links: ['task:c', 'task:nope'] }), (e) => form({ links: /./ })(e) &&
+    /'task:c' names a task that can't be checked now: its file is not understood\./.test(e.errors.links[0]) && /'task:nope' names a task that does not exist\./.test(e.errors.links[1]));
+  assert.deepEqual((await save(w, 'a', { links: ['task:b'] })).links, ['task:b']);
 });

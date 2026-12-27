@@ -113,23 +113,54 @@ test('save: writes, gives the new model and leaves the old one as it was', async
 });
 
 test('save: a file changed outside since it was read is a conflict and nothing is written; force overwrites', async () => {
-  const storage = folder();
+  const one = 'tasks/items/1.toml', storage = folder({ [one]: 'schema = 1\ntitle = "One"\n' });
   const repo = new Repo(storage);
   await repo.load();
-  await storage.write('tasks/tasks.toml', LISTS.replace('Acme', 'Other'));
+  await storage.write(one, 'schema = 1\ntitle = "Other"\n');
   const people = storage.files['people.toml'].text;
-  const change = [{ kind: 'people', data: { titles: [], people: [{ id: '1', ref: 'CSB' }] } }, list(repo, 'Mine')];
-  await assert.rejects(repo.save(change), (e) => e instanceof RepoError && e.code === 'conflict' && e.paths.join() === 'tasks/tasks.toml' &&
-    /tasks\/tasks\.toml was changed outside the application/.test(e.message));
+  const change = [{ kind: 'people', data: { titles: [], people: [{ id: '1', ref: 'CSB' }] } }, { kind: 'task', id: '1', data: { title: 'Mine' } }];
+  await assert.rejects(repo.save(change), (e) => e instanceof RepoError && e.code === 'conflict' && e.overwrite === true && e.paths.join() === one &&
+    e.message === 'tasks/items/1.toml was changed outside the application since it was read. Reload to see the change, or overwrite it.');
   assert.equal(storage.files['people.toml'].text, people); // the first file was not written either
-  assert.match(storage.files['tasks/tasks.toml'].text, /Other/);
-  assert.equal(repo.model.list.get('1').name, 'Acme');
+  assert.match(storage.files[one].text, /Other/);
+  assert.equal(repo.model.task.get('1').title, 'One');
   await repo.save(change, { force: true });
-  assert.equal(repo.model.list.get('1').name, 'Mine');
+  assert.equal(repo.model.task.get('1').title, 'Mine');
   assert.equal(repo.model.person.get('1').ref, 'CSB');
 });
 
-test('save: a conflict for a file created, removed or made too large outside; none for one only touched', async () => {
+// Gate B: written over whole, settings.toml would lose a contract number ContractMgr2 gave meanwhile, and the lists a
+// list another person added, with the tasks in it
+// @relation(STO-0044, scope=function)
+test('save: a file of many records changed outside is never written over whole: only reloading is offered', async () => {
+  const theirs = { 'tasks/tasks.toml': LISTS + '\n[[lists]]\nid = "2"\nname = "Added elsewhere"\n', 'people.toml': PEOPLE + '# a note\n',
+    'settings.toml': 'schema = 1\n\n[counters]\n2026 = 8\n' };
+  const mine = { 'tasks/tasks.toml': list(null, 'Mine'), 'people.toml': { kind: 'people', data: { titles: [], people: [] } }, 'settings.toml': { kind: 'settings', data: { organisation: 'Mine' } } };
+  for (const path of Object.keys(theirs)) for (const known of [true, false]) {
+    const storage = folder({ 'settings.toml': 'schema = 1\n\n[counters]\n2026 = 7\n', 'tasks/items/1.toml': 'schema = 1\ntitle = "One"\n' });
+    if (!known) delete storage.files[path]; // created outside, never read here
+    const repo = new Repo(storage);
+    await repo.load();
+    await storage.write(path, theirs[path]);
+    for (const force of [false, true]) {
+      await assert.rejects(repo.save([{ kind: 'task', id: '1', data: { title: 'Mine' } }, mine[path]], { force }), (e) => e.code === 'conflict' && e.overwrite === false && e.paths.join() === path &&
+        e.message === path + ' was changed outside the application since it was read. It holds many records, so it is not written over: reload to see the change, then make yours again.', path + ' ' + force);
+    }
+    assert.equal(storage.files[path].text, theirs[path]);
+    assert.match(storage.files['tasks/items/1.toml'].text, /One/, 'nor the task saved with it');
+    await repo.refresh();
+    await repo.save([mine[path]]);
+  }
+  // deleted outside, it holds nothing to lose: written again when asked
+  const storage = folder(), repo = new Repo(storage);
+  await repo.load();
+  await storage.remove('tasks/tasks.toml');
+  await assert.rejects(repo.save([list(null, 'Mine')]), (e) => e.code === 'conflict' && e.overwrite === true && /deleted outside/.test(e.message));
+  await repo.save([list(null, 'Mine')], { force: true });
+  assert.equal(repo.model.list.get('1').name, 'Mine');
+});
+
+test('save: a conflict for a file created or removed outside; none for one only touched; one made too large is not written over', async () => {
   const storage = folder();
   const repo = new Repo(storage);
   await repo.load();
@@ -141,7 +172,9 @@ test('save: a conflict for a file created, removed or made too large outside; no
   await repo.save([list(repo, 'Touched')]);
   assert.equal(repo.model.list.get('1').name, 'Touched');
   await storage.write('tasks/tasks.toml', 'x'.repeat(io.MAX_FILE + 1));
-  await assert.rejects(repo.save([list(repo, 'Big')]), (e) => e.code === 'conflict');
+  await assert.rejects(repo.save([list(repo, 'Big')]), (e) => e.code === 'blocked' && e.changed === true && /larger than 5 MB/.test(e.message)); // STO-0043
+  await storage.write('tasks/tasks.toml', LISTS);
+  await repo.refresh();
   const two = [list(repo, 'A'), list(repo, 'B')];
   await assert.rejects(repo.save(two), (e) => e.code === 'twice');
 });
@@ -549,7 +582,7 @@ test('load and refresh: a file the application does not use is not read, only it
 
 // @relation(STO-0029, scope=function)
 test('load: a copy of a file of the application is reported, not read, and does not block the real file', async () => {
-  const copies = ["people (Ana's conflicted copy 2026-12-20).toml", 'settings-DESKTOP-7Q.toml', 'People.toml', 'tasks/tasks 2.toml'];
+  const copies = ["people (Ana's conflicted copy 2026-12-20).toml", 'settings-DESKTOP-7Q.toml', 'people.TOML.toml', 'tasks/tasks 2.toml'];
   const storage = unreadable(folder(Object.fromEntries(copies.map((p) => [p, 'schema = 1\n[[lists]]\nid = "9"\nname = "Only in the copy"\n']))), []);
   const repo = new Repo(storage), m = await repo.load();
   for (const p of copies) {
@@ -677,14 +710,14 @@ test('save: a save of new files only checks too that the folder is still there a
 
 // F10: a file deleted outside is said so; changed and deleted together keep the old words
 test('save: the question for files deleted outside says deleted; for one changed and one deleted, changed', async () => {
-  const storage = folder({ 'settings.toml': 'schema = 1\n' });
+  const one = 'tasks/items/1.toml', storage = folder({ 'settings.toml': 'schema = 1\n', [one]: 'schema = 1\ntitle = "One"\n' });
   const repo = new Repo(storage);
   await repo.load();
   await storage.remove('tasks/tasks.toml');
-  await storage.remove('people.toml');
-  const both = [list(repo, 'Mine'), { kind: 'people', data: { titles: [], people: [] } }];
-  await assert.rejects(repo.save(both), (e) => e.code === 'conflict' && /^tasks\/tasks\.toml, people\.toml were deleted outside the application since they were read\. Reload to see them gone, or overwrite to write them again\.$/.test(e.message));
-  await storage.write('people.toml', PEOPLE.replace('CSA', 'X'));
+  await storage.remove(one);
+  const both = [list(repo, 'Mine'), { kind: 'task', id: '1', data: { title: 'Mine' } }];
+  await assert.rejects(repo.save(both), (e) => e.code === 'conflict' && e.overwrite === true && /^tasks\/tasks\.toml, tasks\/items\/1\.toml were deleted outside the application since they were read\. Reload to see them gone, or overwrite to write them again\.$/.test(e.message));
+  await storage.write(one, 'schema = 1\ntitle = "X"\n');
   await assert.rejects(repo.save(both), (e) => e.code === 'conflict' && /were changed outside the application since it was read\. Reload to see the change, or overwrite it\.$/.test(e.message));
 });
 
@@ -704,7 +737,7 @@ test('refresh({hold}): the files held keep the text last read (a save still sees
   await assert.rejects(repo.save([c1]), (e) => e.code === 'conflict' && e.paths.join() === 'tasks/items/1.toml');
   // held and removed outside: still known, so the save asks; held and not known: never read, so a new file there asks
   await storage.remove('tasks/items/1.toml');
-  await storage.write('tasks/items/9.toml', 'schema = 1\n');
+  await storage.write('tasks/items/9.toml', 'schema = 1\ntitle = "Theirs"\n');
   await repo.refresh({ hold: ['tasks/items/1.toml', 'tasks/items/9.toml'] });
   assert.ok(repo.files.has('tasks/items/1.toml'));
   assert.equal(repo.files.has('tasks/items/9.toml'), false);
@@ -732,7 +765,7 @@ test('a file that is not UTF-8 is reported, left out and not written; saved agai
   assert.equal(repo.model.task.get('1').title, 'A\u00e7\u00e3o');
   // it becomes Latin-1 behind an open form: a change made outside, not the same text
   await storage.write(path, latin1(text));
-  await assert.rejects(repo.save([{ kind: 'task', id: '1', data: { title: 'x' } }]), (e) => e.code === 'conflict');
+  await assert.rejects(repo.save([{ kind: 'task', id: '1', data: { title: 'x' } }]), (e) => e.code === 'blocked' && e.changed === true && /UTF-8/.test(e.message));
   assert.ok(storage.files[path].bytes, 'nothing was written');
 });
 
@@ -746,4 +779,110 @@ test('a file whose lines end as on Windows is read as the same record, and savin
   assert.equal(m.task.get('1').notes, 'one\ntwo\n');
   await repo.save([{ kind: 'task', id: '1', data: m.task.get('1') }]);
   assert.equal(storage.files[path].text, io.serialize('task', data));
+});
+
+// ---- Gate B: what "overwrite" may never write over
+
+// A disk that takes "People.toml" and "people.toml" for one file (macOS, Windows): the storage finds a file by its
+// name in any capitals, and lists it as it is written.
+function ignoringCase(storage) {
+  const real = (p) => Object.keys(storage.files).find((k) => k.toLowerCase() === p.toLowerCase()) || p;
+  for (const k of ['read', 'write', 'remove']) { const f = storage[k].bind(storage); storage[k] = (p, x) => f(real(p), x); }
+  return storage;
+}
+
+// @relation(STO-0043, scope=function)
+test('save: a file changed outside into one that is not understood is not overwritten, asked or not; the folder is read again', async () => {
+  const path = 'tasks/items/1.toml', task = 'schema = 1\ntitle = "One"\n', change = [{ kind: 'task', id: '1', data: { title: 'Mine' } }];
+  const now = {
+    'not UTF-8': Uint8Array.from([0x73, 0x63, 0x68, 0xe7]), 'too large': task + '#'.repeat(5 * 1024 * 1024), 'not TOML': 'title = = 1\n',
+    'a newer version': 'schema = 2\ntitle = "One"\nstages = ["a"]\n', empty: '', 'partly understood': task + 'effort = 3\n'
+  };
+  for (const what of Object.keys(now)) for (const force of [false, true]) {
+    const storage = folder({ [path]: task }), repo = new Repo(storage);
+    await repo.load();
+    await storage.write(path, now[what]);
+    const before = JSON.stringify(storage.files[path]);
+    await assert.rejects(repo.save(change, { force }), (e) => e instanceof RepoError && e.code === 'blocked' && e.changed === true && !e.busy && e.paths.join() === path &&
+      /^tasks\/items\/1\.toml was changed outside the application and is no longer understood \(.+\), so nothing was saved/.test(e.message), what + ' ' + force);
+    assert.equal(JSON.stringify(storage.files[path]), before, what);
+    assert.ok(repo.model.blocked.has(path), what + ': the page shows the problem');
+    await assert.rejects(repo.save(change, { force: true }), (e) => e.code === 'blocked', what + ': again');
+    assert.equal(JSON.stringify(storage.files[path]), before, what);
+  }
+  // one of several: nothing is written; a file created outside, never read here, counts too
+  const storage = folder({ [path]: task }), repo = new Repo(storage);
+  await repo.load();
+  await storage.write('settings.toml', 'schema = 2\n');
+  await assert.rejects(repo.save(change.concat({ kind: 'settings', data: { organisation: 'x' } }), { force: true }), (e) => e.code === 'blocked' && e.paths.join() === 'settings.toml');
+  assert.equal(storage.files[path].text, task);
+  // what is understood is still overwritten when asked, and a remove follows the same rule
+  const ok = folder({ [path]: task }), r = new Repo(ok);
+  await r.load();
+  await ok.write(path, task + 'priority = "low"\n');
+  await r.save(change, { force: true });
+  assert.match(ok.files[path].text, /Mine/);
+  await ok.write(path, 'schema = 2\n');
+  await assert.rejects(r.save([{ kind: 'task', id: '1', remove: true }], { force: true }), (e) => e.code === 'blocked' && e.changed === true);
+  assert.ok(ok.files[path]);
+});
+
+// @relation(STO-0042, scope=function)
+test('save: a file of the application written with other capitals is said so, and nothing is saved to its name, asked or not', async () => {
+  const theirs = { 'People.toml': PEOPLE.replace('CSA', 'THEIRS'), 'SETTINGS.TOML': 'schema = 1\norganisation = "Theirs"\n', 'tasks/Tasks.toml': LISTS.replace('Acme', 'Theirs') };
+  const mine = { 'People.toml': { kind: 'people', data: { titles: [], people: [{ id: '9', ref: 'MINE' }] } },
+    'SETTINGS.TOML': { kind: 'settings', data: { organisation: 'Mine' } }, 'tasks/Tasks.toml': list(null, 'Mine') };
+  for (const name of Object.keys(theirs)) for (const disk of ['ignores capitals', 'keeps capitals']) {
+    const files = { 'tasks/items/1.toml': 'schema = 1\ntitle = "One"\n', [name]: theirs[name] };
+    if (disk === 'keeps capitals') files[name.toLowerCase()] = theirs[name].replace(/T(HEIRS|heirs)/, 'Lower');
+    const storage = disk === 'keeps capitals' ? new MemoryStorage(files) : ignoringCase(new MemoryStorage(files)), repo = new Repo(storage);
+    const m = await repo.load(), before = JSON.stringify(storage.files);
+    const said = m.problems.filter((p) => p.file === name);
+    assert.deepEqual(said.map((p) => [p.level, p.message]), [['error', 'is ' + name.toLowerCase() + ' written with other capitals, so it is not read: rename it to ' + name.toLowerCase().split('/').pop()]], name);
+    for (const force of [false, true]) {
+      await assert.rejects(repo.save([mine[name]], { force }), (e) => e.code === 'blocked' && e.paths.join() === name &&
+        e.message === name.toLowerCase() + " can't be saved: " + name + ' is the same file written with other capitals, and a disk that ignores capitals would write over it. Rename it first.', name + ' ' + disk + ' ' + force);
+    }
+    assert.equal(JSON.stringify(storage.files), before, name + ' ' + disk);
+    await repo.save([{ kind: 'task', id: '1', data: { title: 'Another file is saved' } }]);
+  }
+});
+
+// @relation(STO-0045, scope=function)
+test('save({seen}): the text a form was drawn from; another text known now is a conflict that may be overwritten', async () => {
+  const one = 'tasks/items/1.toml', storage = folder({ [one]: 'schema = 1\ntitle = "One"\n' }), repo = new Repo(storage);
+  await repo.load();
+  const seen = repo.seen('task', '1'), change = [{ kind: 'task', id: '1', data: { title: 'Mine' } }];
+  assert.deepEqual([seen, repo.seen('task', '2'), repo.seen('settings'), repo.seen('lists')], [storage.files[one].text, null, null, LISTS]);
+  await repo.save(change, { seen: { [one]: seen } });
+  await assert.rejects(repo.save(change, { seen: { [one]: seen } }), (e) => e.code === 'conflict' && e.overwrite === true && e.paths.join() === one && /changed outside the application since it was read/.test(e.message));
+  await repo.save([{ kind: 'task', id: '1', data: { title: 'Forced' } }], { seen: { [one]: seen }, force: true });
+  assert.equal(repo.model.task.get('1').title, 'Forced');
+  // a file that was not there when the form was drawn, and is known now; a path that is not written is not looked at
+  await assert.rejects(repo.save([{ kind: 'settings', data: { organisation: 'x' } }], { seen: { 'settings.toml': 'schema = 1\n' } }), (e) => e.code === 'conflict');
+  await repo.save([{ kind: 'settings', data: { organisation: 'x' } }], { seen: { 'settings.toml': null, [one]: 'other', constructor: 'x' } });
+  // changed on the disk as well: the rules of the disk come first
+  await storage.write('settings.toml', 'schema = 1\norganisation = "Theirs"\n');
+  await assert.rejects(repo.save([{ kind: 'settings', data: { organisation: 'y' } }], { seen: { 'settings.toml': 'old' }, force: true }), (e) => e.code === 'conflict' && e.overwrite === false);
+});
+
+// @relation(STO-0042, scope=function)
+test('save: a folder problem that appeared since the last reading stops a new file too', async () => {
+  const storage = folder(), repo = new Repo(storage);
+  await repo.load();
+  storage.files['Tasks/Items/x.toml'] = { text: 'schema = 1\ntitle = "x"\n', lastModified: 1 };
+  const before = Object.keys(storage.files).length;
+  await assert.rejects(repo.save([{ kind: 'task', id: 'n1', data: { title: 'New' } }]), (e) => e.code === 'blocked' && e.paths.join() === 'Tasks' && /written with other capitals/.test(e.message));
+  assert.equal(Object.keys(storage.files).length, before);
+  assert.ok(repo.model.problems.some((p) => p.file === 'Tasks'), 'and the page shows it');
+});
+
+test('save: the refusal of a save built from an old model does not say that another change was saved', async () => {
+  const storage = folder(), repo = new Repo(storage);
+  await repo.load();
+  const base = repo.model;
+  await storage.write('tasks/tasks.toml', LISTS.replace('Acme', 'Other'));
+  await repo.refresh();
+  await assert.rejects(repo.save([list(repo, 'Mine')], { base }), (e) => e.code === 'stale' &&
+    e.message === 'The data folder was read again or another change was saved while this one was being made, so nothing was written. Try again.');
 });

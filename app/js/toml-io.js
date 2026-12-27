@@ -435,6 +435,9 @@
     if (what && what.id !== null && !U.isId(what.id)) {
       // e.g. "12 (conflicted copy).toml" left by a synchronisation client
       message = 'has a name that is not an id: compare it with the task it copies, then remove or rename it';
+    } else if (original && path.toLowerCase() === original) {
+      // the same name on a disk that ignores capitals: the application would write over it (Gate B)
+      message = 'is ' + original + ' written with other capitals, so it is not read: rename it to ' + original.split('/').pop();
     } else if (original) {
       message = 'looks like a copy of ' + original + ', such as a synchronisation client leaves when two people change it at once, and is not read: compare it with ' + original + ', copy into that file what is missing, then remove the copy';
     } else {

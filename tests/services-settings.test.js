@@ -132,3 +132,37 @@ test('a role is not given to a person deleted meanwhile in another tab', async (
   await assert.rejects(S.set_roles(w.repo, ADMIN, { 4: 'editor' }), (e) => /no longer exists/.test(e.errors.role_4));
   assert.deepEqual(w.writes, []);
 });
+
+// @relation(STO-0032, scope=function)
+test('roles: an administrator who is no person of the folder does not count as one, and that role can be taken away', async () => {
+  const { world, SETTINGS } = require('./services.js');
+  const w = await world({ 'settings.toml': SETTINGS + 'ghost = "admin"\n' });
+  await assert.rejects(S.set_roles(w.repo, ADMIN, { 1: 'editor' }), (e) => e.name === 'SettingsError' && /At least one person must be an administrator/.test(e.message));
+  await assert.rejects(S.set_roles(w.repo, ADMIN, { 1: '' }), (e) => e.name === 'SettingsError');
+  await assert.rejects(S.set_roles(w.repo, ADMIN, { ghost: 'editor' }), (e) => /no longer exists/.test(e.errors.role_ghost));
+  assert.deepEqual(w.writes, []);
+  assert.deepEqual(Object.keys(await S.set_roles(w.repo, ADMIN, { ghost: '' })).sort(), ['1', '2', '3']);
+  await assert.rejects(S.set_roles(w.repo, ADMIN, { ghost: '' }), (e) => /no longer exists/.test(e.errors.role_ghost));
+  // every role taken away at once is still allowed (STO-0031), a role left to nobody of the folder is not
+  const all = await world({ 'settings.toml': SETTINGS + 'ghost = "admin"\n' });
+  await assert.rejects(S.set_roles(all.repo, ADMIN, { 1: '', 2: '', 3: '' }), (e) => e.name === 'SettingsError');
+  assert.deepEqual(await S.set_roles(all.repo, ADMIN, { 1: '', 2: '', 3: '', ghost: '' }), Object.create(null));
+});
+
+// @relation(STO-0043, scope=function)
+// @relation(STO-0045, scope=function)
+test('roles while people.toml is not understood; a form of settings is compared with what it was drawn from', async () => {
+  const { world, SETTINGS, PEOPLE } = require('./services.js');
+  const w = await world();
+  const seen = w.repo.seen('settings');
+  await w.outside('people.toml', 'not TOML');
+  await assert.rejects(S.set_roles(w.repo, ADMIN, { 2: 'admin' }), (e) => e.name === 'Unreadable' && /^The roles can't be changed while people\.toml is not understood: who the people are is not known\./.test(e.message));
+  await w.outside('people.toml', PEOPLE);
+  await w.outside('settings.toml', SETTINGS.replace('2026 = 7', '2026 = 8'));
+  await w.repo.refresh();
+  await assert.rejects(S.save_settings(w.repo, ADMIN, { organisation: 'x' }, seen), (e) => e.code === 'conflict' && e.overwrite === true);
+  await assert.rejects(S.set_roles(w.repo, ADMIN, { 2: 'admin' }, seen), (e) => e.code === 'conflict');
+  await S.save_settings(w.repo, ADMIN, { organisation: 'x', time_zone: undefined }, w.repo.seen('settings'));
+  await S.set_roles(w.repo, ADMIN, { 2: 'admin' }, w.repo.seen('settings'));
+  assert.match(w.storage.files['settings.toml'].text, /organisation = "x"\ntime_zone = "Europe\/Lisbon"\n\n\[counters\]\n2026 = 8\n\n\[roles\]\n1 = "admin"\n2 = "admin"/);
+});

@@ -106,3 +106,25 @@ test('a change made elsewhere, a broken file and a failed write', async () => {
   await assert.rejects(L.save_list(f.repo, EDITOR, '1', { name: 'x' }), code('write'));
   assert.equal(f.repo.model.list.get('1').name, 'Work');
 });
+
+// @relation(STO-0043, scope=function)
+// @relation(STO-0045, scope=function)
+test('a list in a file that is not understood is not said to be gone; a form is compared with what it was drawn from', async () => {
+  const w = await world();
+  const seen = w.repo.seen('lists');
+  await w.outside(FILE, 'not TOML');
+  await w.repo.refresh();
+  for (const f of [() => L.save_list(w.repo, EDITOR, '1', { name: 'x' }), () => L.move_list(w.repo, EDITOR, '1', null), () => L.delete_list(w.repo, ADMIN, '1')]) {
+    await assert.rejects(f(), (e) => refused('Unreadable', /^That list can't be changed while tasks\/tasks\.toml is not understood: what it holds is not known\. Fix or remove that file first\.$/)(e) && e.paths.join() === FILE);
+  }
+  await assert.rejects(L.save_list(w.repo, EDITOR, 'nope!', { name: 'x' }), refused('NotFound'));
+  // read again by another action since the form was drawn
+  await w.outside(FILE, LISTS.replace('Home', 'Renamed elsewhere'));
+  await w.repo.refresh();
+  await assert.rejects(L.save_list(w.repo, EDITOR, '1', { name: 'x' }, seen), (e) => code('conflict')(e) && e.overwrite === true);
+  await assert.rejects(L.save_defaults(w.repo, ADMIN, { remind_before: 5 }, seen), code('conflict'));
+  await L.save_list(w.repo, EDITOR, '1', { name: 'x', colour: undefined, archived: undefined }, w.repo.seen('lists'));
+  assert.deepEqual(w.repo.model.lists.map((l) => l.name), ['x', 'Renamed elsewhere']);
+  await L.save_defaults(w.repo, ADMIN, { remind_at: undefined, remind_before: 5 }, w.repo.seen('lists'));
+  assert.equal(w.repo.model.defaults.remind_before, 5);
+});

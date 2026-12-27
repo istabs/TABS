@@ -39,7 +39,8 @@
   // Refuses unless the person acting has `role` or a higher one.
   // @relation(STO-0007, scope=function)
   function need(actor, role) {
-    var has = actor && Object.prototype.hasOwnProperty.call(RANK, actor.role) ? RANK[actor.role] : -1;
+    var mine = actor !== null && typeof actor === 'object' && Object.prototype.hasOwnProperty.call(actor, 'role') && typeof actor.role === 'string';
+    var has = mine && Object.prototype.hasOwnProperty.call(RANK, actor.role) ? RANK[actor.role] : -1;
     if (has < RANK[role]) throw ServiceError(NEEDS[role], { name: 'Forbidden' });
   }
 
@@ -95,12 +96,30 @@
   // The value typed in field `k` of `fields`, undefined when absent (only own keys: `fields` comes from the page).
   var field = function (fields, k) { return has(fields, k) ? fields[k] : undefined; };
 
-  // The record to change, or null for a new one (id null); one that is gone is refused.
-  function existing(map, id, what) {
-    if (id === null || id === undefined) return null;
-    var r = typeof id === 'string' ? map.get(id) : undefined;
+  // Is field `k` given? An own key whose value is not undefined: a page that builds its fields from a form it does
+  // not show whole gives undefined for the rest, and that must not empty them (Gate B). null and '' empty a field.
+  // @relation(TSK-0010, scope=function)
+  var given = function (fields, k) { return has(fields, k) && fields[k] !== undefined; };
+
+  // The record of `kind` (person, title, list, task) with the id given; refused when it is gone. One whose file is
+  // there and not understood may be in it: it is said to be so, not to be gone (STO-0043).
+  // @relation(STO-0043, scope=function)
+  function lookup(repo, m, kind, id, what) {
+    var r = typeof id === 'string' ? m[kind].get(id) : undefined;
+    if (!r && unknown(m, kind, id)) waitFor(repo, m, [holder(kind, id)], 'That ' + what + " can't be changed", function () { return 'what it holds is not known'; });
     if (!r) throw ServiceError('That ' + what + ' no longer exists.', { name: 'NotFound' });
     return r;
+  }
+  // The record to change, or null for a new one (id null).
+  function existing(repo, m, kind, id, what) { return id === null || id === undefined ? null : lookup(repo, m, kind, id, what); }
+
+  // What a save gives the repository when its form kept the text it was drawn from (repo.seen): see STO-0045.
+  // @relation(STO-0045, scope=function)
+  function seenOf(kind, id, seen) {
+    if (seen === undefined) return undefined;
+    var o = { seen: {} };
+    o.seen[IO.pathOf(kind, id)] = seen;
+    return o;
   }
 
   // A form: `checks(add)` returns the values and adds errors (field -> [message]); refused when any field has one.
@@ -284,9 +303,10 @@
   // and the file that would hold it is blocked, so it may be there all the same (STO-0023).
   // @relation(STO-0023, scope=function)
   var HOLDER = { person: 'people', title: 'people', list: 'lists' };
+  function holder(kind, id) { return HOLDER[kind] ? IO.pathOf(HOLDER[kind]) : IO.pathOf(kind, id); }
   function unknown(m, kind, id) {
     if (typeof id !== 'string' || !U.isId(id) || m[kind].has(id)) return false;
-    return m.blocked.has(HOLDER[kind] ? IO.pathOf(HOLDER[kind]) : IO.pathOf(kind, id));
+    return m.blocked.has(holder(kind, id));
   }
 
   // A link to a record of `kind`: its id, or null. The link the record holds, sent back unchanged, is kept as written
@@ -303,7 +323,7 @@
   }
 
   return { ServiceError: ServiceError, need: need, MESSAGES: MESSAGES, charField: charField, cleanName: cleanName, sameName: sameName,
-    uniqueName: uniqueName, formError: formError, count: count, has: has, field: field, existing: existing, form: form, text: text,
+    uniqueName: uniqueName, formError: formError, count: count, has: has, given: given, field: field, lookup: lookup, existing: existing, seenOf: seenOf, form: form, text: text,
     blank: blank, date: date, time: time, int: int, bool: bool, oneOf: oneOf, personLabel: personLabel, actorId: actorId, current: current,
     reread: reread, waitFor: waitFor, blockedFiles: blockedFiles, needReadable: needReadable, unknown: unknown, link: link };
 });

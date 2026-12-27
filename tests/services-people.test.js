@@ -110,3 +110,25 @@ test('a change made elsewhere, a broken file and a failed write', async () => {
   await assert.rejects(P.delete_person(f.repo, ADMIN, '4'), code('write'));
   assert.ok(f.repo.model.person.has('4'));
 });
+
+// @relation(STO-0043, scope=function)
+// @relation(STO-0045, scope=function)
+test('a person in a file that is not understood is not said to be gone; a form is compared with what it was drawn from', async () => {
+  const w = await world();
+  const seen = w.repo.seen('people');
+  await w.outside('people.toml', PEOPLE.replace('ref = "ANA"', 'ref = 4'));
+  await w.repo.refresh();
+  for (const f of [() => P.save_person(w.repo, EDITOR, '4', { name: 'x' }), () => P.delete_person(w.repo, ADMIN, '4')]) {
+    await assert.rejects(f(), refused('Unreadable', /^That person can't be changed while people\.toml is only partly understood: what it holds is not known\. Fix that file first/));
+  }
+  await assert.rejects(P.save_person(w.repo, EDITOR, 'nope!', { name: 'x' }), refused('NotFound'));
+  await w.outside('people.toml', 'not TOML');
+  await w.repo.refresh();
+  for (const f of [() => P.save_title(w.repo, EDITOR, '1', { name: 'x' }), () => P.delete_title(w.repo, ADMIN, '2')]) await assert.rejects(f(), refused('Unreadable', /^That title can't be changed while people\.toml is not understood/));
+  await w.outside('people.toml', PEOPLE.replace('Carla', 'Changed elsewhere'));
+  await w.repo.refresh();
+  await assert.rejects(P.save_person(w.repo, EDITOR, '2', { name: 'x' }, seen), (e) => code('conflict')(e) && e.overwrite === true);
+  await assert.rejects(P.save_title(w.repo, EDITOR, '1', { name: 'x' }, seen), code('conflict'));
+  const p = await P.save_person(w.repo, EDITOR, '2', { name: 'x', ref: undefined, title: undefined }, w.repo.seen('people'));
+  assert.deepEqual([p.ref, p.name, w.repo.model.person.get('1').name], ['JPM', 'x', 'Changed elsewhere']);
+});

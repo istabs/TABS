@@ -1,6 +1,6 @@
 # Architecture
 
-As built (M3). The intended design is in [PLAN.md](../PLAN.md).
+As built (M3, after Gate B). The intended design is in [PLAN.md](../PLAN.md).
 
 A static page: HTML, CSS and classic scripts in the namespace `TABS`, no build step. A service worker (`sw.js`) keeps only the application's own files in a cache named `tabs-<fingerprint>` and drops only caches of that prefix, so that another application on the same address keeps its own.
 
@@ -26,6 +26,11 @@ A static page: HTML, CSS and classic scripts in the namespace `TABS`, no build s
 | `services/settings.js` | only the fields given are changed; an empty change of roles is refused |
 | `services/people.js` | from the people and titles of `lookups.js`. The titles stay as they are when a person is saved; deleting also looks at tasks and roles, and is refused in a folder ContractMgr2 uses |
 | `repo.js` (M3) | a save is refused while its folder has a problem of its own (`Tasks` for `tasks`, a file named `tasks`) |
+| `repo.js` (Gate B) | `seen(kind, id)` and `save(changes, {seen})`: a form's save is compared with the text it was drawn from. A problem of the folder that appeared since the last reading stops a new file too |
+| `services/common.js` (Gate B) | `given` (a field given as `undefined` is not), `lookup` (a record whose file is not understood is not "gone"); a role must be a text; `existing` takes the repository and the kind |
+| `repo.js` (Gate B) | "overwrite" never writes over a file that is no longer understood, nor over a file of many records (`settings.toml`, `people.toml`, `tasks/tasks.toml`): the conflict says `overwrite: false`. Nothing is saved to a name another file has in other capitals |
+| `toml-io.js` (Gate B) | a file of the application in other capitals (`People.toml`) is said to be that, not a copy |
+| `ui/dialog.js` (Gate B) | `conflict(text, false)` offers only to reload |
 | `model.js` (M3) | `remind_at_given`: the hour as the file gives it, so that a save of the lists does not write the default |
 | `repo.js` | walks `tasks/` and `tasks/items/`; a file where a folder should be is reported; no pictures; the lock is `tabs-save` |
 | `domain/days.js` | one formatter is kept for each time zone: the alerts of 5 000 tasks ask for the clock thousands of times (M2) |
@@ -56,7 +61,7 @@ A moment is always compared as UTC text to the second; a day is always that of t
 
 ### What a person does (`app/js/services/`, M3)
 
-The only code that writes. Each function is `(repo, actor, …)`, with `actor = {person, role}`, and returns what was saved. A field that is not given stays as it is. A refusal throws and writes nothing: a `ServiceError`, whose `name` says the kind (`FormError` with the messages of each field, `Forbidden`, `NotFound`, `InUse` with the records in `blockers`, `Unreadable` with the files in `paths`, `ReadFailed`, `TaskError`, `SettingsError`), or a `RepoError` (`conflict`, `blocked`, `stale`, `write`…). The one exception to "writes nothing" is `partial`: a move on the board that renumbers neighbours writes the moved task first, and says which files were saved if the disk fails after it.
+The only code that writes. Each function is `(repo, actor, …)`, with `actor = {person, role}`, and returns what was saved. A field that is not given, or given as `undefined`, stays as it is. The saves of forms take one more argument, `seen`: the text `repo.seen(kind, id)` gave when the form was drawn, so that the save is compared with what the form showed and not with what was read since (STO-0045). A refusal throws and writes nothing: a `ServiceError`, whose `name` says the kind (`FormError` with the messages of each field, `Forbidden`, `NotFound`, `InUse` with the records in `blockers`, `Unreadable` with the files in `paths`, `ReadFailed`, `TaskError`, `SettingsError`), or a `RepoError` (`conflict`, `blocked`, `stale`, `write`…). The one exception to "writes nothing" is `partial`: a move on the board that renumbers neighbours writes the moved task first, and says which files were saved if the disk fails after it.
 
 | File | Functions |
 |---|---|
@@ -67,7 +72,8 @@ The only code that writes. Each function is `(repo, actor, …)`, with `actor = 
 
 - **What changed meanwhile.** A save that chooses a link to another record, and every delete, reads the folder again first. The file being changed is still compared with the text its form was drawn from, so a change made elsewhere is asked about, never lost.
 - **Files not understood.** A list or a person is not deleted while a file that may name them can't be read whole. A task is: a link to a task that is gone is only a warning.
-- **Undoing a completion** needs what `complete_task` or `move_task` returned in `undo`; the page keeps it, so it ends when the page closes, and it is refused once the task has changed.
+- **Undoing a completion** needs what `complete_task` or `move_task` returned in `undo`: the text of the task's file before and after. The page keeps it, so it ends when the page closes; it is refused once the task has changed, and what it gives back is read as any file of the folder is before it is written.
+- **Overwriting after a conflict.** The page runs the same service again on a repository whose saves are forced, only when the conflict says `overwrite: true`. A move on the board reads its neighbours again first, so "overwrite" there concerns the task moved and no other.
 - **`next.skipped`** says how many dates of a repetition were passed over; `quick_add` returns `unknown`, what it did not understand. The pages must show both.
 
 ## From the folder to the page

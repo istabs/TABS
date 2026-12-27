@@ -24,17 +24,19 @@
 
   // `fields`: name (at most 100, of no other list), colour (one of toml-io's), archived. A new list goes last.
   // @relation(LST-0003, scope=function)
-  async function save_list(repo, actor, id, fields) {
+  // `seen`: what repo.seen('lists') gave when the form was drawn (STO-0045).
+  // @relation(STO-0045, scope=function)
+  async function save_list(repo, actor, id, fields, seen) {
     C.need(actor, 'editor');
-    var m = repo.model, self = C.existing(m.list, id, 'list');
+    var m = repo.model, self = C.existing(repo, m, 'list', id, 'list');
     var v = C.form(function (add) {
       var out = {};
-      if (!self || C.has(fields, 'name')) {
+      if (!self || C.given(fields, 'name')) {
         out.name = C.uniqueName(add, 'name', C.text(add, 'name', C.field(fields, 'name'), { required: true, max: 100, stored: self ? self.name : undefined }), m.lists, 'name', self,
           function (n) { return "There is already a list called '" + n + "'."; });
       }
-      if (C.has(fields, 'colour')) out.colour = C.oneOf(add, 'colour', fields.colour, IO.COLOURS, 'grey');
-      if (C.has(fields, 'archived')) out.archived = C.bool(fields.archived);
+      if (C.given(fields, 'colour')) out.colour = C.oneOf(add, 'colour', fields.colour, IO.COLOURS, 'grey');
+      if (C.given(fields, 'archived')) out.archived = C.bool(fields.archived);
       return out;
     });
     var rec, lists = m.lists;
@@ -45,7 +47,7 @@
       rec = Object.assign({ id: repo.newId(), colour: 'grey', position: null, archived: false, created_at: repo.instant() }, v);
       lists = placed(lists.concat(rec), rec, lists.length);
     }
-    await repo.save([listsFile(m, { lists: lists })]);
+    await repo.save([listsFile(m, { lists: lists })], C.seenOf('lists', null, seen));
     return repo.model.list.get(rec.id);
   }
 
@@ -59,7 +61,7 @@
   // @relation(LST-0003, scope=function)
   async function move_list(repo, actor, id, before) {
     C.need(actor, 'editor');
-    var m = repo.model, self = C.existing(m.list, id, 'list');
+    var m = repo.model, self = C.existing(repo, m, 'list', id, 'list');
     if (!self) throw C.ServiceError('That list no longer exists.', { name: 'NotFound' });
     if (before === id) return self;
     var others = m.lists.filter(function (l) { return l !== self; }).sort(B.compare).map(function (l) { return l.id; });
@@ -74,7 +76,7 @@
   async function delete_list(repo, actor, id) {
     C.need(actor, 'admin');
     await C.reread(repo);
-    var m = repo.model, self = C.existing(m.list, id, 'list');
+    var m = repo.model, self = C.existing(repo, m, 'list', id, 'list');
     if (!self) throw C.ServiceError('That list no longer exists.', { name: 'NotFound' });
     C.needReadable(repo, m, ['task'], "'" + self.name + "'");
     var tasks = m.refs.tasksOfList.list(self.id).map(function (t) { return m.task.get(t); });
@@ -87,16 +89,17 @@
 
   // `fields`: remind_at (HH:MM; empty: 09:00) and remind_before (0 to 525600 minutes; empty: no reminder).
   // @relation(ALR-0006, scope=function)
-  async function save_defaults(repo, actor, fields) {
+  // @relation(STO-0045, scope=function)
+  async function save_defaults(repo, actor, fields, seen) {
     C.need(actor, 'admin');
     var m = repo.model;
     var v = C.form(function (add) {
       var out = {};
-      if (C.has(fields, 'remind_at')) out.remind_at = C.time(add, 'remind_at', fields.remind_at);
-      if (C.has(fields, 'remind_before')) out.remind_before = C.int(add, 'remind_before', fields.remind_before, MINUTES.lo, MINUTES.hi);
+      if (C.given(fields, 'remind_at')) out.remind_at = C.time(add, 'remind_at', fields.remind_at);
+      if (C.given(fields, 'remind_before')) out.remind_before = C.int(add, 'remind_before', fields.remind_before, MINUTES.lo, MINUTES.hi);
       return out;
     });
-    await repo.save([listsFile(m, v)]);
+    await repo.save([listsFile(m, v)], C.seenOf('lists', null, seen));
     return repo.model.defaults;
   }
 
