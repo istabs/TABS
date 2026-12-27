@@ -1,0 +1,107 @@
+// What a device keeps about alerts (alerts-device.js) and where (idb.js): one that decides of two that ask at once, and
+// what a notification says.
+// @relation(ALR-0004, scope=file)
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const V = require('../app/js/alerts-device.js');
+const P = require('../app/js/domain/tasks/alerts-plan.js');
+const { fakeIndexedDB } = require('./fake-idb.js');
+
+const NOW = '2027-01-08T10:00:00Z', SINCE = '2027-01-01T00:00:00Z';
+const alert = (task, at, more) => Object.assign({ key: task + '@' + at, task, title: 'T ' + task, at, due: null, due_time: null, due_at: null }, more);
+// idb.js over a stand-in of IndexedDB (it reads the global when it is used)
+function store() {
+  const db = fakeIndexedDB();
+  globalThis.indexedDB = db.indexedDB;
+  return Object.assign(db, { idb: require('../app/js/idb.js') });
+}
+const kept = (x) => Object.assign({ whose: 'mine', state: P.newState(SINCE) }, x);
+
+// @relation(STO-0003, scope=function)
+test('the browser\'s store: read, written, changed in one step; what fails rejects and writes nothing', async () => {
+  const s = store(), { idb } = s;
+  assert.equal(await idb.get('a'), undefined);
+  await idb.put('a', { n: 1 });
+  assert.deepEqual(await idb.get('a'), { n: 1 });
+  await Promise.all(Array.from({ length: 5 }, () => idb.update('a', (v) => ({ n: v.n + 1 }))));
+  assert.deepEqual(await idb.get('a'), { n: 6 }, 'five at once, none lost');
+  const writes = s.writes;
+  await idb.update('a', () => undefined);
+  assert.equal(s.writes, writes, 'nothing to change, nothing written');
+  await assert.rejects(idb.update('a', () => { throw new Error('mine'); }), /mine/);
+  s.fail = 'write'; await assert.rejects(idb.put('a', 0), /full/);
+  s.fail = 'open'; await assert.rejects(idb.get('a'), /refused/);
+  s.fail = null; assert.deepEqual(await idb.get('a'), { n: 6 });
+  s.fail = 'silent'; await assert.rejects(idb.get('a'), /did not answer/);
+  delete globalThis.indexedDB; await assert.rejects(idb.get('a'), /keeps nothing/);
+  const m = idb.memory();
+  await m.put('a', 1); await m.update('a', (v) => v + 1); await m.update('a', () => undefined);
+  assert.deepEqual([await m.get('a'), await m.get('b'), await idb.memory().get('a')], [2, undefined, undefined]);
+});
+
+test('what was kept is taken as far as it makes sense', () => {
+  const fresh = { whose: 'mine', state: P.newState(NOW) };
+  for (const odd of [undefined, null, 'x', 7, [], {}, { whose: 'hers', before: -1, state: 'x' }, { before: 1.5, state: {} }, { before: 525601 }, { state: { since: 4 } }]) assert.deepEqual(V.record(odd, NOW), fresh, JSON.stringify(odd));
+  const whole = kept({ whose: 'all', before: null });
+  assert.deepEqual(V.record(whole, NOW), whole);
+  assert.deepEqual([0, 525600].map((b) => V.record({ before: b }, NOW).before), [0, 525600]);
+  assert.deepEqual(V.record({ state: { since: SINCE, shown: null, snoozed: 3 } }, NOW).state, P.newState(SINCE));
+});
+
+// @relation(ALR-0004, scope=function)
+test('claim: of two pages that look at once, one shows; when nothing can be shown nothing counts as shown', async () => {
+  const s = store(), list = [alert('a', '2027-01-08T09:00:00Z'), alert('a', NOW), alert('b', '2027-01-09T00:00:00Z')];
+  s.data.set('alerts:f', kept());
+  const blind = await V.claim(s.idb, 'f', list, NOW, { can: false });
+  assert.deepEqual([blind.show, blind.next, s.writes], [[], '2027-01-09T00:00:00Z', 0]);
+  const two = await Promise.all([1, 2].map(() => V.claim(s.idb, 'f', list, NOW, { can: true })));
+  assert.deepEqual(two.map((x) => x.show.map((a) => a.key)), [['a@' + NOW], []]);
+  assert.deepEqual(Object.keys(two[1].record.state.shown).sort(), ['a@2027-01-08T09:00:00Z', 'a@' + NOW], 'the one passed over is not shown later');
+  assert.equal(s.writes, 1);
+  // the first time a folder is seen, nothing from before
+  assert.deepEqual((await V.claim(s.idb, 'new', list, '2027-01-08T10:00:01Z', { can: true })).show, []);
+  assert.equal(s.data.get('alerts:new').state.since, '2027-01-08T10:00:01Z');
+});
+
+test('claim forgets only when it is given every alert of the folder: the worker, which has not, forgets nothing', async () => {
+  const s = store(), state = Object.assign(P.newState(SINCE), { shown: { 'gone@2026-12-01T00:00:00Z': SINCE }, missing: { 'gone@2026-12-01T00:00:00Z': '2026-12-02T00:00:00Z' } });
+  s.data.set('alerts:f', kept({ state }));
+  await V.claim(s.idb, 'f', [], NOW, { can: true });
+  assert.deepEqual(s.data.get('alerts:f').state, state);
+  await V.claim(s.idb, 'f', [], NOW, { can: true, all: [] });
+  assert.deepEqual(s.data.get('alerts:f').state, P.newState(SINCE));
+});
+
+// @relation(ALR-0007, scope=function)
+test('put off: covers the task, whatever is known of its alerts', () => {
+  const list = [alert('a', '2027-01-08T08:00:00Z'), alert('a', '2027-01-08T09:00:00Z')];
+  const r = V.putOff(kept(), list[1].key, '2027-01-08T10:10:00Z', NOW);
+  assert.deepEqual(P.waiting(list, r.state, NOW), []);
+  assert.deepEqual(P.check(list, r.state, '2027-01-08T10:10:00Z').show.map((a) => a.key), [list[1].key]);
+});
+
+// @relation(SEC-0006, scope=function)
+test('the snapshot for the worker: only what is not shown yet, at most 1 000, nothing but the alerts', () => {
+  const list = [alert('old', '2026-12-31T00:00:00Z'), alert('seen', '2027-01-08T08:00:00Z'), alert('done', '2027-01-08T08:00:00Z'), alert('put', '2027-01-08T08:00:00Z'), alert('due', NOW), alert('next', '2027-01-09T00:00:00Z')];
+  const state = Object.assign(P.newState(SINCE), { shown: { [list[1].key]: NOW, [list[3].key]: NOW }, dismissed: { done: NOW, put: NOW }, snoozed: { [list[3].key]: '2027-01-08T11:00:00Z' } });
+  const got = V.snapshot('f', list, state);
+  assert.deepEqual([got.folder, got.alerts.map((a) => a.task)], ['f', ['put', 'due', 'next']]);
+  assert.deepEqual(Object.keys(got), ['folder', 'alerts']);
+  assert.deepEqual(Object.keys(got.alerts[0]).sort(), ['at', 'due', 'due_at', 'due_time', 'key', 'task', 'title']);
+  assert.equal(V.snapshot('f', Array.from({ length: 1001 }, (_, i) => alert('t' + i, NOW)), P.newState(SINCE)).alerts.length, 1000);
+});
+
+// @relation(ALR-0008, scope=function)
+test('a notification: the title as text, the due date, its buttons, one tag for each alert; more than three are one', () => {
+  assert.deepEqual(V.notices([], 'f'), []);
+  const [[title, o]] = V.notices([alert('a', NOW, { title: '<b>x</b>', due: '2027-01-08', due_time: '14:30' })], 'f', true);
+  assert.deepEqual([title, o.body, o.tag, o.timestamp], ['<b>x</b>', 'Due Fri 8 Jan 2027, 14:30', 'tabs:f:a@' + NOW, Date.parse(NOW)]);
+  assert.deepEqual(o.data, { folder: 'f', demo: true, hash: '#/tasks/a', key: 'a@' + NOW });
+  assert.equal(o.renotify, true, 'put off and shown again, it calls again');
+  assert.deepEqual(o.actions.map((a) => a.action), ['open', 'snooze']);
+  assert.equal(V.notices([alert('a', NOW, { title: '' })], 'f')[0][0], '(no title)');
+  const n = (k) => V.notices(Array.from({ length: k }, (_, i) => alert('t' + i, NOW)), 'f');
+  assert.equal(new Set(n(3).map((x) => x[1].tag)).size, 3);
+  assert.equal(n(4).length, 1);
+  assert.deepEqual([n(4)[0][0], n(4)[0][1].body, n(4)[0][1].data], ['4 reminders', 'T t0\nT t1\nT t2\n…', { folder: 'f', demo: false, hash: '#/alerts' }]);
+});

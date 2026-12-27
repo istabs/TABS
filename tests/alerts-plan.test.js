@@ -48,7 +48,7 @@ test('not of a task done, archived or of another person; two at one moment are o
 
 const NOW = '2027-01-08T10:00:00Z';
 const alert = (task, when) => ({ key: task + '@' + when, task, at: when });
-const state = (x = {}) => Object.assign({ since: '2027-01-01T00:00:00Z', shown: {}, snoozed: {} }, x);
+const state = (x = {}) => Object.assign({ since: '2027-01-01T00:00:00Z', shown: {}, snoozed: {}, dismissed: {}, missing: {} }, x);
 const tasks = (r) => r.show.map((a) => a.key);
 
 test('check: shown at its moment and once; the next one is said; nothing from before this device began', () => {
@@ -91,9 +91,11 @@ test('a due date that changes gives new alerts; prune forgets the old ones after
   const s = A.shown(state(), plan('2027-01-07').map((a) => a.key), NOW);
   assert.deepEqual(tasks(A.check(plan('2027-01-07'), s, NOW)), []);
   assert.deepEqual(tasks(A.check(plan('2027-01-08'), s, NOW)), ['a@2027-01-08T09:00:00Z']);
-  assert.deepEqual(A.prune(s, [], '2027-02-07T10:00:00Z').shown, s.shown, '30 days: still known');
-  assert.deepEqual(A.prune(s, [], '2027-02-07T10:00:01Z').shown, {});
-  assert.deepEqual(A.prune(s, plan('2027-01-07'), '2030-01-01T00:00:00Z').shown, s.shown);
+  const days = (n) => new Date(Date.parse(NOW) + n * 864e5), gone = A.prune(s, [], NOW);
+  assert.deepEqual([gone.shown, gone.missing], [s.shown, { 'a@2027-01-07T09:00:00Z': NOW }]);
+  assert.deepEqual(A.prune(gone, [], days(30)), gone, '30 days: still known, and since when it is missing');
+  assert.deepEqual(A.prune(gone, [], days(30.1)), state(), 'then forgotten');
+  assert.deepEqual(A.prune(s, plan('2027-01-07'), '2030-01-01T00:00:00Z'), s, 'one that exists never is');
 });
 
 // @relation(TSK-0006, scope=function)
@@ -119,4 +121,56 @@ test('5 000 tasks are planned and checked in well under a second', () => {
   A.counts(m, { now: NOW });
   assert.equal(list.length, 10000);
   assert.ok(Date.now() - start < 2000, String(Date.now() - start));
+});
+
+test('prune: a reminder shown long ago is not shown again after its file was missing for a minute', () => {
+  const plan = A.plan(model([{ id: 'a', due: '2027-01-07', reminders: before(0) }]), {}), later = '2027-06-01T10:00:00Z';
+  const old = A.dismiss(A.shown(state(), [plan[0].key], NOW), 'a', NOW);
+  const back = A.prune(A.prune(old, [], later), plan, '2027-06-01T10:01:00Z');
+  assert.deepEqual(back, old, 'and it is no longer counted as missing');
+  assert.deepEqual([tasks(A.check(plan, back, later)), A.waiting(plan, back, later)], [[], []]);
+});
+
+const keys = (list) => list.map((x) => x.alert.key + (x.at === x.alert.at ? '' : ' > ' + x.at));
+const list = [alert('a', '2027-01-07T10:00:00Z'), alert('a', '2027-01-08T09:00:00Z'), alert('a', '2027-01-08T11:00:00Z'), alert('b', NOW), alert('old', '2026-12-01T00:00:00Z')];
+
+// @relation(ALR-0007, scope=function)
+test('waiting: the last of each task that came due, shown or not, until the person deals with it; coming: the others', () => {
+  assert.deepEqual([A.waiting([], state(), NOW), A.coming([], state(), NOW)], [[], []]);
+  const now = ['a@2027-01-08T09:00:00Z', 'b@' + NOW];
+  assert.deepEqual(keys(A.waiting(list, state(), NOW)), now);
+  assert.deepEqual(keys(A.waiting(list, A.shown(state(), now, NOW), NOW)), now, 'shown is not dealt with');
+  assert.deepEqual(keys(A.coming(list, state(), NOW)), ['a@2027-01-08T11:00:00Z']);
+  const done = A.dismiss(state(), 'a', NOW);
+  assert.deepEqual(keys(A.waiting(list, done, NOW)), ['b@' + NOW], 'nor does the one before take its place');
+  assert.deepEqual(tasks(A.check(list, done, NOW)), ['b@' + NOW], 'and it is not shown afterwards');
+  assert.deepEqual(keys(A.waiting(list, done, '2027-01-08T11:00:00Z')), ['b@' + NOW, 'a@2027-01-08T11:00:00Z'], 'the next one is new');
+});
+
+// @relation(ALR-0007, scope=function)
+test('put off: no longer waiting, coming at its new moment, then waiting and shown again', () => {
+  const until = '2027-01-08T10:10:00Z', key = 'a@2027-01-08T09:00:00Z', before = state(), text = JSON.stringify(before);
+  const put = A.snooze(A.dismiss(A.shown(before, [key], NOW), 'a', NOW), key, until);
+  assert.equal(JSON.stringify(before), text);
+  assert.deepEqual(keys(A.waiting(list, put, NOW)), ['b@' + NOW]);
+  assert.deepEqual(keys(A.coming(list, put, NOW)), [key + ' > ' + until, 'a@2027-01-08T11:00:00Z']);
+  assert.deepEqual(keys(A.waiting(list, put, until)), ['b@' + NOW, key + ' > ' + until]);
+  assert.ok(tasks(A.check(list, put, until)).includes(key));
+});
+
+// @relation(ALR-0008, scope=function)
+test('what a notification says of the due date: the day in full, with its time, or that it is a reminder', () => {
+  assert.equal(A.dueText({ due: '2027-01-08', due_time: '14:30' }), 'Due Fri 8 Jan 2027, 14:30');
+  assert.equal(A.dueText({ due: '2027-01-08', due_time: null }), 'Due Fri 8 Jan 2027');
+  assert.equal(A.dueText({ due: null, due_time: null }), 'Reminder');
+});
+
+// @relation(ALR-0003, scope=function)
+test('the alerts of a person taken from the plan of everybody\'s are those planned for the person', () => {
+  const r = { due: '2027-01-08', reminders: before(0, 60) };
+  const m = model([{ id: '1', assignee: '7', ...r }, { id: '2', assignee: '8', ...r }, { id: '3', ...r }, { id: '4', assignee: '99', ...r }, { id: '5', due_time: '00:10', ...r }], { people: ['7', '8'], zone: 'Europe/Lisbon' });
+  const all = A.plan(m, { whose: 'all' });
+  assert.equal(all.length, 10);
+  for (const person of [null, '7', '99']) for (const whose of [undefined, 'mine', 'assigned', 'all']) assert.deepEqual(A.ofPerson(m, all, person, whose), A.plan(m, { person, whose }), person + ' ' + whose);
+  assert.deepEqual(A.ofPerson(m, [], '7', 'mine'), []);
 });

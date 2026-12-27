@@ -1,6 +1,6 @@
 # Training
 
-Four modules so far; the alerts bring another.
+Five modules.
 
 ## Module 1: Open and install
 
@@ -56,3 +56,17 @@ Four modules so far; the alerts bring another.
 5. Press **Week**, then the number of a day, and add a task due on it.
 
 **Expected result:** each move stays after reloading a real folder (the demonstration starts again); in step 2 the keyboard stays on the card moved.
+
+## Module 5: Be reminded
+
+**Objective:** get a reminder with TABS out of sight, and with it closed.
+
+**For:** anyone who will use it. **Needs:** module 3, TABS opened from an address (`npm start` or a site), and a calendar program.
+
+1. Press the bell, then **Allow notifications…**, accept, and press **Show a test notification**.
+2. Add a task with a reminder two minutes from now, and put another window over TABS.
+3. When the notification comes, press **Snooze**. Go back to TABS and find the task under **Coming**.
+4. Add a task with a reminder a minute from now and stay on the page. When the message shows, go to **Alerts** and **Dismiss** it.
+5. Under **Calendar file** press **Download** and open the file with your calendar program.
+
+**Expected result:** the notification of step 2 has the title of the task; in step 3 the bell has no number and the task is put off by ten minutes; the calendar of step 5 has the open tasks with a due date.

@@ -2,12 +2,14 @@
 // npm run smoke: the application in a real browser, on the demonstration. Starts serve.js on a free port and Google
 // Chrome headless (CHROME=<path> for another place), driven through its DevTools protocol as ContractMgr2's
 // tools/visual/run.js does. Opens every address in the light and the dark theme, then adds, completes, drags and moves
-// tasks with real clicks, keys and drags. Fails on a wrong result, a console error or a refusal of the security policy.
+// tasks with real clicks, keys and drags, and lets a reminder come due with the page looked at and with it hidden. Fails on a wrong result, a console error or a refusal of the security policy.
 //   --shots DIR   also writes pictures there
 // It stops what it started, and touches no data folder.
 // @relation(BRD-0004, scope=file)
 // @relation(CAL-0003, scope=file)
 // @relation(UI-0026, scope=file)
+// @relation(ALR-0008, scope=file)
+// @relation(ALR-0009, scope=file)
 'use strict';
 const fs = require('node:fs');
 const os = require('node:os');
@@ -86,6 +88,7 @@ async function main() {
 
     for (const d of ['Runtime', 'Log', 'Page']) await send(d + '.enable');
     await send('Input.setInterceptDrags', { enabled: true });
+    await send('Browser.grantPermissions', { origin: new URL(url).origin, permissions: ['notifications'] });
     await send('Page.navigate', { url });
     await sleep(2000);
 
@@ -160,12 +163,37 @@ async function main() {
     ok('moved with the panel open', [await task(b, 'status'), await val("document.querySelector('#detail-panel').hidden")], ['doing', false]);
     await click('[data-detail-mode="page"]');
 
+    // a reminder comes due: a toast in the page looked at, a notification while another tab is in front
+    await go('#/alerts');
+    const remind = (title) => val(`(async () => { const at = new Date(Date.now() + 2500).toISOString().slice(0, 19) + 'Z';
+      const t = await TABS.services.tasks.save_task(TABS.shell.repo, { person: '1', role: 'admin' }, null, { title: '${title}', reminders: [{ at }] });
+      window.dispatchEvent(new Event('focus')); return t.id; })()`);
+    const waits = async (what, n) => { for (let i = 0; i < 30 && !(await val(what)); i++) await sleep(200); return val(what); };
+    const seen = await remind('Smoke seen');
+    ok('a toast for who looks at the page', await waits("[...document.querySelectorAll('.toast span')].some((t) => t.textContent === 'Reminder: Smoke seen')"), true);
+    ok('the bell and the title', [await val("document.getElementById('bell-count').innerText"), await val("document.title.slice(0, 4)")], ['1', '(1) ']);
+    await val("document.querySelector('.toast button[data-action]').click()");
+    await sleep(250);
+    ok('opened from it', await val('location.hash'), '#/tasks/' + seen);
+    await go('#/alerts');
+    await shot('alerts');
+    await click('[data-action="dismiss"][data-id="' + seen + '"]');
+    ok('dismissed', [await val("document.getElementById('bell-count').innerText"), await focus()], ['', 'alerts-title']);
+    await remind('Smoke hidden');
+    const other = (await send('Target.createTarget', { url: 'about:blank' })).targetId;
+    await send('Target.activateTarget', { targetId: other });
+    ok('hidden', await waits("document.visibilityState === 'hidden'"), true);
+    ok('a notification for who does not', await waits("navigator.serviceWorker.ready.then((r) => r.getNotifications()).then((l) => l.map((x) => x.title + ', ' + x.actions.map((a) => a.title).join(', ')).join())"), 'Smoke hidden, Open, Snooze 10 min');
+    ok('and the title', await val("document.title.slice(0, 4)"), '(1) ');
+    await send('Target.closeTarget', { targetId: other });
+    await send('Page.bringToFront');
+
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
-    for (const hash of ['#/', '#/tasks', '#/tasks/1/edit', '#/board', '#/calendar', '#/calendar?week=' + today, '#/people', '#/settings']) {
+    for (const hash of ['#/', '#/tasks', '#/tasks/1/edit', '#/board', '#/calendar', '#/calendar?week=' + today, '#/people', '#/settings', '#/alerts']) {
       await go(hash);
       ok('390 points wide, ' + hash, await val('document.documentElement.scrollWidth <= 390'), true);
       if (hash === '#/calendar') ok('month and week on a phone', await val("document.querySelectorAll('.calendar-span a').length && document.querySelector('.calendar-span').getClientRects().length > 0"), true);
-      if (/board|calendar$/.test(hash)) await shot('narrow-' + hash.slice(2));
+      if (/board|calendar$|alerts/.test(hash)) await shot('narrow-' + hash.slice(2));
     }
     ok('console and security policy', problems, []);
   } finally {

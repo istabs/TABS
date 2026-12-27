@@ -137,6 +137,36 @@ window.UAT_DATA = {
           steps: ["As CSA change the organisation's name and the reminder before, then give RMS the role Editor"],
           expected: "The header shows the new name; choosing RMS in Who am I? now allows changing tasks." }
       ]
+    },
+    {
+      id: "ALR",
+      title: "Alerts",
+      tests: [
+        { id: "WEB-ALR-001", title: "Allow notifications",
+          steps: ["Open a copy of the example folder from http://localhost:8438, press the bell and Allow notifications…", "Press Show a test notification"],
+          expected: "The browser asks only after the button; the notification shows. If it does not, the notification settings of the system say why." },
+        { id: "WEB-ALR-002", title: "A reminder with the window hidden",
+          steps: ["Add a task with a reminder two minutes ahead and put another window over TABS", "When it comes, press the notification or its Open button"],
+          expected: "The notification comes at its moment with the task's title and due date, and opens the task in the window that was already open." },
+        { id: "WEB-ALR-003", title: "Snooze and dismiss",
+          steps: ["Repeat WEB-ALR-002 and press Snooze", "On Alerts, look under Coming", "When it comes again, press Dismiss"],
+          expected: "It is put off ten minutes; dismissed, it leaves the table, the number of the bell and that of the tab's title, and its notification closes." },
+        { id: "WEB-ALR-004", title: "A reminder while looking at the page",
+          steps: ["Add a task with a reminder a minute ahead and stay on the page", "Press Open in the message"],
+          expected: "A message shows, no notification of the system, and the task opens; the bell still counts it." },
+        { id: "WEB-ALR-005", title: "Two windows",
+          steps: ["Open the same folder in two windows and add a task with a reminder a minute ahead", "Dismiss it in one of them, then go to the other"],
+          expected: "The reminder shows only once; the bell has no number in either." },
+        { id: "WEB-ALR-006", title: "The number on the icon",
+          steps: ["Install the application, open the folder in it and note the number on its icon", "Complete a task that is overdue"],
+          expected: "The number is that of the tasks overdue and due today, and goes down by one." },
+        { id: "WEB-ALR-007", title: "The calendar file",
+          steps: ["On Alerts press Download and import the file into a calendar program", "As an editor press Save in the data folder, twice"],
+          expected: "The open tasks with a due date are in the calendar with their alarms; the folder has tasks/calendar.ics, and the second time the page says it already says the same." },
+        { id: "WEB-ALR-008", title: "With the application closed",
+          steps: ["In the installed application, with notifications allowed, add a task with a reminder in one hour and close it", "Leave the computer on until the next day"],
+          expected: "The notification may come some hours late, or only when the application is opened again; it does not come twice." }
+      ]
     }
   ]
 };

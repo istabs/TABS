@@ -26,6 +26,7 @@
 // @relation(UI-0021, scope=file)
 // @relation(UI-0022, scope=file)
 // @relation(UI-0032, scope=file)
+// @relation(ALR-0009, scope=file)
 // @relation(SEC-0003, scope=file)
 // @relation(SEC-0004, scope=file)
 (function () {
@@ -40,7 +41,7 @@
   // `visit` counts the views reached by navigation: an action that ends after the person left its view knows it.
   var shell = {
     repo: null, storage: null, folder: null, demo: false, readOnly: false, who: null, route: null, page: null, visit: 0, day: null,
-    formState: null, submitted: null, busy: false, idle: null, dirty: false, panel: null, remembered: null
+    formState: null, submitted: null, busy: false, idle: null, dirty: false, panel: null, remembered: null, title: 'TABS', waiting: 0, alertsShown: ''
   };
   TABS.shell = shell; // for the console and the tests in a browser
 
@@ -90,17 +91,51 @@
     H.put($('nav-today'), html`Today${all ? html` <span class="badge${n.overdue ? ' overdue' : ''}" title="${n.overdue} overdue, ${n.today} due today">${all}</span>` : ''}`);
   }
 
+  /* ---------------- alerts (alerts.js): the bell, the title, the page of alerts ---------------- */
+
+  // Go where an alert leads, asking first when something typed would be lost; on the start view, once a folder is open.
+  // @relation(ALR-0008, scope=function)
+  async function openAlert(hash) {
+    if (!shell.repo) { location.hash = hash; return; }
+    if (!(await mayLose('opening the reminder'))) return;
+    go(hash);
+  }
+
+  function paintTitle() { document.title = (shell.waiting ? '(' + shell.waiting + ') ' : '') + shell.title; }
+
+  // `n` alerts wait. The page of alerts is drawn again when what it shows is no longer so, unless the person is busy in it.
+  // @relation(ALR-0009, scope=function)
+  function alertsChanged(n) {
+    var bell = $('bell'), text = n === 0 ? 'Alerts' : 'Alerts: ' + n + (n === 1 ? ' reminder waits' : ' reminders wait'), v = JSON.stringify(ALERTS.view());
+    shell.waiting = n;
+    paintTitle();
+    bell.title = text;
+    bell.setAttribute('aria-label', text);
+    H.put($('bell-count'), n ? html`<span class="badge overdue">${n}</span>` : html``);
+    if (v === shell.alertsShown) return;
+    shell.alertsShown = v;
+    if (shell.repo && shell.route && shell.route.name === 'alerts' && !shell.dirty && !shell.busy && !document.querySelector('dialog[open]')) {
+      var active = document.activeElement, inside = !!active && view.contains(active);
+      rerender();
+      if (inside && !view.contains(document.activeElement) && $('alerts-title')) $('alerts-title').focus(); // its line is gone
+    }
+  }
+
+  var ALERTS = TABS.alerts.create({ root: window, now: function () { return shell.repo ? now() : new Date().toISOString(); }, say: say, open: openAlert,
+    changed: alertsChanged, minute: paintCounts });
+
   // @relation(STO-0007, scope=function)
   // @relation(STO-0034, scope=function)
   function paintBar() {
     var open = !!shell.repo, nav = $('main-nav'), tenant = $('tenant'), who = $('who'), problems = $('problems-link');
-    nav.hidden = tenant.hidden = who.hidden = !open;
+    nav.hidden = tenant.hidden = who.hidden = $('bell').hidden = !open;
     problems.hidden = true;
     if (!open) return;
     var m = shell.repo.model;
     tenant.textContent = m.settings.organisation || shell.storage.name;
     tenant.title = 'Data folder: ' + shell.storage.name;
     paintCounts();
+    ALERTS.look();
     var count = m.problems.length;
     if (count) {
       var errors = m.problems.filter(function (p) { return p.level === 'error'; }).length;
@@ -226,7 +261,7 @@ Chrome or Edge.</p>`);
       backTo: function (hash) { var t = RT.backTargetOwn(loadStack(), R.parse(hash).url); return t ? '#' + t : hash; },
       run: function (fn, opts) { return run(fn, opts, at); },
       done: function (text, hash, tag, button) { return done(text, hash, tag, button, at); },
-      say: say, go: go, render: rerender
+      say: say, go: go, render: rerender, alerts: ALERTS
     };
     return ctx;
   }
@@ -247,7 +282,10 @@ Chrome or Edge.</p>`);
     ctx.drawing = true;
     try {
       body = page.render(ctx);
-      if (!inPanel) document.title = (page.title ? page.title(ctx) : 'TABS') + ' · ' + (shell.repo.model.settings.organisation || shell.storage.name);
+      if (!inPanel) {
+        shell.title = (page.title ? page.title(ctx) : 'TABS') + ' · ' + (shell.repo.model.settings.organisation || shell.storage.name);
+        paintTitle();
+      }
     } catch (e) {
       console.error(e);
       page = {};
@@ -444,6 +482,7 @@ Chrome or Edge.</p>`);
   async function refreshNow() {
     if (!shell.repo || refreshing || shell.busy || document.querySelector('dialog[open]')) return;
     paintCounts(); // a due time, or midnight, may have passed
+    ALERTS.look();
     // a form being typed in keeps the page as it is: its save finds a change made elsewhere and asks
     if (shell.dirty) return;
     refreshing = true;
@@ -507,6 +546,7 @@ Reload the page to use it; the page may then ask to reopen the data folder. <but
 
   function forget() {
     unmount();
+    ALERTS.close();
     shell.formState = shell.submitted = null;
     shell.dirty = false;
     offers.clear();
@@ -520,7 +560,7 @@ Reload the page to use it; the page may then ask to reopen the data folder. <but
     shell.demo = shell.readOnly = false;
     document.body.classList.remove('has-panel');
     paintBar(); paintBanner();
-    document.title = 'TABS';
+    shell.title = document.title = 'TABS';
     var r = shell.remembered;
     H.put(view, html`<div class="start">
 <h1>TABS</h1>
@@ -552,6 +592,7 @@ ${TABS.storage.canPick
     if (shell.demo && !W.chosen(repo.model, shell.who)) shell.who = Object.keys(repo.model.settings.roles).filter(function (id) { return W.roleOf(repo.model, id) === 'admin'; })[0] || null;
     paintBar(); paintBanner();
     render(true);
+    await ALERTS.open({ repo: repo, key: folderKey, demo: shell.demo, person: function () { return W.chosen(repo.model, shell.who); } });
   }
 
   async function chooseFolder() {

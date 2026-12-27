@@ -1,6 +1,6 @@
 # User Manual
 
-This version shows and changes tasks, lists, tags, people and settings in a data folder, with a board and a calendar, and reports what is wrong in the folder. The alerts are still to come.
+This version shows and changes tasks, lists, tags, people and settings in a data folder, with a board and a calendar, reminds of them, and reports what is wrong in the folder.
 
 ## Start
 
@@ -40,7 +40,7 @@ In the form:
 
 - **Repeats:** write how often in **Every** and choose days, weeks, months or years. Leave it empty for a task that happens once.
 - **Checklist:** one line each. **Add a line** gives another; a line left empty is removed.
-- **Reminders:** so long before the due moment (the task needs a due date), or at a moment you choose. A row left empty is ignored. Alerts that show these reminders arrive with a later milestone.
+- **Reminders:** so long before the due moment (the task needs a due date), or at a moment you choose. A row left empty is ignored. How they reach you is under [Alerts](#alerts).
 - **Links:** `task:3 person:2 contract:12`. In **Notes**, `[[task:3]]` or `[[person:CSA|Carla]]` becomes a link.
 
 ## Lists, tags and people
@@ -69,6 +69,16 @@ The name TABS leads to Today. Beside it are the version and the name of your org
 
 The number beside **Today** is how many open tasks are overdue or due today: yours and those of nobody. It turns red when one is overdue.
 
+## Alerts
+
+The bell in the header leads to **Alerts**. The number beside it is how many reminders wait for you; the tab's title starts with it too.
+
+- When a reminder comes due, a message shows in the page. To get it also while TABS is behind other windows, press **Allow notifications…** on that page.
+- Each one that waits can be put off for **10 min**, **1 hour** or until **Tomorrow**, or dismissed. Completing the task removes it.
+- With TABS closed, only a calendar file is certain to remind you: **Download** it there and import it into your calendar program.
+
+[Alerts](Alerts.md) says which reminders you get and how punctual they are.
+
 ## Who am I?
 
 Choose yourself at the right of the header. TABS then knows which tasks are yours, signs what you add and complete, and shows what your role allows: a viewer reads, an editor also changes tasks, an administrator also changes lists, people, roles and settings. In a folder that gives no roles, everyone is an administrator.
@@ -88,5 +98,3 @@ The choice is kept in this browser, for this folder. It is not a sign-in: whoeve
 ## Install it
 
 Served by `npm start`, the browser's address bar offers to install TABS as an app with its own icon; after the first visit it opens without the server.
-
-The alerts arrive with the next milestone.

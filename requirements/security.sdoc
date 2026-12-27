@@ -43,3 +43,15 @@ The local server shall listen by default on a port that other common local tools
 (8438, not ContractMgr2's 8437), and the Installation guide and the User Manual shall say
 that the folders a browser remembers belong to the address the page is opened from.
 <<<
+
+[REQUIREMENT]
+UID: SEC-0006
+TITLE: What the browser keeps for alerts
+STATEMENT: >>>
+For alerts the browser shall keep, on the device, the choices of the person, the ids of the
+tasks with the moments of their reminders shown and put off, and, only where notifications
+are allowed and not for the demonstration, the titles, due days and moments of at most 1 000
+reminders not shown yet of the folder last open. It shall keep no notes, people or other
+content. The service worker shall load only scripts of the application, at fixed addresses,
+and follow from a notification only an address of the application.
+<<<

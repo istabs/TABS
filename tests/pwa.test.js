@@ -6,7 +6,7 @@
 // Updates (UI-0028): the fingerprint written in sw.js and build.js is that of the files, the stamp tool computes and
 // writes it, the worker asks the server and not the HTTP cache and answers with its version, and the registration
 // looks for a new version and tells the page only when it brings another one. What the shell then shows is in
-// main-shell.test.js; a real browser taking a new version is walked by WEB-UI-027.
+// main-shell.test.js. What it does for alerts (ALR-0008, ALR-0010) is at the end; a real browser taking a new version is walked by WEB-UI-027.
 // @relation(UI-0015, scope=file)
 // @relation(UI-0028, scope=file)
 // @relation(UI-0029, scope=file)
@@ -17,6 +17,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const os = require('node:os');
 const stamp = require('../tools/stamp.js');
+const { fakeIndexedDB } = require('./fake-idb.js');
 
 const ROOT = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
@@ -54,6 +55,7 @@ test('the page links its icons and theme colour, and the icon files have their s
 // `have` lists the addresses the cache of the worker's version holds (as install leaves it: all its files).
 function worker(network, keys, have) {
   const listeners = {}, stored = [], added = [], fetched = [], opened = [], deleted = [], calls = [], matched = [];
+  const shown = [], windows = [], pages = [], asked = [], db = fakeIndexedDB();
   const held = new Set(have || []);
   const cache = {
     put: (req, res) => { stored.push(req.url); held.add(req.url); return Promise.resolve(); },
@@ -66,7 +68,15 @@ function worker(network, keys, have) {
     URL, Request,
     addEventListener: (type, fn) => { listeners[type] = fn; },
     skipWaiting: () => { calls.push('skipWaiting'); return Promise.resolve(); },
-    clients: { claim: () => { calls.push('claim'); return Promise.resolve(); } },
+    clients: {
+      claim: () => { calls.push('claim'); return Promise.resolve(); },
+      matchAll: (o) => { asked.push(o); return Promise.resolve(pages); }, openWindow: (u) => { windows.push(u); return Promise.resolve(null); }
+    },
+    registration: { scope: 'https://example.org/app/', showNotification: (title, o) => { shown.push([title, o]); return Promise.resolve(); } },
+    Notification: { permission: 'granted' }, setTimeout: (fn, ms) => setTimeout(fn, ms / 100).unref(), clearTimeout, console, structuredClone,
+    MessageChannel: class { constructor() { const p1 = { onmessage: null }; this.port1 = p1; this.port2 = { postMessage: (m) => p1.onmessage({ data: m }) }; } },
+    indexedDB: db.indexedDB,
+    importScripts: (...files) => files.forEach((f) => vm.runInContext(read(f), g, { filename: f })),
     caches: {
       open: (name) => { opened.push(name); return Promise.resolve(cache); },
       match: () => Promise.resolve({ from: 'another version' }), // not to be used: only the cache of its version
@@ -77,10 +87,13 @@ function worker(network, keys, have) {
     fetch: (req) => { fetched.push(req); return network ? Promise.resolve(Object.assign({ ok: true, from: 'network', url: req.url, clone() { return this; } }, typeof network === 'object' ? network : {})) : Promise.reject(new TypeError('offline')); }
   };
   g.self = g;
-  vm.runInNewContext(read('sw.js'), g);
+  vm.createContext(g);
+  vm.runInContext(read('sw.js'), g);
   const life = (type) => { let p = null; listeners[type]({ waitUntil: (x) => { p = x; } }); return p; };
   return {
-    stored, added, fetched, opened, deleted, calls, matched,
+    stored, added, fetched, opened, deleted, calls, matched, shown, windows, pages, asked, db, g,
+    // an event the worker extends: waits for what it does
+    async fire(type, ev) { let p = null; listeners[type](Object.assign({ waitUntil: (x) => { p = x; } }, ev)); await p; return p !== null; },
     install: () => life('install'),
     activate: () => life('activate'),
     message(data, ports) { listeners.message({ data, ports }); },
@@ -320,4 +333,94 @@ test('registration: the page is told once, and only when the worker that takes i
   const none = registration({ running: null });
   none.takeOver('bbbb');
   assert.equal(none.events.length, 1);
+});
+
+// ---- alerts
+
+const plain = (x) => JSON.parse(JSON.stringify(x));
+const moment = (minutes) => new Date(Math.floor(Date.now() / 1000) * 1000 + minutes * 60000).toISOString().replace('.000Z', 'Z');
+const due = (id, minutes) => ({ key: id + '@' + moment(minutes), task: id, title: 'T ' + id, at: moment(minutes), due: null, due_time: null, due_at: null });
+const memory = (since) => ({ whose: 'all', state: { since, shown: {}, snoozed: {}, dismissed: {}, missing: {} } });
+
+// @relation(ALR-0010, scope=function)
+test('woken by the browser: what came due while no page was open is shown once; what a page showed is not', async () => {
+  const w = worker(true);
+  const list = [due('a', -30), due('b', -5), due('c', 60)];
+  w.db.data.set('alerts', { folder: 'f', alerts: list });
+  w.db.data.set('alerts:f', memory(moment(-600)));
+  w.db.data.get('alerts:f').state.shown[list[1].key] = moment(-5);
+  assert.equal(await w.fire('periodicsync', { tag: 'another' }), false);
+  assert.equal(await w.fire('periodicsync', { tag: 'tabs-alerts' }), true);
+  assert.deepEqual(plain(w.shown.map(([title, o]) => [title, o.data])), [['T a', { folder: 'f', demo: false, hash: '#/tasks/a', key: list[0].key }]]);
+  await w.fire('periodicsync', { tag: 'tabs-alerts' });
+  assert.equal(w.shown.length, 1);
+  assert.equal(w.db.data.get('alerts:f').whose, 'all', 'the choices of the person stay');
+});
+
+// @relation(ALR-0010, scope=function)
+test('woken with nothing kept, or notifications no longer allowed: nothing is shown and nothing counts as shown', async () => {
+  for (const kept of [undefined, null, {}, { folder: 'f', alerts: 'x' }]) {
+    const w = worker(true); if (kept !== undefined) w.db.data.set('alerts', kept);
+    await w.fire('periodicsync', { tag: 'tabs-alerts' });
+    assert.deepEqual([w.shown, w.db.writes], [[], 0]);
+  }
+  for (const n of [undefined, { permission: 'denied' }]) {
+    const w = worker(true); w.g.Notification = n;
+    w.db.data.set('alerts', { folder: 'f', alerts: [due('a', -1)] }); w.db.data.set('alerts:f', memory(moment(-600)));
+    await w.fire('periodicsync', { tag: 'tabs-alerts' });
+    assert.deepEqual([w.shown, w.db.writes], [[], 0]);
+  }
+});
+
+// A page: its address and what it answers about the folder of a notification (null: it does not).
+function client(w, url, answer) {
+  const c = { url, focused: 0, got: [], focus: async () => { c.focused++; }, postMessage: (m, ports) => { if (m.tabs === 'which') { if (answer) ports[0].postMessage(answer); } else c.got.push(plain(m)); } };
+  w.pages.push(c);
+  return c;
+}
+const click = async (w, data, action) => { let closed = 0; await w.fire('notificationclick', { action: action || '', notification: { data, close: () => { closed++; } } }); assert.equal(closed, 1); };
+const DATA = { folder: 'f', demo: false, hash: '#/tasks/a', key: 'a@' + moment(-5) };
+
+// @relation(ALR-0008, scope=function)
+test('Open: the page that shows the folder, else one on its start view, else a new one; never a page of something else', async () => {
+  const app = 'https://example.org/app/';
+  const w = worker(true);
+  const others = [client(w, app + 'index.html#/', 'other'), client(w, app + '?demo#/', 'here'), client(w, 'https://example.org/other/', 'here'), client(w, app + '#/', null)];
+  await click(w, DATA);
+  assert.deepEqual(w.windows, [app + '#/tasks/a']);
+  assert.ok(others.every((c) => !c.focused && !c.got.length));
+  const start = client(w, app, 'none');
+  await click(w, DATA, 'open');
+  assert.deepEqual([start.focused, start.got], [1, [{ tabs: 'open', hash: '#/tasks/a' }]]);
+  const here = client(w, app + 'index.html?x=1#/board', 'here');
+  await click(w, DATA);
+  assert.deepEqual([here.focused, here.got, start.focused, w.windows.length], [1, [{ tabs: 'open', hash: '#/tasks/a' }], 1, 1]);
+  assert.ok(w.asked.every((o) => o.type === 'window' && o.includeUncontrolled), 'also a page that no worker had when it was opened');
+  const d = worker(true);
+  await click(d, Object.assign({}, DATA, { demo: true }));
+  assert.deepEqual(d.windows, [app + '?demo#/tasks/a']);
+  await click(d, undefined); await click(d, null);
+  assert.equal(d.windows.length, 1, 'a notification that says nothing opens nothing');
+});
+
+// @relation(ALR-0007, scope=function)
+test('Snooze: by the page that shows the folder; with none open, kept for ten minutes, and shown again by the next look', async () => {
+  const w = worker(true), list = [due('a', -5)];
+  w.db.data.set('alerts', { folder: 'f', alerts: list });
+  w.db.data.set('alerts:f', memory(moment(-600)));
+  const data = Object.assign({}, DATA, { key: list[0].key });
+  await click(w, data, 'snooze');
+  const until = w.db.data.get('alerts:f').state.snoozed[list[0].key];
+  assert.ok(Math.abs(Date.parse(until) - Date.now() - 600000) < 5000, until);
+  await w.fire('periodicsync', { tag: 'tabs-alerts' });
+  assert.deepEqual([w.shown, w.windows], [[], []]);
+  const page = client(w, 'https://example.org/app/', 'here'), writes = w.db.writes;
+  await click(w, data, 'snooze');
+  assert.deepEqual([page.got, page.focused, w.db.writes], [[{ tabs: 'snooze', key: data.key }], 0, writes]);
+  // the demonstration keeps nothing once its page is closed; one notification for many has nothing to put off
+  const d = worker(true);
+  await click(d, Object.assign({}, data, { demo: true }), 'snooze');
+  assert.deepEqual([d.db.writes, d.windows], [0, []]);
+  await click(d, { folder: 'f', demo: false, hash: '#/alerts' }, 'snooze');
+  assert.deepEqual(d.windows, ['https://example.org/app/#/alerts']);
 });

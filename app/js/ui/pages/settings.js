@@ -63,6 +63,7 @@
   <li><a href="${ctx.href('lists:list')}">Lists and tags</a></li>
   <li><a href="${ctx.href('people:list')}">People</a> <span class="muted">· who tasks can be given to</span></li>
   <li><a href="${ctx.href('titles:list')}">Titles</a> <span class="muted">· the titles a person can hold</span></li>
+  <li><a href="${ctx.href('alerts')}">Alerts</a> <span class="muted">· reminders on this device, and the calendar file</span></li>
 </ul>
 <h2>Organisation</h2>
 ${admin ? html`${F.form({ name: 'organisation', id: 'organisation-form', fields: ORG_FIELDS, values: ctx.fill('organisation', org), errors: ctx.errors('organisation') })}

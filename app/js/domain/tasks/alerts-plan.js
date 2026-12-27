@@ -3,27 +3,33 @@
  *
  *   plan(m, opts)              every alert of the folder for this person and device, in order: [{key, task, title, at,
  *                              due, due_time, due_at}], plain data that the page can hand to its worker
+ *   ofPerson(m, alerts, person, whose)  those of a plan of everybody's that are the person's
  *   check(alerts, state, now)  {show, passed, next}: what to show now, what to count as shown without showing it, and
  *                              the moment of the next one (null when there is none)
- *   shown, snooze, prune       the state after an alert is shown, put off, or no longer needed
+ *   waiting(alerts, state, now)  the alerts that came due and nobody has dealt with, one of each task: [{alert, at}]
+ *   coming(alerts, state, now)   those still to come, at the moment each will be shown: [{alert, at}]
+ *   shown, snooze, dismiss, prune  the state after an alert is shown, put off, dealt with, or no longer needed
  *   counts(m, opts)            {overdue, today}, for the badge
+ *   dueText(alert)             "Due Fri 8 Jan 2027, 14:30": what a notification says under the title
  *
  * opts: {now, person, whose, before}. `person` is the one of "Who am I?" or null; `whose` as status.concerns; `before`
  * replaces the folder's remind_before on this device (null: none; absent: the folder's).
- * state: {since, shown: {key: moment}, snoozed: {key: moment}}, kept by the device, never in the folder. `since` is
- * when this device began to alert: what came before is not shown, or a first visit would show years of reminders.
+ * state: {since, shown: {key: moment}, snoozed: {key: moment}, dismissed: {task: moment}, missing: {key or task:
+ * moment}}, kept by the device, never in the folder. `since` is when this device began to alert: what came before is not
+ * shown, or a first visit would show years of reminders. `dismissed`: when the person last dealt with a reminder of the
+ * task, which covers all that came until then. `missing`: since when what the state remembers is of no alert.
  * Moments are texts in UTC to the second, so they compare as texts.
  */
 // @relation(ALR-0003, scope=file)
 (function (root, factory) {
   var node = typeof module === 'object' && module.exports;
-  var api = factory(node ? require('../../util.js') : root.TABS.util, node ? require('./status.js') : root.TABS.taskStatus);
+  var api = factory(node ? require('../../util.js') : root.TABS.util, node ? require('../days.js') : root.TABS.days, node ? require('./status.js') : root.TABS.taskStatus);
   if (node) module.exports = api;
   else (root.TABS = root.TABS || {}).alertsPlan = api;
-})(typeof self !== 'undefined' ? self : globalThis, function (U, S) {
+})(typeof self !== 'undefined' ? self : globalThis, function (U, D, S) {
   'use strict';
 
-  var KEEP_DAYS = 30; // how long the device remembers an alert that no longer exists
+  var KEEP_DAYS = 30; // how long the device remembers an alert once it no longer exists
 
   // The reminders that apply to a task: [{before} or {at}]. Its own that mean something (one with both is a moment,
   // one with neither nothing, minutes before a due date there is not nothing); when it has none, the default.
@@ -37,22 +43,36 @@
     return before === null ? [] : [{ before: before }];
   }
 
+  // Those of `alerts` (a plan of everybody's) that concern the person.
+  // @relation(ALR-0003, scope=function)
+  function ofPerson(m, alerts, person, whose) { return alerts.filter(function (a) { return S.concerns(m, m.task.get(a.task), person, whose); }); }
+
   // An alert is known by its task and its moment: two reminders of a task at the same moment are one, and a task whose
   // date changes has new ones, shown again. A moment before the task was created would remind of nothing new.
   // @relation(ALR-0003, scope=function)
   function plan(m, opts) {
-    var out = new Map();
+    var out = new Map(), known = new Map();
+    // working out a moment in a time zone is slow, and many tasks share a day and time
+    var moment = function (day, time, before) {
+      var k = day + ' ' + time + ' ' + before;
+      if (!known.has(k)) known.set(k, S.momentBefore(m, day, time, before));
+      return known.get(k);
+    };
     m.tasks.forEach(function (t) {
       if (!S.isOpen(t) || !S.concerns(m, t, opts.person, opts.whose)) return;
       remindersOf(m, t, opts.before).forEach(function (x) {
-        var at = x.at || S.momentBefore(m, t.due, t.due_time || m.defaults.remind_at, x.before);
+        var clock = t.due_time || m.defaults.remind_at, at = x.at || moment(t.due, clock, x.before);
         if (!at || (t.created_at && at < t.created_at)) return;
         var key = t.id + '@' + at;
-        out.set(key, { key: key, task: t.id, title: t.title, at: at, due: t.due, due_time: t.due_time, due_at: S.dueMoment(m, t) });
+        out.set(key, { key: key, task: t.id, title: t.title, at: at, due: t.due, due_time: t.due_time, due_at: t.due ? moment(t.due, clock, 0) : null });
       });
     });
     return Array.from(out.values()).sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : U.compareIds(a.task, b.task); });
   }
+
+  // The moment an alert is for on this device: its own, or the one it was put off to; null for one from before this
+  // device began to alert.
+  function momentOf(a, state) { return state.snoozed[a.key] || (state.since && a.at < state.since ? null : a.at); }
 
   // An alert is shown once, when its moment comes or as soon after it as the application runs; put off, once more at the
   // moment it was put off to. Of several of one task that passed meanwhile only the last is shown.
@@ -61,13 +81,13 @@
     now = U.instantOf(new Date(now));
     var waiting = new Map(), last = new Map(), out = { show: [], passed: [], next: null };
     alerts.forEach(function (a) {
-      var snoozed = state.snoozed[a.key], at = snoozed || a.at, shown = state.shown[a.key];
-      if (!snoozed && state.since && a.at < state.since) return;
+      var at = momentOf(a, state), shown = state.shown[a.key];
+      if (!at) return;
       if (at > now) {
         if (!out.next || at < out.next) out.next = at;
         return;
       }
-      if (shown && shown >= at) {
+      if ((shown && shown >= at) || state.dismissed[a.task] >= at) {
         if (!(last.get(a.task) >= at)) last.set(a.task, at);
         return;
       }
@@ -87,12 +107,38 @@
     return out;
   }
 
-  function newState(now) { return { since: U.instantOf(new Date(now)), shown: {}, snoozed: {} }; }
+  // The last alert that came due of each task, unless the person dealt with it: opened the task from it, dismissed it or
+  // put it off. Shown or not: a notification that nobody saw still waits here.
+  // @relation(ALR-0007, scope=function)
+  function waiting(alerts, state, now) {
+    now = U.instantOf(new Date(now));
+    var last = new Map();
+    alerts.forEach(function (a) {
+      var at = momentOf(a, state), known = last.get(a.task);
+      if (at && at <= now && !(known && known.at > at)) last.set(a.task, { alert: a, at: at });
+    });
+    return inOrder(Array.from(last.values()).filter(function (x) { return !(state.dismissed[x.alert.task] >= x.at); }));
+  }
+  // @relation(ALR-0007, scope=function)
+  function coming(alerts, state, now) {
+    now = U.instantOf(new Date(now));
+    return inOrder(alerts.map(function (a) { return { alert: a, at: momentOf(a, state) }; }).filter(function (x) { return x.at > now; }));
+  }
+  function inOrder(list) {
+    return list.sort(function (x, y) { return x.at < y.at ? -1 : x.at > y.at ? 1 : U.compareIds(x.alert.task, y.alert.task); });
+  }
+
+  function newState(now) { return { since: U.instantOf(new Date(now)), shown: {}, snoozed: {}, dismissed: {}, missing: {} }; }
+  function copy(state) {
+    var out = { since: state.since };
+    ['shown', 'snoozed', 'dismissed', 'missing'].forEach(function (k) { out[k] = Object.assign({}, state[k]); });
+    return out;
+  }
 
   // The state once the alerts `keys` are shown (or passed over) at the moment `now`.
   // @relation(ALR-0004, scope=function)
   function shown(state, keys, now) {
-    var out = { since: state.since, shown: Object.assign({}, state.shown), snoozed: Object.assign({}, state.snoozed) };
+    var out = copy(state);
     keys.forEach(function (k) { out.shown[k] = U.instantOf(new Date(now)); });
     return out;
   }
@@ -101,22 +147,34 @@
   function snooze(state, key, until) {
     var at = U.instantOf(until);
     if (!at) throw new Error('Not a moment: ' + until);
-    var out = shown(state, [], until);
+    var out = copy(state);
     out.snoozed[key] = at;
     return out;
   }
-  // The state without what is no longer needed. An alert can be missing for a while (a file being synchronised), so it
-  // is forgotten only 30 days after it was shown or put off to; one that still exists is never forgotten.
+  // The state once the person has dealt with what the task reminded of until `now`.
+  // @relation(ALR-0007, scope=function)
+  function dismiss(state, task, now) {
+    var out = copy(state);
+    out.dismissed[task] = U.instantOf(new Date(now));
+    return out;
+  }
+  // The state without what is no longer needed. An alert can be missing for a while (a file being synchronised, another
+  // person chosen), so it is forgotten only once it has been missing for 30 days, however long ago it was shown:
+  // forgotten too soon, it would be shown again. `alerts`: every alert of the folder, not only this person's.
   // @relation(ALR-0004, scope=function)
   function prune(state, alerts, now) {
-    var there = new Set(alerts.map(function (a) { return a.key; }));
+    var there = new Set(), out = copy(state), at = U.instantOf(new Date(now));
     var limit = U.instantOf(new Date(new Date(now).getTime() - KEEP_DAYS * 86400000));
-    var kept = function (map) {
-      var out = {};
-      Object.keys(map).forEach(function (k) { if (there.has(k) || map[k] >= limit) out[k] = map[k]; });
-      return out;
-    };
-    return { since: state.since, shown: kept(state.shown), snoozed: kept(state.snoozed) };
+    alerts.forEach(function (a) { there.add(a.key); there.add(a.task); });
+    out.missing = {};
+    ['shown', 'snoozed', 'dismissed'].forEach(function (map) {
+      Object.keys(out[map]).forEach(function (k) {
+        if (there.has(k)) return;
+        var since = state.missing[k] || at;
+        if (since < limit) delete out[map][k]; else out.missing[k] = since;
+      });
+    });
+    return out;
   }
 
   // @relation(ALR-0003, scope=function)
@@ -129,5 +187,9 @@
     return out;
   }
 
-  return { plan: plan, check: check, newState: newState, shown: shown, snooze: snooze, prune: prune, counts: counts, remindersOf: remindersOf };
+  // The day in full, not "today": a notification is read later than it is written.
+  // @relation(ALR-0008, scope=function)
+  function dueText(a) { return a.due ? 'Due ' + D.plain(a.due) + (a.due_time ? ', ' + a.due_time : '') : 'Reminder'; }
+
+  return { plan: plan, ofPerson: ofPerson, check: check, waiting: waiting, coming: coming, dismiss: dismiss, dueText: dueText, momentOf: momentOf, newState: newState, shown: shown, snooze: snooze, prune: prune, counts: counts, remindersOf: remindersOf };
 });
