@@ -6,7 +6,7 @@ A static page: HTML, CSS and classic scripts in the namespace `TABS`, no build s
 
 ## Copied from ContractMgr2 (namespace and texts only)
 
-`app/js/theme.js`, `toast.js`, `row-link.js`, `return-to-core.js`, `sw-register.js`, `version.js`, `build.js`, `domain/days.js`, `ui/html.js`, `ui/forms.js`, `ui/dialog.js`, `ui/who.js`, `ui/detail-panel.js`, `app/css/app.css`, `toast.css`, `serve.js`, `tools/stamp.js`, `tools/bump.js`, `vendor/smol-toml/`, `uat/uat-checklist.html`, `strictdoc_config.py`, the Pages workflow and the tests of each.
+`app/js/theme.js`, `toast.js`, `row-link.js`, `return-to-core.js`, `sw-register.js`, `version.js`, `build.js`, `ui/html.js`, `ui/forms.js`, `ui/dialog.js`, `ui/who.js`, `ui/detail-panel.js`, `app/css/app.css`, `toast.css`, `serve.js`, `tools/stamp.js`, `tools/bump.js`, `vendor/smol-toml/`, `uat/uat-checklist.html`, `strictdoc_config.py`, the Pages workflow and the tests of each.
 
 ## Changed
 
@@ -23,12 +23,26 @@ A static page: HTML, CSS and classic scripts in the namespace `TABS`, no build s
 | `toml-io.js` (Gate A) | a table that is absent reads as nothing (`repeat` is null), not as a table of empty fields; the writer refuses a property that is not a field; the browser's `.crswap` file is ignored; completions have a full order; Windows line endings are not part of a text; an id that looks like a day is not taken for one where it is a key; the writer refuses a moment that does not exist, a key that is not valid, an id used twice and what is not text; at most 100 errors and 100 warnings a file |
 | `model.js` (Gate A) | a reference into a file read only in part is not reported |
 | `repo.js` | walks `tasks/` and `tasks/items/`; a file where a folder should be is reported; no pictures; the lock is `tabs-save` |
+| `domain/days.js` | one formatter is kept for each time zone: the alerts of 5 000 tasks ask for the clock thousands of times (M2) |
 | `domain/names.js` | only `lower`, `upper`, `name_key`, `compare_icu` and `compare_lower_icu`; `domain/case-data.js` holds the two tables of `collation-data.js` they need |
 | `tools/gen-example.js` | one folder, no pictures |
 
 ## New
 
 `index.html`, `app/js/main.js` (a small shell; it grows in M4), `app/js/model.js` (ContractMgr2's shape: the same names for settings, titles, people, problems, blocked, unread, refs; the rules of lists and tasks are TABS's), `example/`, `manifest.webmanifest`, `tools/gen-icons.js`.
+
+### The rules of tasks (`app/js/domain/tasks/`, M2)
+
+Pure: they are given the model, the moment and the person, and change neither the page nor the folder.
+
+| File | Namespace | Decides |
+|---|---|---|
+| `recurrence.js` | `TABS.recurrence` | the next date of a repetition, and the task as it is once completed (`complete`); the services of M3 save what it gives |
+| `status.js` | `TABS.taskStatus` | open, overdue, due today; the moment a task is due; whose a task is |
+| `alerts-plan.js` | `TABS.alertsPlan` | every alert (`plan`, plain data the worker can keep), what to show now and when to look again (`check`), and the device's memory of what was shown and put off |
+| `ics.js` | `TABS.ics` | the calendar file, with the rules of the time zone worked out from the browser's own data |
+
+A moment is always compared as UTC text to the second; a day is always that of the organisation's time zone.
 
 ## From the folder to the page
 

@@ -26,3 +26,22 @@ function files(dir = EXAMPLE, override = {}) {
 }
 
 module.exports = { EXAMPLE, texts, files };
+
+// A model of tasks given as objects of the fields that matter: {id, ...fields}; `opts`: {zone, remind_at, remind_before, people}
+const M = require('../app/js/model.js');
+function task(fields) {
+  const { id = 't', ...rest } = fields;
+  const empty = io.parseFile('tasks/items/t.toml', 'schema = 1\ntitle = "x"\n').data;
+  return Object.assign(empty, { title: 'Task ' + id }, rest, { id, repeat: rest.repeat ? repeat(rest.repeat) : null });
+}
+function repeat(r) { return Object.assign({ every: 1, unit: 'days', weekdays: [], day: null, from: 'due', until: null }, r); }
+function model(tasks, opts = {}) {
+  const m = M.build([]);
+  m.timeZone = opts.zone || 'Europe/Lisbon';
+  if (opts.remind_at) m.defaults.remind_at = opts.remind_at;
+  if (opts.remind_before !== undefined) m.defaults.remind_before = opts.remind_before;
+  (opts.people || []).forEach((id) => m.person.set(id, { id }));
+  m.tasks = tasks.map(task);
+  return m;
+}
+Object.assign(module.exports, { task, repeat, model });
