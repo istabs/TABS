@@ -200,6 +200,96 @@ window.UAT_DATA = {
           steps: ["Open a folder and go to Tasks; put the keyboard in Search", "Change the title of a listed task in a text editor and save, then click on the TABS window without leaving Search", "Tick that task"],
           expected: "Nothing is completed: a message says that the task was changed, and the list shows its new title. A second tick completes it." }
       ]
+    },
+    {
+      id: "REC",
+      title: "Repetition",
+      tests: [
+        { id: "WEB-REC-001", title: "Every so many days",
+          steps: ["In the demonstration add a task due today, with Every 2 days, and save", "Tick it", "Press Undo in the message"],
+          expected: "The message names the next date, two days from today; Undo brings today back." },
+        { id: "WEB-REC-002", title: "Completed late",
+          steps: ["Add a task due three days ago with Every 1 days, counted from the due date", "Tick it"],
+          expected: "The next date is tomorrow and the message says that 3 dates were passed over." },
+        { id: "WEB-REC-003", title: "The end of a month",
+          steps: ["Add a task due on 31 January 2029 with Every 1 months", "Tick it, then tick it again"],
+          expected: "Next it is due on 28 February 2029, then on 31 March 2029." },
+        { id: "WEB-REC-004", title: "Counted from the day it is completed",
+          steps: ["Add a task due a week ago with Every 10 days, from the day it is completed", "Tick it"],
+          expected: "The next date is ten days from today." },
+        { id: "WEB-REC-005", title: "The last date",
+          steps: ["Add a task due today with Every 1 days and Until today", "Tick it"],
+          expected: "The task is done: no next date is named." },
+        { id: "WEB-REC-006", title: "A checklist starts again",
+          steps: ["Add a repeating task with two lines of checklist, tick one line, then tick the task", "Open the task"],
+          expected: "Both lines are unticked, and Past completions lists the completion." }
+      ]
+    },
+    {
+      id: "PPL",
+      title: "People and roles",
+      tests: [
+        { id: "WEB-PPL-001", title: "A person and their tasks",
+          steps: ["In the demonstration add a title, then a person with a Ref and that title", "Give a task to that person", "Open People"],
+          expected: "The person shows with the title and 1 open task; pressing the number lists the task." },
+        { id: "WEB-PPL-002", title: "A person who is held",
+          steps: ["Open the person of WEB-PPL-001 and press Delete"],
+          expected: "The person is not deleted and the message says what holds them." },
+        { id: "WEB-PPL-003", title: "The last administrator",
+          steps: ["In Settings, under Roles, make the only administrator a Viewer and press Save roles"],
+          expected: "It is refused: a folder keeps at least one administrator." },
+        { id: "WEB-PPL-004", title: "An editor cannot delete",
+          steps: ["In the demonstration choose JPM in Who am I?", "Open a list and a person"],
+          expected: "Both can be changed and saved, but there is no Delete button." }
+      ]
+    },
+    {
+      id: "LNK",
+      title: "Links to records",
+      tests: [
+        { id: "WEB-LNK-001", title: "Links in a task",
+          steps: ["In the demonstration add a task with Links task:3 person:2 contract:12 and Notes [[task:3]] [[person:RMS|Rita]]", "Save and open the task, and follow the links"],
+          expected: "The task and the people are links that open them; contract:12 shows as text." },
+        { id: "WEB-LNK-002", title: "A task that is linked to",
+          steps: ["In the demonstration open the task 'Rever a proposta de renovação' and press Delete"],
+          expected: "It is not deleted and the message says what links to it." }
+      ]
+    },
+    {
+      id: "PWA",
+      title: "Installation and new versions",
+      tests: [
+        { id: "WEB-PWA-001", title: "The shortcuts",
+          steps: ["Served by npm start, install the app", "Open the menu of the app's icon (right click) and choose New task"],
+          expected: "The app opens on the form of a new task." },
+        { id: "WEB-PWA-002", title: "A new version",
+          steps: ["Serve a copy of the project and open it", "In the copy run npm run bump -- patch, then go back to the page"],
+          expected: "Within a few seconds the page says a new version is ready; Reload shows the new version beside the name." },
+        { id: "WEB-PWA-003", title: "Opened by double click",
+          steps: ["Open index.html by double click and choose a folder", "Look at Alerts"],
+          expected: "The tasks can be seen and changed; Alerts says notifications need a web address." },
+        { id: "WEB-PWA-004", title: "Removing what the browser keeps",
+          steps: ["Open a folder, then clear the data of the site in the browser's settings and reload"],
+          expected: "The start page no longer offers to reopen the folder; the files of the folder are unchanged." }
+      ]
+    },
+    {
+      id: "SEC",
+      title: "Security",
+      tests: [
+        { id: "WEB-SEC-001", title: "Text is never markup",
+          steps: ["In a copy of the example folder add a task titled <img src=x onerror=alert(1)>, due today", "Look at Today, Board, Calendar, Alerts and the task"],
+          expected: "The text shows as written everywhere; no box of alert opens and no picture appears." },
+        { id: "WEB-SEC-002", title: "Not inside another page",
+          steps: ["Write an HTML file with <iframe src=\"http://localhost:8438/?demo\"></iframe> and open it while npm start runs"],
+          expected: "The application does not show in the frame." },
+        { id: "WEB-SEC-003", title: "This computer only",
+          steps: ["With npm start running, open http://<this computer's address>:8438 from another device on the network"],
+          expected: "No page is served." },
+        { id: "WEB-SEC-004", title: "A link to a dangerous address",
+          steps: ["In a task's notes write <a href=javascript:alert(1)>x</a> and save"],
+          expected: "It shows as text; nothing can be pressed and nothing runs." }
+      ]
     }
   ]
 };

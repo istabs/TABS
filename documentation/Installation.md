@@ -2,12 +2,40 @@
 
 TABS needs no installation of packages and no build step.
 
-1. **By double click:** open `index.html` in Chrome or Edge.
-2. **From the local server:** in the project folder run `npm start` (Node 20 or later) and use http://localhost:8438, or `node serve.js 8080` for another port. It listens on this computer only, and serves nothing but the application. Served this way the application also opens offline after the first visit and can be installed from the address bar.
+## What you need
+
+| | |
+|---|---|
+| To edit | Chrome or Edge on a computer |
+| To read only | Safari, Firefox, iOS or Android |
+| For the local server | Node 20 or later |
+| For notifications and installing as an app | TABS opened from an address (`http://localhost` or https), not by double click |
+
+## Ways to open it
+
+1. **By double click:** open `index.html` in Chrome or Edge. No notifications and no installation.
+2. **From the local server:** in the project folder run `npm start` and use http://localhost:8438, or `node serve.js 8080` for another port. It listens on this computer only, and serves nothing but the application.
+3. **Published**, see [below](#published-on-github-pages).
+
+## Install it as an app
+
+Opened from an address, choose **Install** in the address bar (Chrome or Edge). The app has its own icon and window, with shortcuts to **New task** and **Today**, and opens without the server after the first visit. To remove it, use the app's menu (**Uninstall**).
+
+## New versions
+
+With a new version published or served, TABS shows **A new version of TABS is ready** with a **Reload** button (also in an installed app, within an hour or when you come back to it). Finish what you are typing first. From a copy of the project, take the new files and reload.
 
 The folders a browser remembers, and the permission to edit them, belong to the address the application was opened from (SEC-0005). Do not serve anything else on the same port, and prefer the local server to double click.
 
-Editing needs Chrome or Edge on a computer; Safari, Firefox, iOS and Android open a folder for reading only.
+## What the browser keeps, and removing it
+
+Your tasks are only in your folder. The browser keeps, per address: the folders it remembers, "Who am I?", the choice of theme and of panel, your reminder choices and which reminders it showed, and the application's files for offline use. **Clear the data of the site** in the browser's settings removes all of it; the folder is not touched.
+
+## Backup
+
+TABS keeps none. Keep the data folder somewhere that does: a drive with previous versions, a sync client, or git ([Shared Folder and Git](Shared%20Folder%20and%20Git.md)).
+
+## Try it
 
 To try it without a folder of your own, press **Try it with the example data** on the start page, or add `?demo` to the address.
 
