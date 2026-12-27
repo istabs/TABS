@@ -480,3 +480,12 @@ STATEMENT: >>>
 A reminder whose minutes and moment are both left empty in the form of a task shall be
 removed when the task is saved, and the form shall say so beside the reminders.
 <<<
+
+[REQUIREMENT]
+UID: LNK-0005
+TITLE: Links between folders
+STATEMENT: >>>
+A task may link to tasks of its own folder and of the base. A link to a task of another
+restricted folder, and a list of another folder, that a file gives shall be reported as a
+warning that names that folder, and kept.
+<<<

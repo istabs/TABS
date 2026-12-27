@@ -32,25 +32,62 @@
     return map;
   }
 
+  // ---- records of several folders (M9)
+  //
+  // The base folder is '' and gives the people, the settings and the alert defaults; a restricted folder has a key and
+  // a label, and gives lists and tasks. Which folder a record is of is kept beside the records, in m.folderOf, and never
+  // in them: the writer refuses a property that is not a field. A file of a restricted folder is named "<label>: <path>"
+  // in the problems, in m.blocked and in m.unread, so that two folders with a tasks/tasks.toml are told apart.
+
+  // @relation(STO-0048, scope=function)
+  function place(m, folder, path) { return folder ? m.labels.get(folder) + ': ' + path : path; }
+  // The folder of a task or a list: '' (the base) for one the model does not have.
+  function folderOf(m, kind, id) { return m.folderOf[kind].get(id) || ''; }
+  // The name of the file of a record; `id` of a task, or the folder of a file of lists.
+  function pathOf(m, kind, id) {
+    if (kind === 'task') return place(m, folderOf(m, 'task', id), IO.pathOf('task', id));
+    return place(m, kind === 'lists' ? id || '' : '', IO.pathOf(kind));
+  }
+
   // The model of the files read by toml-io.parseFile (any order). Files that could not be read are skipped; their
-  // problems are kept.
-  function build(files) {
+  // problems are kept. `folders`: the restricted folders, [{key, label}], in the order they come after the base; a file
+  // of one has its key in `folder`.
+  function build(files, folders) {
     var m = {
+      folders: folders || [], labels: new Map(), folderOf: { task: new Map(), list: new Map() },
+      // folder -> what its tasks/tasks.toml gives, as the file does: what a save of its lists must keep
+      listsOf: new Map(),
+      // id -> [{folder, path, data}]: the copies left out of a task that is in more than one folder (STO-0050)
+      twins: new Map(),
       settings: emptySettings(), titles: [], people: [], defaults: { remind_at: REMIND_AT, remind_before: null }, lists: [], tasks: [],
       remind_at_given: null, // as the file gives it: a save of the lists must not write the 09:00 it does not
       problems: [], blocked: new Set(),
       unread: new Set() // files left out whole: what they refer to is not known
     };
-    files.slice().sort(function (a, b) { return a.path < b.path ? -1 : a.path > b.path ? 1 : 0; }).forEach(function (file) {
-      file.problems.forEach(function (p) { m.problems.push(p); });
-      if (file.blocked) m.blocked.add(file.path);
+    m.folders.forEach(function (f) { m.labels.set(f.key, f.label); });
+    var order = new Map([['', 0]].concat(m.folders.map(function (f, i) { return [f.key, i + 1]; })));
+    files = files.slice().sort(function (a, b) {
+      return order.get(a.folder || '') - order.get(b.folder || '') || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+    });
+    owners(m, files);
+    files.forEach(function (file) {
+      var folder = file.folder || '', path = place(m, folder, file.path);
+      file.problems.forEach(function (p) { m.problems.push(folder ? Object.assign({}, p, { file: place(m, folder, p.file) }) : p); });
+      if (file.blocked) m.blocked.add(path);
       var d = file.data;
-      if (!d) { m.unread.add(file.path); return; }
+      if (!d) { m.unread.add(path); return; }
+      if (folder && file.kind !== 'lists' && file.kind !== 'task') return; // people and settings are the base's
+      if (file.kind === 'task' && folderOf(m, 'task', d.id) !== folder) { leftOut(m, file, folder, path); return; }
       switch (file.kind) {
         case 'settings': m.settings = { organisation: d.organisation, time_zone: d.time_zone, counters: d.counters, roles: d.roles }; break;
         case 'people': m.titles = d.titles; m.people = d.people; break;
         // @relation(ALR-0002, scope=line)
-        case 'lists': m.lists = d.lists; m.defaults = { remind_at: d.remind_at || REMIND_AT, remind_before: d.remind_before }; m.remind_at_given = d.remind_at; break;
+        case 'lists':
+          m.lists = m.lists.concat(d.lists);
+          d.lists.forEach(function (l) { m.folderOf.list.set(l.id, folder); });
+          m.listsOf.set(folder, { remind_at: d.remind_at, remind_before: d.remind_before, lists: d.lists });
+          if (!folder) { m.defaults = { remind_at: d.remind_at || REMIND_AT, remind_before: d.remind_before }; m.remind_at_given = d.remind_at; }
+          break;
         case 'task': m.tasks.push(d); break;
       }
     });
@@ -65,9 +102,31 @@
     deriveRefs(m, warn);
     deriveTags(m, warn);
     checkLookups(m, warn);
-    m.tasks.forEach(function (t) { checkTask(m, t, IO.pathOf('task', t.id), warn); });
+    m.tasks.forEach(function (t) { checkTask(m, t, pathOf(m, 'task', t.id), warn); });
     found.close();
     return m;
+  }
+
+  // Which folder each task is of. One found in more than one, as a move that was not finished leaves it, is of the
+  // restricted folder (the first, of several) and not of the base, whether or not its file can be read now: to show
+  // the copy of the base while the other is held by another program would let two versions grow apart.
+  // @relation(STO-0050, scope=function)
+  function owners(m, files) {
+    files.forEach(function (f) {
+      if (f.kind !== 'task' || !U.isId(f.id)) return;
+      if (!m.folderOf.task.get(f.id)) m.folderOf.task.set(f.id, f.folder || '');
+    });
+  }
+  // The copy of a task in a folder that is not the one it is of: known, reported and not shown. What it names still
+  // counts for a delete, as for any file left out (m.blocked).
+  // @relation(STO-0050, scope=function)
+  function leftOut(m, file, folder, path) {
+    var id = file.data.id;
+    if (!m.twins.has(id)) m.twins.set(id, []);
+    m.twins.get(id).push({ folder: folder, path: path, data: file.data });
+    m.blocked.add(path); m.unread.add(path);
+    m.problems.push({ level: 'error', file: path, where: '', message: 'is also in another folder, as ' + pathOf(m, 'task', id) +
+      ', which is the one shown: a move between folders may not have finished. Compare the two, then remove the one that is not needed' });
   }
 
   // The zone of "today", of the day of a moment and of a due time: the browser's own zone could give two people
@@ -94,27 +153,41 @@
   // @relation(LNK-0001, scope=function)
   function deriveRefs(m, warn) {
     var r = m.refs = { peopleOfTitle: multi(), tasksOfList: multi(), tasksOfPerson: multi(), tasksOfLink: multi() };
-    function ref(id, target, file, at) {
+    function ref(id, target, file, at, folder) {
       if (!id) return false;
-      if (m[target].has(id)) return true;
+      if (m[target].has(id)) {
+        apart(target, id, file, at, folder);
+        return true;
+      }
       // when the file that would hold it was not read whole (not at all, or with a part left out), its error is the
       // problem to fix, not every reference into it
-      if (!m.blocked.has(target === 'task' ? IO.pathOf('task', id) : target === 'list' ? IO.pathOf('lists') : 'people.toml')) warn(file, at, 'names ' + target + ' ' + id + ', which does not exist');
+      var holder = target === 'task' ? pathOf(m, 'task', id) : target === 'list' ? pathOf(m, 'lists', folder) : 'people.toml';
+      if (!m.blocked.has(holder)) warn(file, at, 'names ' + target + ' ' + id + ', which does not exist');
       return false;
+    }
+    // A list of another folder, or a task that somebody who can open this file may not be able to open: only the base is
+    // open to everybody who has a restricted folder. It is kept and counted, as it exists.
+    // @relation(LNK-0005, scope=function)
+    function apart(target, id, file, at, folder) {
+      if (target !== 'task' && target !== 'list') return;
+      var other = folderOf(m, target, id);
+      if (other === folder || (target === 'task' && !other)) return;
+      warn(file, at, target === 'list' ? 'names a list of another folder (' + (other ? m.labels.get(other) : 'the base folder') + '): a task belongs in a list of its own folder'
+        : 'names a task of the restricted folder ' + m.labels.get(other) + ', which not everybody who has this file can open');
     }
     m.people.forEach(function (p) {
       if (ref(p.title, 'title', 'people.toml', 'people[id ' + p.id + '].title')) r.peopleOfTitle.add(p.title, p.id);
     });
     m.tasks.forEach(function (t) {
-      var file = IO.pathOf('task', t.id);
-      if (ref(t.list, 'list', file, 'list')) r.tasksOfList.add(t.list, t.id);
+      var folder = folderOf(m, 'task', t.id), file = pathOf(m, 'task', t.id);
+      if (ref(t.list, 'list', file, 'list', folder)) r.tasksOfList.add(t.list, t.id);
       if (ref(t.assignee, 'person', file, 'assignee')) r.tasksOfPerson.add(t.assignee, t.id);
       t.links.forEach(function (link, i) {
         if (!IO.LINK.test(link)) return; // reported by the field's own rule
         var at = 'links[' + (i + 1) + ']', kind = link.split(':')[0], id = link.slice(kind.length + 1);
         if (LINK_KINDS.indexOf(kind) < 0) { warn(file, at, 'names a ' + kind + ', which is not one of ' + LINK_KINDS.join(', ')); return; }
         if (kind === 'task' && id === t.id) { warn(file, at, 'names the task itself'); return; }
-        if ((kind === 'task' || kind === 'person') && !ref(id, kind, file, at)) return;
+        if ((kind === 'task' || kind === 'person') && !ref(id, kind, file, at, folder)) return;
         r.tasksOfLink.add(link, t.id);
       });
     });
@@ -131,7 +204,7 @@
       t.tags.forEach(function (tag, i) {
         var name = U.collapse(tag), key = N.name_key(tag);
         if (!name) return; // reported by the field's own rule
-        if (seen.has(key)) { warn(IO.pathOf('task', t.id), 'tags[' + (i + 1) + ']', 'is the same tag as ' + JSON.stringify(seen.get(key))); return; }
+        if (seen.has(key)) { warn(pathOf(m, 'task', t.id), 'tags[' + (i + 1) + ']', 'is the same tag as ' + JSON.stringify(seen.get(key))); return; }
         seen.set(key, tag);
         if (!m.tags.has(key)) { m.tags.set(key, { name: name, tasks: [] }); written.set(key, new Map()); }
         m.tags.get(key).tasks.push(t.id);
@@ -163,7 +236,7 @@
   function checkLookups(m, warn) {
     unique(m.titles, 'name', 'people.toml', 'titles', warn);
     unique(m.people, 'ref', 'people.toml', 'people', warn);
-    unique(m.lists, 'name', IO.pathOf('lists'), 'lists', warn);
+    m.listsOf.forEach(function (x, folder) { unique(x.lists, 'name', pathOf(m, 'lists', folder), 'lists', warn); }); // two folders may each have a "Work"
     if (!m.blocked.has('people.toml')) {
       Object.keys(m.settings.roles).forEach(function (id) {
         if (!m.person.has(id)) warn('settings.toml', 'roles.' + id, 'names person ' + id + ', which does not exist');
@@ -197,8 +270,8 @@
     // a synchronisation client's copy whose name is still an id ("n0mbx2k4w1a7f3q-macbook") would be a second task
     // @relation(STO-0029, scope=line)
     var copy = COPY.exec(t.id);
-    if (copy && m.task.has(copy[1])) warn(file, '', 'looks like a copy of ' + IO.pathOf('task', copy[1]) + ', such as a synchronisation client leaves: compare the two, then remove the one that is not needed');
+    if (copy && m.task.has(copy[1]) && folderOf(m, 'task', copy[1]) === folderOf(m, 'task', t.id)) warn(file, '', 'looks like a copy of ' + pathOf(m, 'task', copy[1]) + ', such as a synchronisation client leaves: compare the two, then remove the one that is not needed');
   }
 
-  return { build: build, emptySettings: emptySettings, LINK_KINDS: LINK_KINDS, REMIND_AT: REMIND_AT };
+  return { build: build, place: place, folderOf: folderOf, pathOf: pathOf, emptySettings: emptySettings, LINK_KINDS: LINK_KINDS, REMIND_AT: REMIND_AT };
 });

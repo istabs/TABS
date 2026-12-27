@@ -1,0 +1,15 @@
+schema = 1
+
+[[lists]]
+id = "n0mj5d3k0r1a2b3"
+name = "Direção"
+colour = "red"
+position = 1024
+created_at = 2026-11-03T09:00:00Z
+
+[[lists]]
+id = "n0mj5d3k1s4c5d6"
+name = "Contratos"
+colour = "purple"
+position = 2048
+created_at = 2026-11-03T09:01:00Z

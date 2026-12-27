@@ -22,6 +22,26 @@ Two things are reported and not read (see [Problems](#problems)): anything insid
 
 One file per task keeps each action to one file and each merge to one task. A folder of 5 000 tasks was measured to open in about one second and to be checked for changes in half a second (Chrome, on the browser's own file system; a network drive is slower).
 
+### Restricted folders
+
+A restricted folder keeps lists and tasks that only some people can open. It is a folder of its own, shared with those people only, and the format is the same:
+
+```
+<restricted folder>/
+  tasks/
+    tasks.toml             its lists
+    items/<id>.toml        its tasks
+    calendar.ics           as above
+```
+
+- It has no `settings.toml` and no `people.toml`: a folder with one of them is a data folder of its own and is not joined. People, roles, time zone and reminder defaults are those of the base; `remind_at` and `remind_before` of a restricted folder are kept and not used.
+- Nothing in the base says that a restricted folder exists.
+- A task belongs in a list of its own folder. It may link to tasks of its own folder and of the base; any other link is reported.
+- The ids of lists are of one folder only: a folder with the list id of another is taken for a copy of it and is not joined. Two folders may each have a list with the same name.
+- A task with the same id in two folders is shown from the restricted one; the other file is reported.
+
+A complete example is in [`example-restricted/`](../example-restricted/tasks/tasks.toml); it goes with `example/`. The application can't open restricted folders yet (M9 in [PLAN.md](../PLAN.md)).
+
 ## Rules of every file
 
 1. **Text and schema.** Every file is UTF-8 text (a byte order mark is accepted and not kept) and starts with `schema = 1`. A file with another number was written by a newer version: it is not read, and never written.

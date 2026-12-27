@@ -1,0 +1,372 @@
+/*
+ * The base folder and the restricted folders of a person as one repository: what repo.js is for one folder, with the
+ * same members, so that the services and the pages use either (M9). Without a restricted folder the shell uses a Repo.
+ *
+ *   new Workspace(storage, opts)    the base folder; opts as for Repo
+ *   ws.attach({key, name, storage, had})   adds a restricted folder and reads it: its state, as in folders(). `had`: it
+ *                                   held files when it was last used, so that finding none is a loss and not a new folder
+ *   ws.detach(key)                  forgets a folder: nothing of it stays in the model
+ *   ws.retry(key, {storage, empty}) reads again a folder that could not be used; `empty`: the person knows it is empty
+ *   ws.folders()                    [{key, name, label, state, reason, message, files, shown}], in the order attached:
+ *                                   state 'open', 'read-only' or 'unavailable'; `reason` of the last: 'failed' (it
+ *                                   can't be read), 'empty', 'own' (it is a data folder of its own) or 'clash' (it has a
+ *                                   list of another folder); `shown`: its records are in the model
+ *   load, refresh, save, seen, saveCalendar, newId, instant, model, files, storage, readOnly   as those of Repo
+ *
+ * Each folder has a Repo of its own, unchanged: its conflicts, its files not understood and its absence are its own. A
+ * restricted folder that fails never makes a load or a refresh fail, and the base failing is what it was: the RepoError
+ * of the base. A folder lost after it was read keeps what was read, as the base does (STO-0035).
+ *
+ * ws.model is that of the files of every folder that can be used (model.js). A file of a restricted folder is named
+ * "<label>: <path>" wherever a path is given or taken: model, problems, files, opts.hold, opts.seen, errors.
+ *
+ * A change goes to the folder of its record: change.folder when given ('' is the base), else the one the model says; a
+ * new task goes with its list. Before anything is written, guard() refuses what would put in a folder a list or a link
+ * that belongs to a more restricted one, whatever the service that asks (SEC-0008).
+ */
+// @relation(STO-0048, scope=file)
+// @relation(STO-0049, scope=file)
+// @relation(STO-0051, scope=file)
+// @relation(SEC-0008, scope=file)
+(function (root, factory) {
+  var node = typeof module === 'object' && module.exports;
+  var api = factory(node ? require('./util.js') : root.TABS.util, node ? require('./toml-io.js') : root.TABS.tomlIo,
+    node ? require('./model.js') : root.TABS.model, node ? require('./repo.js') : root.TABS.repo);
+  if (node) module.exports = api;
+  else (root.TABS = root.TABS || {}).workspace = api;
+})(typeof self !== 'undefined' ? self : globalThis, function (U, IO, M, R) {
+  'use strict';
+
+  var MAX_LABEL = 60; // characters of a folder's name shown before each of its files
+  var OWN = ['settings', 'people']; // the files that make a folder a data folder of its own
+
+  function Workspace(storage, opts) {
+    this.opts = opts || {};
+    this.base = new R.Repo(storage, this.opts);
+    this.storage = storage;
+    this.readOnly = this.base.readOnly;
+    // {key, name, label, repo, had, loaded, failed: message or null, refused: a write was refused, reason: 'own', 'empty', 'clash' or null}
+    this.restricted = [];
+    this.queue = Promise.resolve();
+    this._join();
+  }
+
+  Workspace.prototype._serial = R.Repo.prototype._serial;
+  Workspace.prototype.newId = function () { return this.base.newId(); };
+  Workspace.prototype.instant = function () { return this.base.instant(); };
+
+  function reasonOf(e) { return String(e && e.message ? e.message : e && e.name ? e.name : e).replace(/\.$/, ''); }
+
+  // The label of a folder: its name on one line, without the marks that turn a text around, not too long, and of no other
+  // folder attached.
+  // @relation(STO-0048, scope=function)
+  function labelFor(name, others) {
+    var base = Array.from(U.collapse(String(name === null || name === undefined ? '' : name).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' '))).slice(0, MAX_LABEL).join('').trim() || 'folder';
+    var taken = new Set(others.map(function (f) { return f.label.toLowerCase(); })), label = base, n = 2;
+    while (taken.has(label.toLowerCase())) label = base + ' (' + n++ + ')';
+    return label;
+  }
+
+  Workspace.prototype._folder = function (key) {
+    var f = this.restricted.filter(function (x) { return x.key === key; })[0];
+    if (!f) throw R.RepoError('unavailable', 'That folder is not attached, so nothing was saved.', { paths: [] });
+    return f;
+  };
+  Workspace.prototype._repo = function (key) { return key ? this._folder(key).repo : this.base; };
+
+  /* ---------- the folders and their states ---------- */
+
+  // Whether the records of a folder can be part of the model: null, or why not. `lists`: the ids of the lists of the
+  // folders before it. A list in two folders means that one is a copy of the other: its tasks would be taken for those
+  // of the wrong list.
+  // @relation(STO-0049, scope=function)
+  // @relation(STO-0051, scope=function)
+  function whyNot(f, lists) {
+    if (!f.loaded) return 'failed';
+    var own = false, clash = false;
+    f.repo.files.forEach(function (x) {
+      if (OWN.indexOf(x.parsed.kind) >= 0) own = true;
+      if (x.parsed.kind === 'lists' && x.parsed.data) x.parsed.data.lists.forEach(function (l) { if (lists.has(l.id)) clash = true; });
+    });
+    return own ? 'own' : f.had && !f.repo.files.size ? 'empty' : clash ? 'clash' : null;
+  }
+
+  function messageOf(f) {
+    var name = 'The restricted folder “' + f.label + '” ';
+    switch (f.reason || (f.failed !== null ? 'failed' : '')) {
+      case 'own': return name + 'has a settings.toml or a people.toml: it is a data folder of its own, with its own people, so it can\'t be used with this one.';
+      case 'empty': return name + 'has no file, and it had some when it was last used: it may have been moved, or not be synchronised yet.';
+      case 'clash': return name + 'has a list with the id of a list of another folder, as a copy of that folder has, so it can\'t be used with it.';
+      case 'failed': return name + 'can\'t be read' + (f.failed ? ': ' + f.failed : '') + '.' + (f.loaded ? ' The page shows what it read before.' : '');
+      default: return '';
+    }
+  }
+
+  // @relation(STO-0049, scope=function)
+  Workspace.prototype.folders = function () {
+    return this.restricted.map(function (f) {
+      var reason = f.reason || (f.failed !== null ? 'failed' : null);
+      return { key: f.key, name: f.name, label: f.label, state: reason ? 'unavailable' : f.repo.readOnly || f.refused ? 'read-only' : 'open',
+        reason: reason, message: messageOf(f), files: f.repo.files.size, shown: !f.reason };
+    });
+  };
+
+  // The joint model, built again only when something of it changed: a save compares the model it was made from (STO-0006).
+  Workspace.prototype._join = function () {
+    var was = this.parts, parts = [this.base.model], lists = new Set(), files = [], problems = [], shown = [];
+    var add = function (key, repo) {
+      repo.files.forEach(function (x) {
+        files.push(key ? Object.assign({}, x.parsed, { folder: key }) : x.parsed);
+        if (x.parsed.kind === 'lists' && x.parsed.data) x.parsed.data.lists.forEach(function (l) { lists.add(l.id); });
+      });
+      problems.push([key, repo.folderProblems]);
+    };
+    add('', this.base);
+    this.restricted.forEach(function (f) {
+      f.reason = whyNot(f, lists);
+      parts.push(f.key, f.label, f.reason, f.repo.model);
+      if (f.reason) return;
+      shown.push({ key: f.key, label: f.label });
+      add(f.key, f.repo);
+    });
+    if (was && was.length === parts.length && was.every(function (x, i) { return x === parts[i]; })) return this.model;
+    var m = M.build(files, shown);
+    problems.forEach(function (x) {
+      x[1].forEach(function (p) { m.problems.push(x[0] ? Object.assign({}, p, { file: M.place(m, x[0], p.file) }) : p); });
+    });
+    this.parts = parts;
+    this.model = m;
+    return m;
+  };
+
+  // The files of the model, by the names it gives them.
+  Object.defineProperty(Workspace.prototype, 'files', { get: function () {
+    var m = this.model, out = new Map(this.base.files);
+    this.restricted.forEach(function (f) { if (!f.reason) f.repo.files.forEach(function (x, p) { out.set(M.place(m, f.key, p), x); }); });
+    return out;
+  } });
+
+  // `id`: of a task; of a file of lists, the key of its folder.
+  // @relation(STO-0045, scope=function)
+  Workspace.prototype.seen = function (kind, id) {
+    var folder = kind === 'task' ? M.folderOf(this.model, 'task', id) : kind === 'lists' ? id || '' : '';
+    return this._repo(folder).seen(kind, id);
+  };
+
+  /* ---------- reading ---------- */
+
+  // Reads a restricted folder, or what changed in it. It never throws: what fails is the state of that folder.
+  // @relation(STO-0049, scope=function)
+  async function readFolder(f, hold) {
+    var out = { changed: [], added: [], removed: [] };
+    try {
+      if (f.loaded) out = await f.repo.refresh({ hold: hold });
+      else {
+        await f.repo.load();
+        f.loaded = true;
+        out.added = Array.from(f.repo.files.keys());
+      }
+      if (f.repo.files.size) f.had = true;
+      f.failed = null;
+    } catch (e) { f.failed = reasonOf(e); }
+    return out;
+  }
+
+  // Throws only when the base can't be read: the whole is then as it was.
+  // @relation(STO-0048, scope=function)
+  // @relation(STO-0049, scope=function)
+  Workspace.prototype.load = function () { return this._serial(this._load.bind(this)); };
+  Workspace.prototype._load = async function () {
+    await this.base.load();
+    await Promise.all(this.restricted.map(function (f) { return readFolder(f, []); }));
+    return this._join();
+  };
+
+  // As Repo.refresh, for every folder; one that could not be read is tried again. `folders` in what it returns: the
+  // state of a folder changed, so the page is drawn again even when no file did.
+  // @relation(STO-0048, scope=function)
+  // @relation(STO-0049, scope=function)
+  Workspace.prototype.refresh = function (opts) { return this._serial(this._refresh.bind(this, opts)); };
+  Workspace.prototype._refresh = async function (opts) {
+    var self = this, m = this.model, hold = (opts && opts.hold) || [], states = JSON.stringify(this.folders());
+    var out = await this.base.refresh({ hold: hold });
+    var each = await Promise.all(this.restricted.map(function (f) { return readFolder(f, within(m, f.key, hold)); }));
+    this._join();
+    each.forEach(function (r, i) {
+      var f = self.restricted[i];
+      if (f.reason) return; // nothing of it is shown
+      ['changed', 'added', 'removed'].forEach(function (k) { out[k] = out[k].concat(r[k].map(function (p) { return f.label + ': ' + p; })); });
+    });
+    // the number of files of a folder is no state
+    var bare = function (text) { return text.replace(/"files":\d+,/g, ''); };
+    out.folders = bare(states) !== bare(JSON.stringify(this.folders()));
+    return out;
+  };
+
+  // The paths of `paths` that are of the folder `key`, as that folder names them.
+  function within(m, key, paths) {
+    if (!m.labels.has(key)) return [];
+    var start = M.place(m, key, '');
+    return paths.filter(function (p) { return p.indexOf(start) === 0; }).map(function (p) { return p.slice(start.length); });
+  }
+
+  // @relation(STO-0048, scope=function)
+  Workspace.prototype.attach = function (folder) { return this._serial(this._attach.bind(this, folder)); };
+  Workspace.prototype._attach = async function (folder) {
+    if (!folder || typeof folder.key !== 'string' || !folder.key) throw new Error('A restricted folder needs a key');
+    if (this.restricted.some(function (f) { return f.key === folder.key; })) throw new Error('That folder is already attached: ' + folder.key);
+    var f = { key: folder.key, name: folder.name, label: labelFor(folder.name, this.restricted), repo: new R.Repo(folder.storage, this.opts),
+      had: !!folder.had, loaded: false, failed: null, refused: false, reason: null };
+    await readFolder(f, []);
+    this.restricted = this.restricted.concat(f);
+    this._join();
+    return this.folders().filter(function (x) { return x.key === f.key; })[0];
+  };
+
+  Workspace.prototype.detach = function (key) { return this._serial(async function () {
+    this.restricted = this.restricted.filter(function (f) { return f.key !== key; });
+    this._join();
+  }.bind(this)); };
+
+  // `opts.storage`: another handle on it, once the browser allowed it again.
+  // @relation(STO-0049, scope=function)
+  Workspace.prototype.retry = function (key, opts) { return this._serial(async function () {
+    var f = this._folder(key), empty = !!(opts && opts.empty), storage = (opts && opts.storage) || f.repo.storage;
+    // read whole and aside, so that a folder still out of reach keeps what was read of it
+    var again = { repo: new R.Repo(storage, this.opts), had: f.had && !empty, loaded: false, failed: null };
+    await readFolder(again, []);
+    f.failed = again.failed; f.refused = false;
+    if (again.loaded && (again.repo.files.size || !again.had || !f.loaded)) { f.repo = again.repo; f.loaded = true; f.had = again.had; }
+    else if (again.loaded) f.failed = 'it has no file any more';
+    this._join();
+    return this.folders().filter(function (x) { return x.key === key; })[0];
+  }.bind(this)); };
+
+  /* ---------- writing ---------- */
+
+  // The folder a change is for.
+  // @relation(STO-0048, scope=function)
+  function target(m, c) {
+    if (typeof c.folder === 'string') return c.folder;
+    if (c.kind !== 'task') return '';
+    if (m.folderOf.task.has(c.id)) return M.folderOf(m, 'task', c.id);
+    var list = c.data && c.data.list;
+    if (list && !m.list.has(list)) refuse('The list of the new task is not known, so it can\'t be told which folder to keep it in, and nothing was saved.');
+    return list ? M.folderOf(m, 'list', list) : '';
+  }
+  function refuse(message) { throw R.RepoError('folder', message, { paths: [] }); }
+
+  // What must never be written in a folder: a list of another one, and a link to a task its readers may not be able to
+  // open. The services say it to the person in their own words; this holds whatever they do. What the file already
+  // had is no news to who reads it, and stays (STO-0040).
+  // @relation(SEC-0008, scope=function)
+  // @relation(LNK-0005, scope=function)
+  function guard(m, c, folder) {
+    if (c.remove || !c.data) return;
+    if (c.kind === 'lists') {
+      (c.data.lists || []).forEach(function (l) {
+        if (m.folderOf.list.has(l.id) && M.folderOf(m, 'list', l.id) !== folder) refuse('The list ' + l.id + ' is of another folder, so nothing was saved.');
+      });
+      return;
+    }
+    if (c.kind !== 'task') return;
+    var was = M.folderOf(m, 'task', c.id) === folder ? m.task.get(c.id) : null;
+    if (c.data.list && !(was && was.list === c.data.list) && m.list.has(c.data.list) && M.folderOf(m, 'list', c.data.list) !== folder) {
+      refuse('A task belongs in a list of its own folder, so nothing was saved.');
+    }
+    (c.data.links || []).forEach(function (x) {
+      var id = x.indexOf('task:') === 0 ? x.slice(5) : '', other = id ? M.folderOf(m, 'task', id) : '';
+      // the task itself, on its way to this folder, is no other
+      if (other && other !== folder && id !== c.id && !(was && was.links.indexOf(x) >= 0)) {
+        refuse('A link to a task of the restricted folder ' + m.labels.get(other) + ' can\'t be kept here: not everybody who has this folder can open it. Nothing was saved.');
+      }
+    });
+  }
+
+  // @relation(STO-0048, scope=function)
+  // @relation(STO-0049, scope=function)
+  Workspace.prototype._usable = function (key) {
+    if (!key) return;
+    var f = this._folder(key);
+    // also one that is still shown: the next reading, each minute or asked for, says when it is back
+    if (f.reason || f.failed !== null) throw R.RepoError('unavailable', messageOf(f) + ' Nothing was saved.', { paths: [] });
+    if (f.repo.readOnly || f.refused) throw R.RepoError('read-only', 'The restricted folder “' + f.label + '” can only be read, so nothing was saved.', { paths: [] });
+  };
+
+  // Writes `changes` in order. Those of one folder are one save of that folder, with all its checks. Of several folders,
+  // each run of the same folder is one save: what every folder must allow is asked before the first, and one refused
+  // after another was written is 'partial', as a write that fails half way is.
+  // @relation(STO-0048, scope=function)
+  // @relation(SEC-0008, scope=function)
+  Workspace.prototype.save = function (changes, opts) {
+    var base = (opts && opts.base) || this.model;
+    return this._serial(this._save.bind(this, changes, opts || {}, base));
+  };
+  Workspace.prototype._save = async function (changes, opts, base) {
+    var self = this, m = this.model, runs = [], written = [];
+    if (base !== m) throw R.RepoError('stale', 'The data folder was read again or another change was saved while this one was being made, so nothing was written. Try again.');
+    (changes || []).forEach(function (c) {
+      var folder = target(m, c), last = runs[runs.length - 1];
+      self._usable(folder);
+      guard(m, c, folder);
+      var bare = { kind: c.kind, id: c.id };
+      if (c.remove) bare.remove = true; else bare.data = c.data;
+      if (last && last.folder === folder) last.changes.push(bare); else runs.push({ folder: folder, changes: [bare] });
+    });
+    if (runs.length > 1 && this.readOnly) throw R.RepoError('read-only', 'The folder is open for reading only.');
+    try {
+      for (var i = 0; i < runs.length; i++) {
+        await this._saveIn(runs[i], opts, written);
+        runs[i].changes.forEach(function (c) { written.push(M.place(m, runs[i].folder, IO.pathOf(c.kind, c.id))); });
+      }
+    } finally { this._join(); }
+    return this.model;
+  };
+
+  // One run of changes, all of one folder.
+  Workspace.prototype._saveIn = async function (run, opts, written) {
+    var m = this.model, repo = this._repo(run.folder), o = { force: opts.force };
+    if (opts.seen) {
+      o.seen = {};
+      Object.keys(opts.seen).forEach(function (p) {
+        if (!run.folder) o.seen[p] = opts.seen[p];
+        else within(m, run.folder, [p]).forEach(function (x) { o.seen[x] = opts.seen[p]; });
+      });
+    }
+    try { await repo.save(run.changes, o); } catch (e) { throw this._told(e, run.folder, written); }
+  };
+
+  // An error of the repository of a folder, as that of the whole: its files by their names here, after what other
+  // folders already saved. A restricted folder that is gone is not the data folder gone.
+  // @relation(STO-0049, scope=function)
+  Workspace.prototype._told = function (e, folder, written) {
+    if (!e || e.name !== 'RepoError') return e;
+    var m = this.model, f = folder ? this._folder(folder) : null, extra = {}, code = e.code, message = e.message;
+    var named = function (p) { return M.place(m, folder, p); };
+    ['paths', 'removed', 'failed', 'overwrite', 'busy', 'changed', 'cause'].forEach(function (k) { if (e[k] !== undefined) extra[k] = e[k]; });
+    if (f) {
+      if (extra.paths) extra.paths = extra.paths.map(named);
+      if (extra.removed) extra.removed = extra.removed.map(named);
+      if (extra.failed) extra.failed = named(extra.failed);
+      if (code === 'gone') { code = 'unavailable'; f.failed = reasonOf(e); }
+      // The browser can't say beforehand that a shared folder is only to be read: the first write refused tells it
+      if (e.cause && e.cause.name === 'NotAllowedError' && (code === 'write' || code === 'partial') && !/ could not be read to check it /.test(e.message)) f.refused = true;
+      message = f.label + ': ' + message;
+    }
+    if (written.length) {
+      return R.RepoError('partial', written.join(', ') + ' saved, but ' + message, { paths: written.concat(code === 'partial' ? extra.paths : []), failed: extra.failed || (extra.paths || [])[0], cause: e });
+    }
+    return R.RepoError(code, message, extra);
+  };
+
+  // `folder`: which calendar, always said: that of a folder must have no task of a more restricted one, and here it is
+  // only text.
+  // @relation(SEC-0008, scope=function)
+  Workspace.prototype.saveCalendar = function (text, same, folder) { return this._serial(async function () {
+    if (typeof folder !== 'string') refuse('It was not said which folder the calendar is of, so nothing was saved.');
+    this._usable(folder);
+    try { return await this._repo(folder).saveCalendar(text, same); } catch (e) { throw this._told(e, folder, []); }
+  }.bind(this)); };
+
+  return { Workspace: Workspace, labelFor: labelFor };
+});

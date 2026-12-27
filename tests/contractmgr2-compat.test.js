@@ -49,7 +49,7 @@ test('ContractMgr2 opens a folder that also has the tasks of TABS with no proble
 // What "Plugging into ContractMgr2" says is to be carried over: when it changes, so does that page.
 const MISSING = {
   'util.js': [], 'domain/days.js': [], 'domain/names.js': [], 'ui/html.js': [], 'ui/forms.js': [], 'ui/router.js': [],
-  'ui/table.js': [], 'ui/detail-panel.js': [], 'ui/errors.js': [], 'ui/who.js': [], 'toml-io.js': [], 'model.js': [],
+  'ui/table.js': [], 'ui/detail-panel.js': [], 'ui/errors.js': [], 'ui/who.js': [], 'toml-io.js': [], 'model.js': ['place', 'folderOf', 'pathOf'],
   'services/common.js': ['MESSAGES', 'uniqueName', 'count', 'given', 'lookup', 'seenOf', 'unchanged', 'blank', 'int', 'oneOf', 'personLabel', 'actorId', 'isRecord']
 };
 

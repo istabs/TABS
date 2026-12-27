@@ -51,6 +51,7 @@ A static page: HTML, CSS and classic scripts in the namespace `TABS`, no build s
 | `domain/days.js` (M6) | `plain`, a day as people read it ("Fri 8 Jan 2027"), from `task-views.js`: the worker needs it too |
 | `ui/folders.js` (M6) | its IndexedDB code is now `idb.js`, shared with the alerts |
 | `repo.js` (M6) | `saveCalendar`; `_locked`, the wait for the other tabs, taken out of `save` |
+| `model.js` (M9) | `build(files, folders)`: the files of several folders. Beside the records: `folderOf` (which folder each task and list is of), `listsOf`, `twins`; `place`, `folderOf` and `pathOf` name a file of the model. With one folder nothing is different |
 | `sw.js` (M6) | loads the rules of the alerts, and answers `periodicsync` and `notificationclick` |
 | `domain/days.js` | one formatter is kept for each time zone: the alerts of 5 000 tasks ask for the clock thousands of times (M2) |
 | `domain/names.js` | only `lower`, `upper`, `name_key`, `compare_icu` and `compare_lower_icu`; `domain/case-data.js` holds the two tables of `collation-data.js` they need |
@@ -59,6 +60,19 @@ A static page: HTML, CSS and classic scripts in the namespace `TABS`, no build s
 ## New
 
 `index.html`, `app/js/model.js` (ContractMgr2's shape: the same names for settings, titles, people, problems, blocked, unread, refs; the rules of lists and tasks are TABS's), `example/`, `manifest.webmanifest`, `tools/gen-icons.js`.
+
+### Several folders as one (`app/js/workspace.js`, M9)
+
+Not used by the page yet: the services, the shell and the pages take it in rows 2 to 5 of M9 ([PLAN.md](../PLAN.md)).
+
+`Workspace` has the members of `Repo` and holds one `Repo` for the base and one for each restricted folder; `repo.js` is unchanged. One storage for all was rejected: `repo.js` treats a folder that is gone as everything gone, so a restricted folder that was disconnected would have closed the base.
+
+- **The joint model** is built by `model.js` from the files of every folder that can be used. The folder of a record is kept beside the records (`m.folderOf`), never in them: the writer refuses a property that is not a field.
+- **Names.** A file of a restricted folder is `<label>: <path>` in problems, `m.blocked`, `repo.files`, `hold`, `seen` and errors. Code asks `model.pathOf(m, kind, id)` and does not take that name apart. The label is the folder's name on one line, at most 60 characters, numbered when two are alike.
+- **States.** `folders()` gives `open`, `read-only` or `unavailable`, with a reason: `failed`, `empty` (it had files), `own` (it has `settings.toml` or `people.toml`), `clash` (a list id of another folder). A folder lost after it was read keeps what was read, and refuses writes. A folder failing never makes `load` or `refresh` fail; the base failing does, as before.
+- **One gate for what is written.** `save` refuses, before the first write, a list of another folder, a link to a task of another restricted folder and a new task whose list is not known; `saveCalendar` refuses when the folder is not said (SEC-0008). The services will explain the same rules to the person; the gate holds when one of them is wrong.
+- **Changes of several folders** are written in order, one save for each run of the same folder. What each folder must allow is asked before the first; a refusal after a folder was written is `partial`.
+- **Read only.** The browser does not say it beforehand: a write refused with `NotAllowedError` marks the folder until `retry`.
 
 ### The rules of tasks (`app/js/domain/tasks/`, M2)
 
