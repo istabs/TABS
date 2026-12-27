@@ -41,6 +41,11 @@ Pure: they are given the model, the moment and the person, and change neither th
 | `status.js` | `TABS.taskStatus` | open, overdue, due today; the moment a task is due; whose a task is |
 | `alerts-plan.js` | `TABS.alertsPlan` | every alert (`plan`, plain data the worker can keep), what to show now and when to look again (`check`), and the device's memory of what was shown and put off |
 | `ics.js` | `TABS.ics` | the calendar file, with the rules of the time zone worked out from the browser's own data |
+| `quick-add.js` | `TABS.quickAdd` | the fields of a task from one line of text |
+| `filters.js` | `TABS.taskFilters` | the views, search, filters, sorts and groups |
+| `board.js` | `TABS.taskBoard` | the columns, and the new positions when a record moves (`place`, for lists too) |
+| `calendar.js` | `TABS.taskCalendar` | the weeks of a month, the tasks of each day, moving to a day |
+| `links.js` | `TABS.taskLinks` | the `[[kind:key]]` of the notes, as pieces and targets; no markup |
 
 A moment is always compared as UTC text to the second; a day is always that of the organisation's time zone.
 

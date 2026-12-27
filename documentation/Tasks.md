@@ -12,4 +12,32 @@ The files of a task and of the lists are defined and can be read and written (mi
 - **Reminders:** some minutes, hours or days before the due moment, or at a fixed moment. "One day before" is the same time the day before. A task with a due day and no time counts as due at the hour the folder says, 09:00 if it says none.
 - **Links** lead to other tasks, to people and to the contracts, tenders, suppliers and scopes of ContractMgr2.
 
+## Writing a task in one line
+
+`Call the supplier !high #legal @abs ^work due:2027-01-05 14:00` (the page for it arrives in M4).
+
+| Write | For |
+|---|---|
+| `!low` `!medium` `!high` `!urgent` | the priority |
+| `#tag` or `#"two words"` | a tag. A number alone, as in `Item #3`, stays text |
+| `@ref` or `@"two words"` | the person, by reference |
+| `^list` or `^"two words"` | the list |
+| `due:` `start:` | a day: `2027-01-05`, `today`, `tomorrow`, `mon` to `sun` (the next one, today included), `+3d`, `+2w` |
+| `14:00` right after `due:` | the time |
+
+What cannot be understood (a person or list that does not exist, a day such as 30 February, a second priority) stays in the title, and the page says so. A `\` before a word keeps it as text.
+
+## Finding tasks
+
+- **Today** holds what is overdue and what is due today; **Upcoming** what is due later; **Done** what was completed. Archived tasks are hidden unless you ask.
+- **Search** looks for every word you type in titles, notes, tags and checklists; accents and capitals do not matter.
+
+## Links in notes
+
+`[[task:3]]`, `[[person:CSA]]`, `[[contract:2027-1|the lease]]`: as in ContractMgr2, a person is named by their reference, a contract by its number and the rest by id. TABS follows the links to tasks and people; the others are ContractMgr2's records and will be followed once TABS is part of it.
+
+## Board and calendar
+
+The board has a column for each status; moving a task to **Done** completes it. The calendar shows each open and completed task on its due date, Monday first; dragging it changes the due date (and a start date that would then be later).
+
 Roles decide what the pages show; they do not protect the files.
