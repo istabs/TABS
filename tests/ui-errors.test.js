@@ -23,6 +23,13 @@ test('conflict: a question, Reload or Overwrite, with the files; no Overwrite wh
   assert.deepEqual(E.describe(RepoError('conflict', 'x')).paths, []);
 });
 
+// @relation(TSK-0013, scope=function)
+// @relation(STO-0049, scope=function)
+test('several folders: a move is a question; a folder that can\'t be used is said, and the view drawn again with what was typed', () => {
+  for (const to of ['board', '']) assert.deepEqual(E.describe(C.ServiceError('It would go.', { name: 'Moving', move: { from: 'x', to } })), { show: 'move', text: 'It would go.', to });
+  for (const code of ['unavailable', 'folder']) assert.deepEqual(E.describe(RepoError(code, 'msg')), { show: 'message', text: 'msg', links: [], reload: true, keep: true });
+});
+
 test('the other codes of the repository: a message that stays; drawn again when the folder was read or partly written', () => {
   const cases = { stale: false, 'too-large': false, lock: false, 'read-only': false, write: false, twice: false, partial: true, unknown: false };
   for (const [code, reload] of Object.entries(cases)) {

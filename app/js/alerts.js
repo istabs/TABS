@@ -242,6 +242,10 @@
 
     return {
       open: open, close: close, look: look, snooze: snooze,
+      // The same data folder through another repository: a restricted folder was attached to it, or the last one
+      // detached. What this device keeps about its alerts is under the same key.
+      // @relation(STO-0053, scope=function)
+      use: function (repo) { if (cur) cur.repo = repo; },
       // {waiting, coming: [{alert, at}], whose, before, permission, periodic}
       view: function () {
         return { waiting: cur ? cur.waiting : [], coming: cur ? cur.coming : [], whose: cur ? cur.record.whose : 'mine', before: cur ? cur.record.before : undefined,

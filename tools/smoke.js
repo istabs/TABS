@@ -10,6 +10,9 @@
 // @relation(UI-0026, scope=file)
 // @relation(ALR-0008, scope=file)
 // @relation(ALR-0009, scope=file)
+// @relation(STO-0053, scope=file)
+// @relation(STO-0054, scope=file)
+// @relation(STO-0055, scope=file)
 'use strict';
 const fs = require('node:fs');
 const os = require('node:os');
@@ -211,6 +214,66 @@ async function main() {
     await send('Page.navigate', { url: url.replace('?demo', '') });
     await sleep(800);
     ok('the start view shows no menu', await val("['main-nav', 'who', 'bell', 'tenant', 'problems-link'].filter((i) => document.getElementById(i).getClientRects().length)"), []);
+
+    // restricted folders: the demonstration, then real folders of the browser's own file system, which asks no question
+    const titles = () => val('TABS.shell.repo.model.tasks.length'), text = (sel) => val(`(document.querySelector(${JSON.stringify(sel)}) || {}).innerText`);
+    const yes = async () => { await val("document.querySelector('dialog[open] button.default').click()"); await sleep(400); };
+    await send('Page.navigate', { url: url + '&restricted' });
+    await sleep(1500);
+    ok('the demonstration with a restricted folder', [await titles(), await val('TABS.shell.repo.folders().map((f) => f.state)'), await val('TABS.shell.repo.model.problems.length')], [13, ['open'], 0]);
+    ok('every address is drawn with a task of the restricted folder', await val(`(async () => { const out = []; for (const r of TABS.router.ROUTES) { const list = /lists/.test(r.path); if (/people|titles/.test(r.path)) continue;
+      location.hash = r.path.replace(':id', list ? 'n0mj5d3k0r1a2b3' : 'n0mj5d3k3u1g2h3'); await new Promise((x) => setTimeout(x, 60)); const h = document.querySelector('#view h1'); if (!h || /could not|Not found/.test(h.textContent)) out.push(r.name); } return out; })()`), []);
+    await go('#/settings');
+    await shot('restricted-settings');
+    await click('[data-action="detach-folder"]');
+    await yes();
+    ok('detached', [await titles(), await val('!!TABS.shell.repo.attach')], [10, false]);
+    await send('Page.navigate', { url: url.replace('?demo', '') });
+    await sleep(800);
+    const stub = `(async () => { const root = await navigator.storage.getDirectory(), F = async (n) => root.getDirectoryHandle(n, { create: true });
+      window.showDirectoryPicker = async (o) => F(o.id === 'tabs-data' ? 'Base' : window.pick); })()`;
+    await val(`(async () => { const root = await navigator.storage.getDirectory(), S = async (n) => new TABS.storage.FolderStorage(await root.getDirectoryHandle(n, { create: true }));
+      const d = TABS.exampleData, put = async (s, files) => { for (const p of Object.keys(files)) await s.write(p, files[p]); };
+      await put(await S('Base'), d.files); await put(await S('Board'), d.restricted.files); await put(await S('Other'), d.files); })()`);
+    await val(stub);
+    await click('[data-action="choose-folder"]');
+    await sleep(800);
+    await go('#/settings');
+    for (const [name, says] of [['Base', /is the data folder that is open/], ['Other', /data folder of its own/]]) {
+      await val(`window.pick = '${name}'`);
+      await click('#attach-folder');
+      await sleep(500);
+      ok('not attached: ' + name, [says.test(await text('#messages')), await titles()], [true, 10]);
+    }
+    await val("window.pick = 'Board'");
+    await click('#attach-folder');
+    await sleep(700);
+    ok('attached', [await titles(), await val('TABS.shell.repo.folders().map((f) => f.label + " " + f.state)')], [13, ['Board open']]);
+    await click('#attach-folder');
+    await sleep(500);
+    ok('not twice', /already attached/.test(await text('#messages')), true);
+    // a task to the restricted folder, from its form: the question, then the file
+    await val("(() => { const e = document.querySelector('[data-who]'); e.value = '1'; e.dispatchEvent(new Event('change', { bubbles: true })); })()");
+    await go('#/tasks/9/edit');
+    await val(`(() => { const e = document.querySelector('#view [name=list]'); e.value = 'n0mj5d3k0r1a2b3'; e.dispatchEvent(new Event('input', { bubbles: true })); e.form.requestSubmit(); })()`);
+    await sleep(400);
+    ok('asked before a move', /would go from the base folder to the restricted folder “Board”/.test(await text('dialog[open]')), true);
+    await yes();
+    ok('moved: its file is in the restricted folder only', await val(`navigator.storage.getDirectory().then(async (r) => { const has = async (n) => !!(await new TABS.storage.FolderStorage(await r.getDirectoryHandle(n)).read('tasks/items/9.toml')); return [await has('Base'), await has('Board')]; })`), [false, true]);
+    // the page opened again: the handles are kept, and both folders with them
+    await send('Page.navigate', { url: url.replace('?demo', '') });
+    await sleep(1500);
+    if (await val("!!document.querySelector('[data-action=reopen-folder]')")) { await click('[data-action="reopen-folder"]'); await sleep(800); }
+    ok('opened again with its restricted folder', [await titles(), await text('#folder-states')], [13, '']);
+    await val("navigator.storage.getDirectory().then((r) => r.removeEntry('Board', { recursive: true }))");
+    await val("window.dispatchEvent(new Event('focus'))");
+    await sleep(500);
+    ok('a folder that goes away is said', /“Board” can't be read: it is no longer there/.test(await text('#folder-states')), true);
+    await shot('restricted-away');
+    await go('#/settings');
+    await click('table.folders [data-action="detach-folder"]');
+    await yes();
+    ok('detached, with what the base has', [await titles(), await text('#folder-states'), await val('TABS.folders.load().then((l) => l[0].restricted.length)')], [9, '', 0]);
     ok('console and security policy', problems, []);
   } finally {
     if (ws) ws.close();

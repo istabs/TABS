@@ -244,8 +244,8 @@
   // `data`: TABS.exampleData ({files: {path: text}, images: {path: base64}}), as tools/gen-example.js writes it. The
   // storage can be written; nothing leaves the page, and a reload starts from the example again.
   // @relation(STO-0005, scope=function)
-  function demoStorage(data) {
-    var s = new MemoryStorage((data && data.files) || {}, 'demonstration');
+  function demoStorage(data, name) {
+    var s = new MemoryStorage((data && data.files) || {}, name || 'demonstration');
     s.demo = true;
     var images = (data && data.images) || {};
     Object.keys(images).forEach(function (p) {

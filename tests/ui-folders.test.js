@@ -2,9 +2,12 @@
 // @relation(STO-0003, scope=file)
 // @relation(STO-0007, scope=file)
 // @relation(STO-0033, scope=file)
+// @relation(STO-0053, scope=file)
+// @relation(STO-0054, scope=file)
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const F = require('../app/js/ui/folders.js');
+const { fakeIndexedDB } = require('./fake-idb.js');
 
 const h = (name, id) => ({ name, id });
 const same = async (a, b) => a.id === b.id;
@@ -49,4 +52,55 @@ test('new keys are different and made of letters and digits', () => {
 test('outside a browser nothing is remembered and nothing fails', async () => {
   assert.deepEqual(await F.load(), []);
   await F.save([{ key: 'a' }]);
+});
+
+// ---- the restricted folders of an entry (M9)
+
+test('restricted folders: those of ours, once each; an entry of before has none', () => {
+  const r = (key) => ({ key, name: key, handle: h(key, key) });
+  assert.deepEqual(F.restrictedOf({ restricted: [r('a'), null, 'x', { key: 'n' }, { handle: h('q', 1) }, { key: '', handle: h('q', 1) }, r('b'), r('a'), r('constructor')] }).map((x) => x.key), ['a', 'b', 'constructor']);
+  for (const e of [null, undefined, {}, { restricted: 'a' }, { restricted: {} }]) assert.deepEqual(F.restrictedOf(e), []);
+});
+
+test('the base chosen again keeps its restricted folders; another folder does not get them', async () => {
+  const kept = [{ key: 'r', name: 'HR', handle: h('HR', 5) }];
+  let r = await F.remember([{ key: 'k', name: 'data', handle: h('data', 1), restricted: kept }], h('data', 1), same, fresh);
+  assert.deepEqual(r.list[0].restricted, kept);
+  r = await F.remember(r.list, h('data', 2), same, fresh);
+  assert.deepEqual([r.list[0].restricted, r.list[1].restricted], [[], kept]);
+});
+
+test('what a folder chosen is: the base, attached, inside the base, another; a handle of a folder gone is not it', async () => {
+  const f = (id, inside) => ({ name: id, id, isSameEntry: async (o) => o.id === id, resolve: async (o) => (inside === o.id ? [o.id] : null) });
+  const gone = { isSameEntry: async () => { throw new Error('gone'); }, resolve: async () => { throw new Error('gone'); } };
+  const list = [{ name: 'Gone', handle: gone }, { name: 'HR', handle: f('hr') }];
+  assert.deepEqual(await F.place(f('b'), list, f('b')), { what: 'base' });
+  assert.deepEqual(await F.place(f('b'), list, f('hr')), { what: 'attached', name: 'HR' });
+  assert.deepEqual(await F.place(f('b', 'in'), list, f('in')), { what: 'inside' });
+  assert.deepEqual(await F.place(f('b'), [], f('x')), { what: 'other' });
+  assert.deepEqual(await F.place(gone, list, f('x')), { what: 'other' });
+});
+
+test('asking again: only for what would be asked, each in turn, and a refusal stops nothing', async () => {
+  const asked = [], e = (name, perm, fail) => ({ name, handle: { queryPermission: async () => { if (perm === 'throws') throw new Error('gone'); return perm; }, requestPermission: async (o) => { asked.push([name, o.mode]); if (fail) throw new Error('no click'); } } });
+  await F.allow([]);
+  await F.allow([e('a', 'granted'), e('b', 'prompt', true), e('c', 'denied'), e('d', 'throws'), e('e', 'prompt')]);
+  assert.deepEqual(asked, [['b', 'readwrite'], ['e', 'readwrite']]);
+});
+
+test('kept with the base in one step, for that base only; reopening keeps what another tab attached', async () => {
+  const db = fakeIndexedDB(), add = (x) => (l) => l.concat({ key: x, name: x, handle: { x } });
+  globalThis.indexedDB = db.indexedDB;
+  try {
+    assert.equal(await F.change('k', add('a')), false, 'nothing remembered');
+    await F.save([{ key: 'k', name: 'data', handle: {} }, { key: 'z', name: 'other', handle: {} }]);
+    assert.deepEqual(await Promise.all([F.change('k', add('a')), F.change('k', add('b'))]), [true, true]);
+    assert.equal(await F.change('none', add('c')), false);
+    const of = async (key) => F.restrictedOf((await F.load()).find((e) => e.key === key)).map((r) => r.key);
+    assert.deepEqual([await of('k'), await of('z')], [['a', 'b'], []]);
+    const back = await F.reopen({ key: 'k', name: 'data', handle: Object.assign(Object.create({ requestPermission: async () => 'granted' }), {}) });
+    assert.deepEqual([F.restrictedOf(back).map((r) => r.key), await of('k')], [['a', 'b'], ['a', 'b']], 'the page knew of none');
+    db.fail = 'write';
+    assert.equal(await F.change('k', add('c')), false, 'the browser refused');
+  } finally { delete globalThis.indexedDB; }
 });

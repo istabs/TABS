@@ -30,9 +30,10 @@ Since T2 only this is missing. Add it to ContractMgr2's files (from TABS's):
 | File | Members |
 |---|---|
 | `model.js` | `place`, `folderOf`, `pathOf`, `fileOf` (M9: the name of the file of a record, and back). With its one folder, `folderOf` gives `''`, `place` and `pathOf` the path of `toml-io.js`, and `fileOf` that path with the folder `''`; `workspace.js` is not needed |
+| `ui/who.js` | `canEdit` (M9). With one folder it is `can.edit` for every record |
 | `services/common.js` | `MESSAGES`, `uniqueName`, `count`, `given`, `lookup`, `seenOf`, `unchanged`, `blank`, `int`, `oneOf`, `personLabel`, `actorId`, `isRecord`, and of M9 `needFolders`, `folderLabel` |
 
-`errors`, `who`, `html`, `names`, `router`, `table` and `detail-panel` have the same members; their behaviour may still differ, so run the tests of the pages after aliasing.
+`errors`, `html`, `names`, `router`, `table` and `detail-panel` have the same members; their behaviour may still differ, so run the tests of the pages after aliasing.
 
 ## What the repository and the shell must take
 

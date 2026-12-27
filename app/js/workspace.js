@@ -7,10 +7,11 @@
  *                                   held files when it was last used, so that finding none is a loss and not a new folder
  *   ws.detach(key)                  forgets a folder: nothing of it stays in the model
  *   ws.retry(key, {storage, empty}) reads again a folder that could not be used; `empty`: the person knows it is empty
- *   ws.folders()                    [{key, name, label, state, reason, message, files, shown}], in the order attached:
+ *   ws.folders()                    [{key, name, label, state, reason, message, files, shown, emptied}], in the order attached:
  *                                   state 'open', 'read-only' or 'unavailable'; `reason` of the last: 'failed' (it
  *                                   can't be read), 'empty', 'own' (it is a data folder of its own) or 'clash' (it has a
- *                                   list of another folder); `shown`: its records are in the model
+ *                                   list of another folder); `shown`: its records are in the model; `emptied`: it is
+ *                                   unavailable because it has no file any more, which retry(key, {empty}) accepts
  *   ws.move({id, from, to, data}, {seen, base})   a task to another folder, see below
  *   load, refresh, save, seen, saveCalendar, newId, instant, model, files, storage, readOnly   as those of Repo
  *
@@ -60,6 +61,19 @@
   Workspace.prototype.newId = function () { return this.base.newId(); };
   Workspace.prototype.instant = function () { return this.base.instant(); };
 
+  // Why a restricted folder can't be read. The storage speaks of the data folder, and of choosing it again; a restricted
+  // one is attached. A folder the browser has to be asked for again, as after it was closed, is only that.
+  // @relation(STO-0049, scope=function)
+  // @relation(STO-0054, scope=function)
+  function lossOf(e) {
+    if (e && e.code === 'gone') {
+      return (e.cause ? 'it is no longer there. It was moved, renamed or deleted, or the drive or share that holds it is not connected'
+        : 'it has no file any more. It was moved, renamed or emptied, or another folder is now where it was') + '. Put it back, or detach it and attach it where it is now';
+    }
+    if (e && e.name === 'NotAllowedError') return 'the browser has to be allowed to use it again';
+    return reasonOf(e);
+  }
+  function wasEmptied(e) { return !!e && e.code === 'gone' && !e.cause; }
   function reasonOf(e) { return String(e && e.message ? e.message : e && e.name ? e.name : e).replace(/\.$/, ''); }
 
   // The label of a folder: its name on one line, without the marks that turn a text around, not too long, and of no other
@@ -114,7 +128,7 @@
     return this.restricted.map(function (f) {
       var reason = f.reason || (f.failed !== null ? 'failed' : null);
       return { key: f.key, name: f.name, label: f.label, state: reason ? 'unavailable' : f.repo.readOnly || f.refused ? 'read-only' : 'open',
-        reason: reason, message: messageOf(f), files: f.repo.files.size, shown: !f.reason };
+        reason: reason, message: messageOf(f), files: f.repo.files.size, shown: !f.reason, emptied: reason === 'empty' || (reason === 'failed' && !!f.emptied) };
     });
   };
 
@@ -175,7 +189,7 @@
       }
       if (f.repo.files.size) f.had = true;
       f.failed = null;
-    } catch (e) { f.failed = reasonOf(e); }
+    } catch (e) { f.failed = lossOf(e); f.emptied = wasEmptied(e); }
     return out;
   }
 
@@ -242,9 +256,9 @@
     // read whole and aside, so that a folder still out of reach keeps what was read of it
     var again = { repo: new R.Repo(storage, this.opts), had: f.had && !empty, loaded: false, failed: null };
     await readFolder(again, []);
-    f.failed = again.failed; f.refused = false;
+    f.failed = again.failed; f.emptied = false; f.refused = false;
     if (again.loaded && (again.repo.files.size || !again.had || !f.loaded)) { f.repo = again.repo; f.loaded = true; f.had = again.had; }
-    else if (again.loaded) f.failed = 'it has no file any more';
+    else if (again.loaded) { f.failed = lossOf({ code: 'gone' }); f.emptied = true; }
     this._join();
     return this.folders().filter(function (x) { return x.key === key; })[0];
   }.bind(this.own)); };
@@ -422,7 +436,7 @@
       if (extra.paths) extra.paths = extra.paths.map(named);
       if (extra.removed) extra.removed = extra.removed.map(named);
       if (extra.failed) extra.failed = named(extra.failed);
-      if (code === 'gone') { code = 'unavailable'; f.failed = reasonOf(e); }
+      if (code === 'gone') { code = 'unavailable'; f.failed = message = lossOf(e); f.emptied = wasEmptied(e); message += '. Nothing was saved.'; }
       // The browser can't say beforehand that a shared folder is only to be read: the first write refused tells it
       if (e.cause && e.cause.name === 'NotAllowedError' && (code === 'write' || code === 'partial') && !/ could not be read to check it /.test(e.message)) f.refused = true;
       message = f.label + ': ' + message;

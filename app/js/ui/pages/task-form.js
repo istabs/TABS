@@ -206,7 +206,7 @@
   async function save(ctx, values) {
     var id = ctx.route.params.id || null, before = id ? ctx.model.task.get(id) || null : null;
     var fields = fieldsFrom(ctx.model, before, values);
-    var saved = await ctx.run(function (repo) { return V.save_task(repo, ctx.actor, id, fields, id ? ctx.seen('task', id) : undefined); },
+    var saved = await ctx.run(function (repo, to) { return V.save_task(repo, ctx.actor, id, to === undefined ? fields : Object.assign({}, fields, { move: to }), id ? ctx.seen('task', id) : undefined); },
       { form: 'task', values: values, fields: NAMES.concat(['rep_every']) });
     if (!saved) return;
     var text = "Saved '" + saved.title + "'.";

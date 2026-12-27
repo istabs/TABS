@@ -256,3 +256,23 @@ The pages shall not offer what the role of the person chosen may not do, nor any
 writes while the folder is open for reading only. An address of a form the role may not open
 shall say that it is not allowed.
 <<<
+
+[REQUIREMENT]
+UID: UI-0037
+TITLE: What may be changed follows the folder of the record
+STATEMENT: >>>
+The page shall be told, for each task and list, whether the person may change it: when the
+role allows it and, for a record of a restricted folder, when that folder is open and can be
+written.
+<<<
+
+[REQUIREMENT]
+UID: UI-0038
+TITLE: The state of the restricted folders is said
+STATEMENT: >>>
+Above every page the system shall say each restricted folder that cannot be used, why, and
+that its tasks and reminders are missing meanwhile, with a button to try it again and, when
+it has no file any more, one to go on with it empty after a question. Settings shall list the
+folders attached, each with its state. When a folder goes away or comes back the page shall
+be drawn again without losing what is typed.
+<<<

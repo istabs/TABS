@@ -20,7 +20,7 @@ async function pages(table, files, tasks) {
       const m = w.repo.model, actor = W.actor(m, opts.person === undefined ? '1' : opts.person);
       return {
         repo: w.repo, model: m, route, actor, can: W.permissions(actor, !!opts.readOnly), readOnly: !!opts.readOnly, demo: false,
-        folderName: opts.folderName || 'data', folderKey: 'f', version: '0.0.0', panel: !!opts.panel, redraw: false,
+        folderName: opts.folderName || 'data', folderKey: 'f', folders: opts.folders || [], canAttach: !!opts.canAttach, version: '0.0.0', panel: !!opts.panel, redraw: false,
         now: Date.parse(NOW), today: () => '2027-01-05', form: typed,
         fill: (name, stored) => !typed || typed.name !== name ? stored : typed.values,
         errors: (name) => typed && typed.name === name ? typed.errors : {},

@@ -19,6 +19,9 @@
 // @relation(STO-0037, scope=file)
 // @relation(STO-0045, scope=file)
 // @relation(STO-0047, scope=file)
+// @relation(STO-0053, scope=file)
+// @relation(STO-0054, scope=file)
+// @relation(STO-0055, scope=file)
 // @relation(UI-0003, scope=file)
 // @relation(UI-0014, scope=file)
 // @relation(UI-0017, scope=file)
@@ -27,6 +30,8 @@
 // @relation(UI-0021, scope=file)
 // @relation(UI-0022, scope=file)
 // @relation(UI-0032, scope=file)
+// @relation(UI-0037, scope=file)
+// @relation(UI-0038, scope=file)
 // @relation(ALR-0009, scope=file)
 // @relation(SEC-0003, scope=file)
 // @relation(SEC-0004, scope=file)
@@ -42,7 +47,7 @@
   // `visit` counts the views reached by navigation: an action that ends after the person left its view knows it.
   var shell = {
     repo: null, storage: null, folder: null, demo: false, readOnly: false, who: null, route: null, page: null, visit: 0, day: null,
-    reading: null, drawn: null, formState: null, refused: null, submitted: null, busy: false, idle: null, dirty: false, chosen: false, panel: null, remembered: null, title: 'TABS', waiting: 0, alertsShown: ''
+    reading: null, drawn: null, formState: null, refused: null, submitted: null, busy: false, idle: null, dirty: false, chosen: false, panel: null, remembered: null, title: 'TABS', waiting: 0, alertsShown: '', foldersShown: '', stale: false
   };
   TABS.shell = shell; // for the console and the tests in a browser
 
@@ -128,6 +133,7 @@
   // @relation(STO-0007, scope=function)
   // @relation(STO-0034, scope=function)
   function paintBar() {
+    paintFolders();
     var open = !!shell.repo, nav = $('main-nav'), tenant = $('tenant'), who = $('who'), problems = $('problems-link');
     nav.hidden = tenant.hidden = who.hidden = $('bell').hidden = !open;
     problems.hidden = true;
@@ -174,6 +180,138 @@ them, nothing is saved anywhere, and reloading the page starts again from the ex
 was chosen: a change made to it since shows once it is chosen again, and reloading the page asks for it again. To edit, open it in
 Chrome or Edge.</p>`);
     } else banner.textContent = '';
+  }
+
+  /* ---------------- restricted folders (workspace.js): their states, attaching and detaching ---------------- */
+
+  function folders() { return shell.repo && shell.repo.folders ? shell.repo.folders() : []; }
+
+  // The entry of the folder open among those this browser remembers; null for the demonstration and for one of files.
+  function remembered() { return shell.remembered && shell.folder === 'folder:' + shell.remembered.key ? shell.remembered : null; }
+
+  // Every restricted folder that can't be used is said above every page, with the reason: its tasks are never missing
+  // without a word. Drawn only when what it says changed, so that its buttons keep the keyboard.
+  // @relation(UI-0038, scope=function)
+  function paintFolders() {
+    keepHad();
+    var away = folders().filter(function (f) { return f.state === 'unavailable'; });
+    var now = JSON.stringify(away.map(function (f) { return [f.key, f.message, f.shown, f.emptied]; }));
+    if (now === shell.foldersShown) return;
+    shell.foldersShown = now;
+    H.put($('folder-states'), html`${away.map(function (f) {
+      return html`<p class="banner read-only" role="status">${f.message}${f.shown ? '' : ' Until then its tasks are not shown and their reminders do not come.'}
+<button type="button" data-action="retry-folder" data-key="${f.key}" aria-label="Try the folder ${f.label} again">Try again</button>${f.emptied
+        ? html` <button type="button" data-action="empty-folder" data-key="${f.key}" aria-label="Go on with the folder ${f.label} empty">It is empty</button>` : ''}</p>`;
+    })}`);
+  }
+
+  // Which restricted folders have files, kept for the next time: one that then has none was lost, and is not a new one.
+  // @relation(STO-0053, scope=function)
+  function keepHad() {
+    var e = remembered(), has = {}, differs = false;
+    if (!e || !e.restricted) return;
+    folders().forEach(function (f) { if (f.state !== 'unavailable') has[f.key] = f.files > 0; });
+    var note = function (r) { return own(has, r.key) && !!r.had !== has[r.key] ? Object.assign({}, r, { had: has[r.key] }) : r; };
+    e.restricted = e.restricted.map(function (r) { var n = note(r); if (n !== r) differs = true; return n; });
+    if (differs) FOLDERS.change(e.key, function (list) { return list.map(note); });
+  }
+
+  // Restricted folders are of a data folder this browser can write and remember.
+  function mayAttach() { return !!shell.repo && !!remembered() && TABS.storage.canPick && !shell.readOnly; }
+
+  // The data folder through another repository, or with other folders. What was offered before (Undo) or typed is
+  // forgotten: a task of a folder detached would be written back in the base.
+  // @relation(STO-0053, scope=function)
+  function use(repo) {
+    offers.clear();
+    shell.formState = shell.submitted = null;
+    shell.dirty = false;
+    shell.repo = repo;
+    ALERTS.use(repo);
+    paintBar();
+    rerender();
+  }
+
+  // @relation(STO-0053, scope=function)
+  async function attachFolder() {
+    if (shell.busy || !mayAttach()) return;
+    var dirty = shell.dirty, typed = shell.formState, repo = shell.repo, handle;
+    if (!(await mayLose('attaching a folder'))) return;
+    try { handle = await FOLDERS.pickRestricted(); } catch (e) {
+      shell.dirty = dirty; shell.formState = typed; // the form is still there
+      if (!e || e.name !== 'AbortError') say('Could not use the folder: ' + (e && e.message ? e.message : String(e)), 'error');
+      return;
+    }
+    if (shell.repo === repo) await exclusively(function () { return attach(handle); });
+  }
+
+  // @relation(STO-0051, scope=function)
+  // @relation(STO-0053, scope=function)
+  async function attach(handle) {
+    var e = remembered(), name = '“' + TABS.workspace.labelFor(handle.name, []) + '”', was = shell.repo, at = await FOLDERS.place(e.handle, FOLDERS.restrictedOf(e), handle);
+    if (at.what === 'base') { say(name + ' is the data folder that is open, so it can\'t be attached to itself.', 'error'); return; }
+    if (at.what === 'attached') { say('That folder is already attached, as “' + at.name + '”.', 'error'); return; }
+    if (at.what === 'inside' && !(await ask(function () {
+      return DLG.confirm(name + ' is inside the data folder: whoever can open the data folder can open it too, unless it was given permissions of its own. Attach it anyway?', { danger: true, ok: 'Attach' });
+    }))) return;
+    var ws = was, f;
+    if (!was.attach) {
+      ws = new TABS.workspace.Workspace(shell.storage);
+      try { await ws.load(); } catch (x) {
+        var failure = E.readFailed(x, shell.storage.name, 'refresh');
+        say(failure.text, 'error', null, failure.gone);
+        return;
+      }
+    }
+    var key = FOLDERS.newKey();
+    f = await ws.attach({ key: key, name: handle.name, storage: new TABS.storage.FolderStorage(handle), had: false });
+    if (f.state === 'unavailable') {
+      await ws.detach(key);
+      if (ws === was) { paintBar(); if (!shell.dirty) rerender(); }
+      say(f.message + ' It was not attached.', 'error');
+      return;
+    }
+    var entry = { key: key, name: handle.name, handle: handle, had: f.files > 0 }, add = function (list) { return list.concat(entry); };
+    e.restricted = add(FOLDERS.restrictedOf(e));
+    var kept = await FOLDERS.change(e.key, add);
+    use(ws);
+    say('Attached the restricted folder “' + f.label + '”' + (f.files ? '.' : ', which has no list and no task yet.') +
+      (kept ? '' : ' This browser did not keep it: attach it again the next time.'), kept ? 'success' : 'warning');
+  }
+
+  // @relation(STO-0053, scope=function)
+  async function detachFolder(el) {
+    var key = el.getAttribute('data-key'), repo = shell.repo, f = folders().filter(function (x) { return x.key === key; })[0];
+    if (!f || shell.busy) return;
+    if (!(await DLG.confirm('Detach the restricted folder “' + f.label + '”? Its lists and tasks are no longer shown on this device. Nothing in the folder is changed, and it can be attached again.', { danger: true, ok: 'Detach' }))) return;
+    if (!(await mayLose('detaching a folder')) || shell.repo !== repo) return;
+    await exclusively(async function () {
+      var e = remembered(), without = function (list) { return list.filter(function (r) { return r.key !== key; }); }, kept = true;
+      await repo.detach(key);
+      if (e) { e.restricted = without(FOLDERS.restrictedOf(e)); kept = await FOLDERS.change(e.key, without); }
+      use(repo.folders().length ? repo : repo.base); // without any, everything is as with one folder
+      say('Detached the restricted folder “' + f.label + '”.' + (kept ? '' : ' This browser could not note it, so it may be attached again when the data folder is opened.'), kept ? 'success' : 'warning');
+    });
+  }
+
+  // `empty`: the person knows that the folder has no file, and it goes on as an empty one.
+  // @relation(STO-0049, scope=function)
+  // @relation(STO-0054, scope=function)
+  async function retryFolder(el, empty) {
+    var key = el.getAttribute('data-key'), repo = shell.repo, e = remembered();
+    if (shell.busy || !folders().some(function (f) { return f.key === key; })) return;
+    if (e) await FOLDERS.allow(FOLDERS.restrictedOf(e).filter(function (r) { return r.key === key; })); // first: it needs the click
+    if (shell.repo !== repo) return;
+    await exclusively(async function () {
+      var f = await repo.retry(key, { empty: empty === true });
+      paintBar();
+      if (!shell.dirty) rerender();
+      if (f.state === 'unavailable') say('The restricted folder “' + f.label + '” still can\'t be used.', 'error');
+      else say('The restricted folder “' + f.label + '” was opened again.');
+    });
+  }
+  async function emptyFolder(el) {
+    if (await DLG.confirm('This folder had files when it was last used. If it was moved, or is not synchronised yet, put it back or wait, and try again. Go on with it empty only if you know that its tasks were deleted.', { danger: true, ok: 'It is empty' })) await retryFolder(el, true);
   }
 
   /* ---------------- return to the view one came from (UI-0014), with the hash's path and query ---------------- */
@@ -250,9 +388,13 @@ Chrome or Edge.</p>`);
   // `redraw`: the view is drawn again where it stands (a refresh, an action, "Who am I?"), not reached by navigation.
   // `by`: {visit, over, form}: where the person acted, when it is not now (owner).
   function context(route, inPanel, redraw, by) {
-    var m = shell.repo.model, actor = W.actor(m, shell.who), form = typedAt(route.url), at = { url: route.url, visit: by ? by.visit : shell.visit, form: by && by.form };
+    var m = shell.repo.model, actor = W.actor(m, shell.who), form = typedAt(route.url), attached = folders(), at = { url: route.url, visit: by ? by.visit : shell.visit, form: by && by.form };
     var ctx = {
       repo: shell.repo, model: m, route: route, actor: actor, can: W.permissions(actor, shell.readOnly),
+      // `can` is of the data folder; a record of a restricted folder is changed only when that folder can be written
+      // @relation(UI-0037, scope=line)
+      canEdit: function (record) { return W.canEdit(m, actor, shell.readOnly, attached, record); },
+      folders: attached, canAttach: mayAttach(),
       readOnly: shell.readOnly, demo: shell.demo, folderName: shell.storage.name, folderKey: shell.folder, version: TABS.version,
       panel: !!inPanel, redraw: !!redraw, drawing: false,
       now: now(), today: today, form: form,
@@ -286,7 +428,7 @@ Chrome or Edge.</p>`);
 
   function draw(target, route, inPanel, redraw) {
     var page = pageOf(route), ctx = context(route, inPanel, redraw), body, form = ctx.form;
-    if (!inPanel) { shell.drawn = shell.repo.model; shell.refused = null; }
+    if (!inPanel) { shell.drawn = shell.repo.model; shell.stale = false; shell.refused = null; }
     if (form) shell.refused = form; // its fields are drawn as typed: only `changed` says that they were
     // a form shown again is still the one drawn from the older text
     drawnFrom[route.url] = form && form.seen ? form.seen : {};
@@ -420,11 +562,14 @@ Chrome or Edge.</p>`);
     view.setAttribute('aria-busy', String(on));
   }
 
-  // `fn(repo)` calls a service; opts {form, values, fields}: the form to show again with the errors of a FormError.
+  // `fn(repo, to)` calls a service; `to`: the folder the person agreed to move the task to, once asked (TSK-0013); opts {form, values, fields}: the form to show again with the errors of a FormError.
   // Returns the service's result (true when it gives none), or false when it was refused.
   // @relation(STO-0006, scope=function)
   // @relation(UI-0003, scope=function)
-  async function run(fn, opts, at) {
+  function run(fn, opts, at) { return exclusively(function () { return attempt(fn, shell.repo, opts || {}, at); }); }
+
+  // One thing at a time, after a reading under way.
+  async function exclusively(fn) {
     if (shell.busy || !shell.repo) return false; // a second click while the first runs
     shell.busy = true;
     var free;
@@ -433,7 +578,7 @@ Chrome or Edge.</p>`);
     clearMessages();
     try {
       if (shell.reading) await shell.reading; // or the save would find the folder read again under it
-      return await attempt(fn, shell.repo, opts || {}, at);
+      return await fn();
     } finally {
       shell.busy = false;
       working(false);
@@ -441,12 +586,12 @@ Chrome or Edge.</p>`);
     }
   }
 
-  async function attempt(fn, repo, opts, at) {
+  async function attempt(fn, repo, opts, at, asked) {
     try {
       var result = await fn(repo);
       return result === undefined ? true : result;
     } catch (e) {
-      return await failed(e, fn, repo, opts, at);
+      return await failed(e, fn, repo, opts, at, asked);
     }
   }
 
@@ -460,7 +605,8 @@ Chrome or Edge.</p>`);
   // @relation(UI-0021, scope=function)
   // @relation(UI-0032, scope=function)
   // @relation(STO-0044, scope=function)
-  async function failed(e, fn, repo, opts, at) {
+  // @relation(TSK-0013, scope=function)
+  async function failed(e, fn, repo, opts, at, asked) {
     var d = E.describe(e, repo.model);
     if (d.unexpected) console.error(e);
     var sent = shell.submitted && shell.submitted.url === at.url && shell.submitted.name === opts.form ? shell.submitted : null;
@@ -474,10 +620,17 @@ Chrome or Edge.</p>`);
       if (moved(at)) say(d.text, 'error'); else again(opts.form);
       return false;
     }
+    if (d.show === 'move' && !asked) {
+      var agreed = await ask(function () { return DLG.confirm(d.text + ' Move it?', { ok: 'Move', danger: true }); });
+      if (moved(at)) return false;
+      if (agreed) return await attempt(function (r) { return fn(r, d.to); }, repo, opts, at, true);
+      asSaved(opts); // a form stays as it was typed
+      return false;
+    }
     if (d.show === 'conflict') {
       var choice = await ask(function () { return DLG.conflict(d.text, d.overwrite); });
       if (moved(at)) return false; // the page asked about was left: nobody answered
-      if (choice === 'overwrite' && d.overwrite) return await attempt(fn, forcing(repo), opts, at);
+      if (choice === 'overwrite' && d.overwrite) return await attempt(fn, forcing(repo), opts, at, asked);
       if (choice === 'reload') await reloaded(opts, sent, at); else asSaved(opts);
       return false;
     }
@@ -526,16 +679,19 @@ Chrome or Edge.</p>`);
     var repo = shell.repo, before = repo.model, done;
     shell.reading = new Promise(function (resolve) { done = resolve; });
     try {
-      await repo.refresh();
+      var out = await repo.refresh();
       if (shell.repo !== repo) return; // another folder was opened meanwhile
+      if (out && out.folders) shell.stale = true; // a restricted folder went away or came back
+      paintFolders();
       if (refreshError) { refreshError.remove(); refreshError = null; }
       var changed = repo.model !== before;
-      if (!changed && repo.model === shell.drawn) { if (shell.day !== today() && !shell.dirty && !handling()) rerender(); return; }
+      if (!changed && !shell.stale && repo.model === shell.drawn) { if (shell.day !== today() && !shell.dirty && !handling()) rerender(); return; }
       paintBar();
       // drawing the view ends a drag and closes a choice: it is drawn at a later look
       if (handling()) return;
+      var states = shell.stale;
       if (shell.dirty) say('Files of the data folder changed outside the application. The page shows them once this form is saved or left.', 'info');
-      else { rerender(); say('The data folder changed outside the application; the page shows it now.', 'info'); }
+      else { rerender(); say(states ? 'A restricted folder went away or came back; the page shows what can be read now.' : 'The data folder changed outside the application; the page shows it now.', 'info'); }
     } catch (e) {
       if (shell.repo !== repo) return;
       // @relation(STO-0037, scope=line)
@@ -638,11 +794,20 @@ ${TABS.storage.canPick
 </div>`);
   }
 
-  // The folder is shown only once it was read: a load that fails goes back to the start view with the reason.
+  // The restricted folders of an entry, as open() takes them.
+  function restrictedOf(entry) {
+    return FOLDERS.restrictedOf(entry).map(function (r) { return { key: r.key, name: r.name, had: !!r.had, storage: new TABS.storage.FolderStorage(r.handle) }; });
+  }
+
+  // The folder is shown only once it was read: a load that fails goes back to the start view with the reason. One of the
+  // restricted folders (opts.restricted) that fails is only unavailable. Without any it is a plain Repo.
   // @relation(STO-0001, scope=function)
   async function open(storage, folderKey, opts) {
-    var repo = new TABS.repo.Repo(storage);
-    try { await repo.load(); } catch (e) {
+    var restricted = (opts && opts.restricted) || [], repo = restricted.length ? new TABS.workspace.Workspace(storage) : new TABS.repo.Repo(storage);
+    try {
+      await repo.load();
+      for (var i = 0; i < restricted.length; i++) await repo.attach(restricted[i]);
+    } catch (e) {
       showStart(E.readFailed(e, storage.name, 'load').text); // a folder gone is said so, with Reopen and Choose (STO-0037)
       return;
     }
@@ -653,7 +818,7 @@ ${TABS.storage.canPick
     if (shell.demo && !W.chosen(repo.model, shell.who)) shell.who = Object.keys(repo.model.settings.roles).filter(function (id) { return W.roleOf(repo.model, id) === 'admin'; })[0] || null;
     paintBar(); paintBanner();
     render(true);
-    await ALERTS.open({ repo: repo, key: folderKey, demo: shell.demo, person: function () { return W.chosen(repo.model, shell.who); } });
+    await ALERTS.open({ repo: repo, key: folderKey, demo: shell.demo, person: function () { return shell.repo ? W.chosen(shell.repo.model, shell.who) : null; } });
   }
 
   async function chooseFolder() {
@@ -661,21 +826,26 @@ ${TABS.storage.canPick
     if (shell.busy || !(await mayLose('choosing another folder'))) return;
     try {
       var picked = await FOLDERS.pick();
-      shell.remembered = { key: picked.key, name: picked.handle.name, handle: picked.handle };
-      await open(new TABS.storage.FolderStorage(picked.handle), 'folder:' + picked.key);
+      await FOLDERS.allow(FOLDERS.restrictedOf(picked));
+      shell.remembered = picked;
+      await open(new TABS.storage.FolderStorage(picked.handle), 'folder:' + picked.key, { restricted: restrictedOf(picked) });
     } catch (e) {
       if (e && e.name === 'AbortError') { shell.dirty = dirty; shell.formState = typed; return; } // the chooser was closed: the form is still there
       showStart('Could not use the folder: ' + (e && e.message ? e.message : String(e)));
     }
   }
 
+  // One click asks for the data folder and then for each restricted folder; one the browser wants another click for is
+  // unavailable, with "Try again".
   // @relation(STO-0003, scope=function)
+  // @relation(STO-0054, scope=function)
   async function reopenFolder() {
     var r = shell.remembered;
     if (!r) return;
     try {
-      await FOLDERS.reopen(r);
-      await open(new TABS.storage.FolderStorage(r.handle), 'folder:' + r.key);
+      r = shell.remembered = await FOLDERS.reopen(r);
+      await FOLDERS.allow(FOLDERS.restrictedOf(r));
+      await open(new TABS.storage.FolderStorage(r.handle), 'folder:' + r.key, { restricted: restrictedOf(r) });
     } catch (e) {
       showStart(e && e.message ? e.message : String(e));
     }
@@ -723,7 +893,8 @@ ${TABS.storage.canPick
     if (run && shell.repo) run(context(shell.route, false));
   }
 
-  var SHELL_ACTIONS = { 'choose-folder': chooseFolder, 'reopen-folder': reopenFolder, 'close-folder': closeFolder, 'reload-app': reloadApp, offer: takeOffer };
+  var SHELL_ACTIONS = { 'choose-folder': chooseFolder, 'reopen-folder': reopenFolder, 'close-folder': closeFolder, 'reload-app': reloadApp, offer: takeOffer,
+    'attach-folder': attachFolder, 'detach-folder': detachFolder, 'retry-folder': function (el) { return retryFolder(el); }, 'empty-folder': emptyFolder };
 
   async function act(el, ev) {
     var name = el.getAttribute('data-action'), o = shell.repo ? owner(el) : null; // before the question and the wait
@@ -844,16 +1015,19 @@ ${TABS.storage.canPick
 <p><a href="./" target="_blank" rel="noopener">Open TABS in a window of its own</a></p></div>`);
       return;
     }
-    if (new URLSearchParams(location.search).has('demo')) {
+    var query = new URLSearchParams(location.search);
+    if (query.has('demo')) {
       // @relation(STO-0046, scope=line)
-      var files = TABS.demoDates.shift(TABS.exampleData.files, new Date());
-      await open(TABS.storage.demoStorage({ files: files }), 'demo', { demo: true });
+      var shifted = function (data) { return { files: TABS.demoDates.shift(data.files, new Date()) }; };
+      // @relation(STO-0055, scope=line)
+      var more = query.has('restricted') ? [{ key: 'example', name: 'Restricted example', storage: TABS.storage.demoStorage(shifted(TABS.exampleData.restricted), 'Restricted example') }] : [];
+      await open(TABS.storage.demoStorage(shifted(TABS.exampleData)), 'demo', { demo: true, restricted: more });
       return;
     }
     var list = await FOLDERS.load();
     shell.remembered = list[0] || null;
     if (shell.remembered && TABS.storage.canPick && (await FOLDERS.permission(shell.remembered)) === 'granted') {
-      await open(new TABS.storage.FolderStorage(shell.remembered.handle), 'folder:' + shell.remembered.key);
+      await open(new TABS.storage.FolderStorage(shell.remembered.handle), 'folder:' + shell.remembered.key, { restricted: restrictedOf(shell.remembered) });
       return;
     }
     if (!TABS.storage.canPick) shell.remembered = null;
