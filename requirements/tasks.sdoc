@@ -66,7 +66,7 @@ UID: TSK-0010
 TITLE: Creating and changing a task
 STATEMENT: >>>
 An administrator or an editor shall create a task and change any of its fields, those not
-sent staying as they are. The system shall refuse, writing nothing and naming each field, a
+sent, or sent without a value (undefined), staying as they are. The system shall refuse, writing nothing and naming each field, a
 blank or too long title, a value that does not exist, a link to a record that does not
 exist, a start after the due date, and a due time, a repetition or a reminder that counts
 from a due date the task does not have. A rule already broken in the file shall not prevent
@@ -291,6 +291,16 @@ STATEMENT: >>>
 Putting a record in another place of an order shall change only its own position when a
 free number lies between its new neighbours, and otherwise the positions of as few
 neighbours as needed. Moving a task to the done column shall complete it.
+<<<
+
+[REQUIREMENT]
+UID: BRD-0003
+TITLE: A move never writes over a change to a neighbour
+STATEMENT: >>>
+When moving a task gives new positions to its neighbours, the system shall take those
+neighbours from the data folder as it is at that moment, so that a change made to one of
+them elsewhere is kept and is neither asked about nor overwritten. The task moved shall
+still be compared with what the page showed (STO-0006).
 <<<
 
 [REQUIREMENT]

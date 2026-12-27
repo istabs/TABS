@@ -34,50 +34,60 @@
   // `fields`: organisation (at most 200), time_zone (at most 64, a zone the browser knows; empty means
   // Europe/Lisbon); one that is not given stays as it is. Returns the new settings.
   // @relation(STO-0016, scope=function)
-  async function save_settings(repo, actor, fields) {
+  // `seen`, here and for the roles: what repo.seen('settings') gave when the form was drawn (STO-0045).
+  // @relation(STO-0045, scope=function)
+  async function save_settings(repo, actor, fields, seen) {
     C.need(actor, 'admin');
     var m = repo.model;
     var v = C.form(function (add) {
       var out = {};
-      if (C.has(fields, 'organisation')) out.organisation = C.text(add, 'organisation', fields.organisation, { max: 200, stored: m.settings.organisation });
-      if (C.has(fields, 'time_zone')) {
+      if (C.given(fields, 'organisation')) out.organisation = C.text(add, 'organisation', fields.organisation, { max: 200, stored: m.settings.organisation });
+      if (C.given(fields, 'time_zone')) {
         out.time_zone = C.text(add, 'time_zone', fields.time_zone, { max: 64 });
         if (out.time_zone && !isZone(out.time_zone)) add('time_zone', ['Enter a time zone such as ' + IO.DEFAULT_TIME_ZONE + '.']);
       }
       return out;
     });
-    await repo.save([settingsFile(m, v)]);
+    await repo.save([settingsFile(m, v)], C.seenOf('settings', null, seen));
     return repo.model.settings;
   }
 
   // `roles`: {person id: 'admin' | 'editor' | 'viewer' | ''} for the people whose role changes ('' takes it away); the
   // others keep theirs, a role of an id that is no person included (the model warns of it). Each id must be a person
-  // of the folder; each value a role, or empty. Errors are per person, under the field "role_<id>".
+  // of the folder; each value a role, or empty. Errors are per person, under the field "role_<id>". A role left to an
+  // id that is no person can only be taken away, and does not count as an administrator: nobody can act with it.
   // @relation(STO-0007, scope=function)
   // @relation(STO-0032, scope=function)
   // @relation(STO-0039, scope=function)
-  async function set_roles(repo, actor, roles) {
+  // @relation(STO-0045, scope=function)
+  async function set_roles(repo, actor, roles, seen) {
     C.need(actor, 'admin');
     var m = await C.current(repo, ['settings.toml']); // the people as they are now; settings.toml as the page saw it
+    // without the people, nobody can be told from an id that is no person
+    C.waitFor(repo, m, m.unread.has('people.toml') ? ['people.toml'] : [], "The roles can't be changed", function () { return 'who the people are is not known'; });
     var ids = roles !== null && typeof roles === 'object' && !Array.isArray(roles) ? Object.keys(roles) : [];
     if (!ids.length) throw C.ServiceError('Nothing to change.', { name: 'SettingsError' });
     var next = C.form(function (add) {
       var out = copy(m.settings.roles);
       ids.forEach(function (id) {
         var raw = roles[id] === null || roles[id] === undefined ? '' : String(roles[id]);
-        if (!m.person.has(id)) { add('role_' + id, ['That person no longer exists.']); return; }
+        if (!m.person.has(id)) {
+          if (raw === '' && C.has(out, id)) { delete out[id]; return; }
+          add('role_' + id, [C.unknown(m, 'person', id) ? "That person can't be checked now: people.toml is only partly understood." : 'That person no longer exists.']);
+          return;
+        }
         if (raw === '') { delete out[id]; return; }
         if (IO.ROLES.indexOf(raw) < 0) { add('role_' + id, [C.MESSAGES.choice]); return; }
         out[id] = raw;
       });
       return out;
     });
-    var values = Object.keys(next).map(function (k) { return next[k]; });
-    if (values.length && values.indexOf('admin') < 0) {
+    var left = Object.keys(next);
+    if (left.length && !left.some(function (k) { return next[k] === 'admin' && m.person.has(k); })) {
       throw C.ServiceError('At least one person must be an administrator, or nobody could change the roles again. ' +
         'Give the role of administrator to someone first.', { name: 'SettingsError' });
     }
-    await repo.save([settingsFile(m, { roles: next })]);
+    await repo.save([settingsFile(m, { roles: next })], C.seenOf('settings', null, seen));
     return repo.model.settings.roles;
   }
 

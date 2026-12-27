@@ -22,27 +22,29 @@
   function without(list, rec) { return list.filter(function (r) { return r !== rec; }); }
   function gone(what) { return C.ServiceError('That ' + what + ' no longer exists.', { name: 'NotFound' }); }
 
+  // `seen`, here and for a title: what repo.seen('people') gave when the form was drawn (STO-0045).
   // `fields`: ref (at most 30, of no other person), name (200), title (an id), organisation (100), role (100: the
   // function of the person, not the role of settings.toml).
   // @relation(PPL-0002, scope=function)
   // @relation(STO-0040, scope=function)
-  async function save_person(repo, actor, id, fields) {
+  // @relation(STO-0045, scope=function)
+  async function save_person(repo, actor, id, fields, seen) {
     C.need(actor, 'editor');
-    var m = repo.model, self = C.existing(m.person, id, 'person');
+    var m = repo.model, self = C.existing(repo, m, 'person', id, 'person');
     var v = C.form(function (add) {
       var out = {};
-      if (!self || C.has(fields, 'ref')) {
+      if (!self || C.given(fields, 'ref')) {
         out.ref = C.uniqueName(add, 'ref', C.text(add, 'ref', C.field(fields, 'ref'), { required: true, max: 30, stored: self ? self.ref : undefined }), m.people, 'ref', self,
           function (r) { return "There is already a person with the reference '" + r + "'."; });
       }
       [['name', 200], ['organisation', 100], ['role', 100]].forEach(function (f) {
-        if (C.has(fields, f[0])) out[f[0]] = C.text(add, f[0], fields[f[0]], { max: f[1], stored: self ? self[f[0]] : undefined });
+        if (C.given(fields, f[0])) out[f[0]] = C.text(add, f[0], fields[f[0]], { max: f[1], stored: self ? self[f[0]] : undefined });
       });
-      if (C.has(fields, 'title')) out.title = C.link(add, 'title', fields.title, m, 'title', self ? self.title : null);
+      if (C.given(fields, 'title')) out.title = C.link(add, 'title', fields.title, m, 'title', self ? self.title : null);
       return out;
     });
     var rec = Object.assign({}, self || { id: repo.newId(), name: '', title: null, organisation: '', role: '' }, v);
-    await repo.save([peopleFile(m.titles, replace(m.people, self, rec))]);
+    await repo.save([peopleFile(m.titles, replace(m.people, self, rec))], C.seenOf('people', null, seen));
     return repo.model.person.get(rec.id);
   }
 
@@ -68,7 +70,7 @@
       throw C.ServiceError("This folder is also ContractMgr2's, whose contracts and tenders may name this person, and TABS does not read them. Delete the person in ContractMgr2.", { name: 'InUse' });
     }
     await C.reread(repo);
-    var m = repo.model, p = C.existing(m.person, id, 'person');
+    var m = repo.model, p = C.existing(repo, m, 'person', id, 'person');
     if (!p) throw gone('person');
     var label = "'" + C.personLabel(p) + "'";
     C.needReadable(repo, m, ['task', 'settings'], label);
@@ -85,15 +87,16 @@
 
   // `fields`: name (at most 50, of no other title).
   // @relation(PPL-0002, scope=function)
-  async function save_title(repo, actor, id, fields) {
+  // @relation(STO-0045, scope=function)
+  async function save_title(repo, actor, id, fields, seen) {
     C.need(actor, 'editor');
-    var m = repo.model, self = C.existing(m.title, id, 'title');
+    var m = repo.model, self = C.existing(repo, m, 'title', id, 'title');
     var v = C.form(function (add) {
       return { name: C.uniqueName(add, 'name', C.text(add, 'name', C.field(fields, 'name'), { required: true, max: 50, stored: self ? self.name : undefined }), m.titles, 'name', self,
         function (n) { return "There is already a title '" + n + "'."; }) };
     });
     var rec = Object.assign({}, self || { id: repo.newId() }, v);
-    await repo.save([peopleFile(replace(m.titles, self, rec), m.people)]);
+    await repo.save([peopleFile(replace(m.titles, self, rec), m.people)], C.seenOf('people', null, seen));
     return repo.model.title.get(rec.id);
   }
 
@@ -103,7 +106,7 @@
   async function delete_title(repo, actor, id) {
     C.need(actor, 'admin');
     await C.reread(repo);
-    var m = repo.model, t = C.existing(m.title, id, 'title');
+    var m = repo.model, t = C.existing(repo, m, 'title', id, 'title');
     if (!t) throw gone('title');
     var holders = m.refs.peopleOfTitle.list(t.id).map(function (p) { return m.person.get(p); });
     if (holders.length) {

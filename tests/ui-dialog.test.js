@@ -67,6 +67,18 @@ test('dialog: Escape (cancel) answers null at once; a click beside the buttons i
   assert.deepEqual(await settled(reload), { v: 'reload' });
 });
 
+// @relation(STO-0044, scope=function)
+test('dialog: a file that may not be written over gives no "Overwrite"', async () => {
+  const w = world();
+  const answer = w.TABS.dialog.conflict('people.toml was changed outside the application.', false);
+  assert.equal(w.buttons.length, 2);
+  w.fire('click', { target: w.buttons[1] });
+  assert.deepEqual(await settled(answer), { v: 'reload' });
+  const all = world();
+  all.TABS.dialog.conflict('x', true);
+  assert.equal(all.buttons.length, 3);
+});
+
 test('dialog: closed some other way (the close event alone) it answers null', async () => {
   const w = world();
   const answer = w.TABS.dialog.ask('?', [{ label: 'A', value: 'a' }]);

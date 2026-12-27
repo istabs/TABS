@@ -32,6 +32,16 @@ async function world(files = {}, tasks = {}) {
   return w;
 }
 
+// The repository with every save forced: what the page runs a service on again when the person chooses "Overwrite"
+// after a conflict (the shell of M4, as ContractMgr2's main.js).
+function forcing(repo) {
+  const p = Object.create(repo);
+  p.save = (changes, opts) => repo.save(changes, Object.assign({}, opts, { force: true }));
+  p.refresh = (opts) => repo.refresh(opts);
+  p.load = () => repo.load();
+  return p;
+}
+
 const refused = (name, re) => (e) => {
   assert.equal(e.name, name, e.stack);
   if (re) assert.match(e.message, re);
@@ -51,4 +61,4 @@ async function forbidden(w, actions, actors = NOBODY) {
   assert.deepEqual(w.writes, []);
 }
 
-module.exports = { ADMIN, EDITOR, VIEWER, NOBODY, PEOPLE, SETTINGS, LISTS, NOW, world, refused, code, form, forbidden };
+module.exports = { forcing, ADMIN, EDITOR, VIEWER, NOBODY, PEOPLE, SETTINGS, LISTS, NOW, world, refused, code, form, forbidden };

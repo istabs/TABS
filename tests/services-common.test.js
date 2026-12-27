@@ -79,3 +79,12 @@ test('what waits for a file says how it is known and what helps', async () => {
   assert.deepEqual(C.blockedFiles(m, ['task'], P('a')), ['b', 'd', 'e'].map(P));
   assert.deepEqual(C.blockedFiles(m, ['settings']), []);
 });
+
+// @relation(STO-0007, scope=function)
+test('need: a role is a text of the actor itself', () => {
+  for (const role of [['admin'], { toString: () => 'admin' }, new String('admin'), 2, true]) assert.throws(() => C.need({ role }, 'editor'), refused('Forbidden'), String(role));
+  assert.throws(() => C.need(Object.create({ role: 'admin' }), 'editor'), refused('Forbidden'));
+  assert.equal(C.given({ a: undefined }, 'a'), false);
+  assert.equal(C.given({ a: null }, 'a'), true);
+  assert.equal(C.given(Object.create({ a: 1 }), 'a'), false);
+});

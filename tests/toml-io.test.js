@@ -282,8 +282,8 @@ test('paths, and what each file of the folder is', () => {
 test('a file reported from its path alone; a copy names the file it copies', () => {
   const copies = {
     "people (Ana's conflicted copy 2026-12-20).toml": 'people.toml', 'people-DESKTOP-7QK.toml': 'people.toml', 'settings (1).toml': 'settings.toml',
-    'people.sync-conflict-20261220-101500-ABCDEFG.toml': 'people.toml', 'settings 2.toml': 'settings.toml', 'People.toml': 'people.toml', 'SETTINGS.Toml': 'settings.toml',
-    'tasks/tasks (1).toml': 'tasks/tasks.toml', 'tasks/Tasks.toml': 'tasks/tasks.toml', 'tasks/tasks-MAC.toml': 'tasks/tasks.toml',
+    'people.sync-conflict-20261220-101500-ABCDEFG.toml': 'people.toml', 'settings 2.toml': 'settings.toml', 'People (1).toml': 'people.toml', 'SETTINGS-2.Toml': 'settings.toml',
+    'tasks/tasks (1).toml': 'tasks/tasks.toml', 'tasks/Tasks 2.toml': 'tasks/tasks.toml', 'tasks/tasks-MAC.toml': 'tasks/tasks.toml',
   };
   for (const [name, original] of Object.entries(copies)) {
     assert.equal(io.roleOf(name), 'report', name);
@@ -291,6 +291,11 @@ test('a file reported from its path alone; a copy names the file it copies', () 
     assert.deepEqual([r.blocked, r.data, r.problems.length, r.problems[0].level], [true, null, 1, 'error'], name);
     assert.ok(r.problems[0].message.startsWith('looks like a copy of ' + original + ', '), r.problems[0].message);
     assert.deepEqual(io.parseFile(name, 'schema = 1\n'), r, 'parseFile gives the same');
+  }
+  // the same name in other capitals is the same file on a disk that ignores them: said so (STO-0042)
+  for (const [name, original] of [['People.toml', 'people.toml'], ['SETTINGS.Toml', 'settings.toml'], ['tasks/Tasks.toml', 'tasks/tasks.toml']]) {
+    assert.equal(io.roleOf(name), 'report', name);
+    assert.equal(io.pathFile(name).problems[0].message, 'is ' + original + ' written with other capitals, so it is not read: rename it to ' + original.split('/').pop());
   }
   assert.match(io.pathFile('tasks/items/signed.pdf').problems[0].message, /^is not a file of the application and is not read/);
   assert.match(io.pathFile('tasks/items/12 (conflicted copy).toml').problems[0].message, /^has a name that is not an id/);
