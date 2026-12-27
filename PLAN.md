@@ -122,6 +122,7 @@ Each is one branch, merged when its tests are green; requirements, code, tests, 
 | **M6** Alerts and PWA | `alerts.js`, the alerts centre, notifications, badge, timers, snapshot, the worker's `notificationclick` and `periodicsync`, `.ics` export | worker and planner tested in a VM as `pwa.test.js` does; in Chrome, a reminder set two minutes ahead is shown with the page hidden |
 | **M7** Shared folder and seam | the minute refresh, merge markers and conflicted copies in *Problems*, the two documents, the compatibility test | TABS opens ContractMgr2's example folder; ContractMgr2 opens a folder with `tasks/` with no problem |
 | **M8** Hardening and release | SAST and DAST with their reports, fixes, User Manual, Training (modules with exercises on the example), Presentation, Installation, the full UAT suite, version 1.0.0 | every requirement has code and a test in StrictDoc's traceability; reports written; UAT ids checked by `tests/uat.test.js` |
+| **M9** Restricted folders | lists in folders that only some people can open, in one joint view: [M9](#m9-restricted-folders-lists-that-only-some-people-can-open), in seven rows and Gate C | version 1.2.0; nothing restricted is ever written in the base folder |
 
 ## Models and effort
 
@@ -178,6 +179,9 @@ As ContractMgr2's `plan_models.md`, with today's models. Copied into `plan_model
 | M8, first row (security review and audit) | done | `docs/m8-audit` | Nothing in the application was changed. `documentation/M8 Audit.md` lists 45 findings (3 high, 12 medium, 21 low, 9 notes), each with how to see it: the fix row takes them in that order, each fix starting with a failing test. The criterion "every requirement has code and a test in StrictDoc's traceability" is not met yet (finding 13). To decide before or during the fixes ("To decide" in that document): where TABS is published (finding 4: it shares its address with ContractMgr and WABS), reminders from a hidden page (11), a task added inside the lead time (12), deleting a task changed elsewhere (5), the workspace file, the company named in the example and the copyright holder (34, 35). The project has a remote now (`origin`, public) and is published by `.github/workflows/pages.yml` |
 | M8, second row (fixes from the audit) | done, waiting for M8 (manuals and release) | `fix/m8-audit` | [What was done](documentation/M8%20Audit.md) for each finding. Fixed: 35 of the 45. In part or not: 4, 11, 12, 24, 34, 35, 36, 39, 44, 45. **To decide by the owner:** where TABS is published (4); whether a hidden page reads the folder before reminding (11); whether a task added inside the lead time reminds (12); the workspace file and the path in this plan, the company named in the example (34); the copyright holder and publishing the licence (35) |
 | M8, third row (manuals, training, presentation, installation, UAT, version 1.0.0) | done | `docs/m8-release` | User Manual, Installation, Presentation rewritten; Training modules 6 and 7; 20 new acceptance cases (repetition, people, links, installation, security: finding 36). Left open: the owner's decisions of the second row (4, 11, 12, 34, 35); nothing links to the Overdue page; the acceptance tests are still to be walked by hand |
+| M9, plan | done | `docs/m9-plan` | Nothing in the application was changed. That one answer to the browser reopens every folder is documented by Chrome but was not tried: the first acceptance test of row 3. ContractMgr2 is bringing in the tasks at the same time (its branches `feat/tasks-format` and `feat/tasks-shell`), so in rows 1 and 2 the services must keep working with a plain `Repo` and one folder, and the list of what it lacks (`tests/contractmgr2-compat.test.js`, the plugging guide) is to be corrected when those branches are merged there |
+| M9, row 1 (workspace and model) | not started | `feat/m9-workspace` | Waits for the owner to say "start M9 row 1" |
+| M9, rows 2 to 7 and Gate C | not started | see [M9](#m9-restricted-folders-lists-that-only-some-people-can-open) | |
 
 ## Verification
 
@@ -193,3 +197,123 @@ As ContractMgr2's `plan_models.md`, with today's models. Copied into `plan_model
 - Editing needs a browser that can write a folder (Chrome or Edge on a computer); others open it read only, as ContractMgr2.
 - With the app closed there is no alert on an iPhone, and on Chrome or Edge only when the browser grants a periodic check; the calendar file is the dependable way.
 - Roles decide what the pages show; they do not protect the files.
+
+## M9: restricted folders (lists that only some people can open)
+
+### Context
+
+Today one data folder holds every list, and whoever can open the folder reads all of it: roles only decide what the pages show. The owner wants lists whose information only some people can reach. Without a server, only the permissions of the shared folder can enforce that, so such lists must live in another folder.
+
+Decided with the owner:
+
+| Topic | Decision |
+|---|---|
+| Access | Hierarchical: everybody has the base folder, some people also have one or more restricted folders |
+| Carriers | Network drive or SharePoint, Dropbox, personal OneDrive. So a restricted folder is a separate share, chosen separately |
+| View | One joint view: Today, lists, board, calendar, search, alerts |
+| ContractMgr2 | Does not need this for contracts |
+| Links | A task links to tasks of its own folder or of the base; never from the base to a restricted folder, nor between two restricted ones |
+| Moving between folders | Any editor who can write both the source and the destination |
+
+Outcome: TABS opens the base plus the restricted folders attached on this device. Someone without a restricted folder finds no trace of it in the base. With none attached, everything works exactly as in 1.1.1. Released as **1.2.0**.
+
+### Design
+
+**A restricted folder** holds only `tasks/tasks.toml` and `tasks/items/`, in the present format: **no new file and no change of schema**. People, roles, organisation, time zone and reminder defaults come from the base. Its label is the folder's own name.
+
+**One repository per folder, joined above.** This replaces the storage adapter suggested in the conversation: `repo.js` already treats one folder's absence (`gone`), conflicts, blocked files and read-only state as a whole. One joint storage would let the loss of a restricted folder close the base.
+
+```
+pages → services → workspace.js (new; same interface as Repo) → repo.js, one per folder, unchanged → storage.js
+```
+
+| File | Change |
+|---|---|
+| `app/js/workspace.js` (new) | Same members the services and pages use of `Repo`: `model, load, refresh, save, seen, saveCalendar, newId, instant, readOnly, storage`. Builds the joint model from the files of all repositories, sends each change to the folder of its record, and keeps a state per folder: `open`, `read-only`, `unavailable` with the reason. Used only when a restricted folder is attached; otherwise `shell.repo` stays a plain `Repo` |
+| `app/js/model.js` | `build` accepts the folder of each file. New side maps `folderOf.task` and `folderOf.list`, and `pathOf(kind, id)`. The folder is **not** a field of the record, because the writer refuses unknown properties. Problems name the folder. New warnings: a list of another folder, a link the rule above forbids |
+| `app/js/services/common.js`, `tasks.js`, `lists.js`, `people.js`, `alerts.js` | Take paths from the model instead of `IO.pathOf`; the rules below; new `move_to_folder` and `remove_copy` |
+| `app/js/ui/folders.js` | The remembered entry of the base also keeps `restricted: [{key, name, handle}]`; `remember` and `reopen` must not drop it. In IndexedDB only, never in the base |
+| `app/js/main.js` | Attach, detach, reopen; states in the banner; `ctx.canEdit(record)` beside `ctx.can.edit` |
+| `app/js/alerts.js`, `alerts-device.js` | Joint alerts under the key of the base |
+| Pages: `task-form`, `task-views`, `task-lists`, `lists`, `board`, `calendar`, `alerts`, `settings`, `shell-pages` | Folder label, choice of folder, states |
+
+### Rules
+
+**Nothing restricted reaches the base**
+1. A new task goes to the folder of its list. The form groups lists by folder, with a "No list" for each, and says "Kept in: …" before saving.
+2. Quick add writes **nothing** when `^list` is unknown or names lists in two folders while a restricted folder is attached, even unavailable: today it would save the title in the base, for everybody to read. Its message names the folder used.
+3. The base's `calendar.ics` has only the base's tasks; each restricted folder can have its own. The download has everything, and says so.
+4. Links are refused by the services as decided above. List names must be unique only within their folder. The spelling of a tag is taken from the task's own folder or the base.
+
+**Moving a task to another folder**
+5. Moving means choosing a list (or "No list") of another folder, and always asks: who will be able to read it, and that old versions stay in the share's history.
+6. The id is kept. Order: read both folders again, check the source, write the destination, remove the source. If removing fails, the new copy is taken back; if that fails too, both remain and are reported.
+7. A move that would break the link rule, in either direction, is refused with the tasks concerned.
+8. The same id in two folders: the restricted copy is shown and the other is a problem, with **Remove the other copy**. It is offered only when the two are equal but for the list; otherwise the person compares them.
+
+**A folder that can't be used is never shown as empty**
+9. Without permission, disconnected, or empty when it had files last time: *unavailable*, with **Try again**. The base and the others keep working.
+10. While one is unavailable, deleting a person is refused (their tasks there are unknown), and what the device remembers of its alerts is not pruned. Its reminders do not come, and the page says so.
+11. A folder is not attached when it is the base itself, has `settings.toml` or `people.toml` (it is a base of its own), or has a list id already in use (a copy of another folder). One inside the base is accepted with a warning: only separate permissions on it protect it.
+
+**Rights**
+12. Changing something needs the role from the base **and** a folder that can be written. The browser can't tell in advance that a share is read only, so the first refused write marks that folder read only until it is reopened.
+13. On the board, a move that would renumber a task in a read-only folder is refused before anything is written.
+
+**Reopening.** One click asks for the base, then for each folder whose permission is still `prompt`. Chrome 122 and later document a single question for all folders used before, and none for the installed application. If a further click is needed, the folder is *unavailable* with **Try again**, so the design does not depend on it.
+
+### Experiment already done
+
+Chrome 159, headless, three real folders: the handles survive a restart in IndexedDB, and all three return as `prompt`. Headless Chrome can't answer the question, so **"one answer is enough for all" is documented but not tried**. It is the first acceptance test of row 3.
+
+### Rows, one at a time
+
+Each row is one branch with requirements, code, tests, documents, UAT, SAST and DAST reports together; merged when green. I stop after each.
+
+| Row | Content | Done when |
+|---|---|---|
+| **1** `feat/m9-workspace` | `workspace.js`, `model.js`, reading several folders, states, collisions; a second example folder | Zero, one and many folders; one gone, empty, blocked or copied never affects the others; with none attached, the existing tests pass unchanged |
+| **2** `feat/m9-services` | Rules 1 to 8, 10, 12, 13 in the services | A failure at every step of a move leaves the task in at least one folder; every refusal and each role has a test; **no file of the base ever contains the id, title, list or folder name of a restricted record** (test over all services) |
+| **Gate C** `fix/gate-c-folders` | Separate review of rows 1 and 2: leaks into the base, loss in a move, collisions | Findings fixed, each starting with a failing test; `documentation/Gate C Review.md` |
+| **3** `feat/m9-shell` | Attach, detach, reopen, states, `ctx.canEdit`; `?demo&restricted` | Works in Chrome with real folders; the permission question tried by hand |
+| **4** `feat/m9-alerts` | Joint alerts, worker snapshot, badge, calendars | Detaching removes that folder's titles from the snapshot at once; an unavailable folder forgets nothing |
+| **5** `feat/m9-pages` | Forms, lists, board, calendar, filter by folder, settings | Each page drawn with none, one and many folders, read only, hostile folder name |
+| **6** `docs/m9-audit` | Audit: SAST, DAST, traceability, then fixes | Report written, no high or medium finding open |
+| **7** `docs/m9-release` | User Manual, Installation, Training, Presentation, Data Format, Shared Folder and Git, Plugging into ContractMgr2, UAT; version 1.2.0 | `tests/docs.test.js` and `tests/uat.test.js` pass |
+
+New requirements continue the areas STO, TSK, LST, LNK, ALR, UI and SEC with the next free numbers.
+
+**First step after approval:** branch `docs/m9-plan`: this plan into `PLAN.md` (milestone, State rows) and the table below into `plan_models.md`. The owner's uncommitted change in `TABS.code-workspace` is left alone.
+
+### Verification
+
+1. `npm test` before every commit. `../ContractMgr2` has an unfinished edit that fails 5 compatibility tests; until it is finished, they run against a copy of its last commit, as for 1.1.1.
+2. `npm run smoke`, extended: `?demo&restricted`, plus real directory handles from the browser's private file system, which needs no permission question.
+3. By hand in Chrome: base and restricted folder in two OneDrive or Dropbox shares; reopen after closing the browser; disconnect one; make one read only; move a task each way and search the base for its title.
+4. Time to open with 5,000 tasks over three folders, against about one second today for one folder.
+5. `strictdoc export`, ZAP baseline, semgrep.
+
+### Limits, to be said in the manual
+
+- What was once in the base stays in the share's history and in copies people already have.
+- This device keeps the titles of coming reminders, and notifications show them, restricted ones too.
+- Someone with only the base can delete a person or a task that a restricted task names; it then shows as not found.
+- Text typed by hand in a base task's notes is not checked for restricted names.
+- Restricted folders need Chrome or Edge.
+
+### Models and effort
+
+| Row | Model | Effort |
+|---|---|---|
+| Plan into `PLAN.md` | Opus 5.6 | high (this session) |
+| 1 Workspace and model | Opus 5.6 | high |
+| 2 Services | Opus 5.6 | high |
+| Gate C: review | Fable 5.2 | high |
+| 3 Shell | Opus 5.6 | medium |
+| 4 Alerts and worker | Opus 5.6 | high |
+| 5 Pages | Sonnet 5.6 | medium |
+| 6 Audit | Fable 5.2 | high |
+| 6 Fixes from the audit | Opus 5.6 | medium |
+| 7 Documents, UAT, release | Sonnet 5.6 | medium |
+
+Approving this plan only writes it into `PLAN.md`. Row 1 starts when you say so.
