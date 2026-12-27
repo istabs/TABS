@@ -8,7 +8,7 @@ A tasks application for a small team that keeps everything as readable text file
 
 It follows the architecture of ContractMgr2, so that it can later be plugged into it and share its people and roles.
 
-## Where it stands (version 0.2.0)
+## Where it stands (version 0.3.0)
 
 The application installs, opens a folder and reports what is wrong in it. Tasks, lists, tags, people and settings can be seen and changed, with roles, repetition, checklists and links, in lists, on a board and in a calendar. Reminders show in the page and as notifications of the system, and go to a calendar program as a file. The work on shared folders follows (see [PLAN.md](../PLAN.md)). A demonstration runs on example data.
 
