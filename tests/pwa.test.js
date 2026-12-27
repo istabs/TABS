@@ -73,7 +73,9 @@ function worker(network, keys, have) {
       matchAll: (o) => { asked.push(o); return Promise.resolve(pages); }, openWindow: (u) => { windows.push(u); return Promise.resolve(null); }
     },
     registration: { scope: 'https://example.org/app/', showNotification: (title, o) => { shown.push([title, o]); return Promise.resolve(); } },
-    Notification: { permission: 'granted' }, setTimeout: (fn, ms) => setTimeout(fn, ms / 100).unref(), clearTimeout, console, structuredClone,
+    Notification: { permission: 'granted' },
+    // Keep Node alive until which() times out when a simulated page does not answer.
+    setTimeout: (fn, ms) => setTimeout(fn, ms / 100), clearTimeout, console, structuredClone,
     MessageChannel: class { constructor() { const p1 = { onmessage: null }; this.port1 = p1; this.port2 = { postMessage: (m) => p1.onmessage({ data: m }) }; } },
     indexedDB: db.indexedDB,
     importScripts: (...files) => files.forEach((f) => vm.runInContext(read(f), g, { filename: f })),
