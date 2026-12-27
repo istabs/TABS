@@ -44,6 +44,15 @@
 
   function monday(n) { return n - (((n + 3) % 7) + 7) % 7; }
 
+  // The number of the week that holds the day `date`, as ISO 8601 counts: weeks from Monday, and week 1 the one with
+  // the first Thursday of the year (so 1 January may be in week 52 or 53 of the year before). null for what is no day.
+  // @relation(CAL-0005, scope=function)
+  function weekNumber(date) {
+    if (!U.isDate(date)) return null;
+    var thursday = monday(D.number(date)) + 3;
+    return Math.floor((thursday - D.number(D.iso(thursday).slice(0, 4) + '-01-01')) / 7) + 1;
+  }
+
   // The weeks that hold the month "YYYY-MM": [[7 days]]; null when it is not a month.
   // @relation(CAL-0001, scope=function)
   function month(m, ym, tasks, now) {
@@ -77,5 +86,5 @@
     return out;
   }
 
-  return { month: month, week: week, shift: shift, moveTo: moveTo };
+  return { month: month, week: week, weekNumber: weekNumber, shift: shift, moveTo: moveTo };
 });

@@ -147,6 +147,9 @@ async function main() {
     await val(`document.getElementById('later-${a}').focus()`);
     await key('Enter', 13);
     ok('out of the week shown', [await val(`!!document.getElementById('later-${a}')`), await focus()], [false, 'calendar-title']);
+    await go('#/calendar');
+    ok('week numbers in the month', await val("document.querySelectorAll('.calendar tbody th.week-number').length === document.querySelectorAll('.calendar tbody tr').length"), true);
+    await shot('month-weeks');
     // beside the side panel
     await go('#/board');
     await click('[data-detail-mode="panel"]');

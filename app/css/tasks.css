@@ -45,6 +45,9 @@ main:has(.board), main:has(.calendar) { max-width: none; }
 .calendar { width: 100%; table-layout: fixed; border-collapse: collapse; }
 .calendar th { text-align: left; padding: .2rem .4rem; font-size: .85rem; color: var(--muted); }
 .calendar tr.selected > td { background: none; box-shadow: none; }
+.calendar .week-number { width: 2.6rem; text-align: center; vertical-align: top; font-size: .8rem; font-weight: 400; color: var(--muted); padding: .3rem 0; }
+.calendar abbr { text-decoration: none; }
+.week-word { display: none; }
 .day { border: 1px solid var(--line); vertical-align: top; height: 7rem; padding: .25rem; }
 .one-week .day { height: 22rem; }
 .day.outside .day-head { opacity: .55; }
@@ -72,4 +75,7 @@ main:has(.board), main:has(.calendar) { max-width: none; }
   .calendar .day { height: auto; border-width: 0 0 1px; }
   .calendar .day.empty:not(.is-today) { display: none; }
   .day-name { display: inline; }
+  .calendar tr.bare { display: none; }
+  .calendar th.week-number { display: block; width: auto; text-align: left; padding: .8rem .25rem .1rem; font-weight: 700; }
+  .week-word { display: inline; }
 }

@@ -49,7 +49,18 @@
 
   function heading(at, days) {
     if (!at.week) return NAMES[+at.month.slice(5) - 1] + ' ' + +at.month.slice(0, 4);
-    return 'Week of ' + dayShort(days.filter(function (d) { return d.date; })[0].date);
+    var first = firstDay(days);
+    return 'Week ' + C.weekNumber(first) + ', from ' + dayShort(first);
+  }
+
+  // The first day of a week that a file can hold.
+  function firstDay(week) { return week.filter(function (d) { return d.date; })[0].date; }
+
+  // A week of the month, with its number first. One with nothing in it is left out on a phone (tasks.css).
+  // @relation(CAL-0005, scope=function)
+  function monthRow(ctx, week) {
+    var n = C.weekNumber(firstDay(week)), bare = week.every(function (d) { return !d.tasks.length && !d.today; });
+    return html`<tr${attr('class', bare && 'bare')}><th scope="row" class="week-number" aria-label="Week ${n}"><span class="week-word" aria-hidden="true">Week </span>${n}</th>${week.map(function (d) { return dayCell(ctx, d, IN_MONTH, false); })}</tr>`;
   }
 
   function chip(ctx, t) {
@@ -93,8 +104,8 @@ ${TV.quickAdd(ctx)}
 </form>
 ${ctx.can.edit ? html`<button type="button" id="drop-move" data-action="drop" hidden></button>` : ''}
 ${DP.layout(html`<table class="calendar${at.week ? ' one-week' : ''}">
-<thead><tr>${TV.DAYS.map(function (d) { return html`<th scope="col">${d}</th>`; })}</tr></thead>
-<tbody>${weeks.map(function (w) { return html`<tr>${w.map(function (d) { return dayCell(ctx, d, at.week ? IN_WEEK : IN_MONTH, !!at.week); })}</tr>`; })}</tbody>
+<thead><tr>${at.week ? '' : html`<th scope="col" class="week-number"><abbr title="Week">Wk</abbr></th>`}${TV.DAYS.map(function (d) { return html`<th scope="col">${d}</th>`; })}</tr></thead>
+<tbody>${weeks.map(function (w) { return at.week ? html`<tr>${w.map(function (d) { return dayCell(ctx, d, IN_WEEK, true); })}</tr>` : monthRow(ctx, w); })}</tbody>
 </table>`)}`;
   }
 
