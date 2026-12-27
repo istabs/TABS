@@ -50,7 +50,7 @@ Found by the separate reviewer:
 | Milestone | To decide |
 |---|---|
 | M2 (repetition) | When a task counted from the due date is completed late, whether the next date is the next of the pattern or the next that is still to come. What happens to a reminder at a fixed moment when the task moves to its next date. Both are behaviour, not format |
-| M2 (links) | What `key` is in `[[kind:key]]` of the notes: as ContractMgr2's journal links (a contract by its number, a person by reference, the others by id) |
+| M2 (links), decided | `key` in `[[kind:key]]` of the notes is as in ContractMgr2's journal links: a contract by its number, a person by reference, the others by id |
 | M3, Gate B | Whether a save is refused while the folder has a problem of its own (`Tasks` for `tasks`, a file named `tasks`). Ids of checklist lines and reminders can be short: they are unique in the task only |
 | Gate B | A file replaced outside, behind an open form, by one this version can't read (a newer schema, another encoding) is a conflict, and "overwrite" would write over it. Decide whether overwriting is refused there |
 | M7 | A message of its own for a file with git's merge markers; today it says the file is not valid TOML. Changes to fields on neighbouring lines (status and priority) still conflict in git |

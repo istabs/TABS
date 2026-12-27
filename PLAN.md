@@ -166,8 +166,9 @@ As ContractMgr2's `plan_models.md`, with today's models. Copied into `plan_model
 | M0 | done | `feat/m0-skeleton` | UAT WEB-STO-001 to WEB-UI-003 to be walked by hand |
 | M1 | done | `feat/m1-format` | UAT WEB-STO-004 to WEB-STO-007 to be walked by hand. For M4: the dates of the example are fixed (January 2027), so the demonstration must move them to today; `tests/ui-who.test.js` still uses a model of its own. STO-0039 has only its repository half (`refresh({hold})`) until the services of M3 |
 | Gate A | done, waiting for M2 (first row) | `fix/gate-a-format` | UAT WEB-STO-008 to be walked by hand. What it leaves to M2, M3, Gate B and M7 is in `documentation/Gate A Review.md`, "For later milestones" |
-| M2, first row (dates, alert plan, calendar file) | done, waiting for the second row | `feat/m2-dates-alerts` | No page yet, so no UAT. For the second row: also `domain/tasks/links.js` and what `key` is in `[[kind:key]]` (Gate A Review). For M3: refuse to complete a task already done; undoing a completion. For M6: say how many dates were passed over; `ics.same` before writing `tasks/calendar.ics` |
-| M2 (second row) to M8 | not started | | |
+| M2, first row (dates, alert plan, calendar file) | done | `feat/m2-dates-alerts` | No page yet, so no UAT. For M3: refuse to complete a task already done; undoing a completion. For M6: say how many dates were passed over; `ics.same` before writing `tasks/calendar.ics` |
+| M2, second row (quick add, filters, board, calendar, links) | done, waiting for M3 | `feat/m2-lists-views` | No page yet, so no UAT. For M3: services use `board.move`/`place` for positions and `recurrence.complete` when `completes`; `quickAdd.parse` gives no ids for new lists. For M4: show `quick-add`'s `unknown`; build note links from `links.parse`/`target`. For M5: repeating tasks show only their current date in the calendar |
+| M3 to M8 | not started | | |
 
 ## Verification
 

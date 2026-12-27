@@ -163,7 +163,7 @@ One task.
 | `created_by` | id | a person; one since deleted is nobody, without a warning. The same for `done_by` and `by` |
 | `done_at` | moment | only when `status` is done |
 | `done_by` | id | a person, only when `status` is done |
-| `notes` | text | plain text, with links written `[[kind:key]]` or `[[kind:key\|label]]`; HTML in it is shown as text |
+| `notes` | text | plain text, with links written `[[kind:key]]` or `[[kind:key\|label]]`, as in ContractMgr2: `task`, `tender`, `supplier` and `scope` by id, `person` by reference, `contract` by number (and ContractMgr2's `report` by name); HTML in it is shown as text |
 
 `repeat = { every = 2, unit = "weeks", weekdays = ["mon", "thu"] }`. With anything wrong in it, all of it is left out. In memory a task that does not repeat has `repeat` null. Weeks start on Monday.
 

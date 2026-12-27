@@ -205,3 +205,77 @@ The data folder shall hold people, each with a reference no other person has, a 
 title, an organisation and a function, and titles, each with a name no other title has. A
 reference or a name used twice shall be reported.
 <<<
+
+[REQUIREMENT]
+UID: TSK-0007
+TITLE: Finding and ordering tasks
+STATEMENT: >>>
+The system shall search tasks for every word given, in title, notes, tags and checklist,
+ignoring case and accents; filter them by list, assignee, tag, priority, status and link,
+also those with no list or no assignee; sort them by due date, priority, title, creation,
+position or completion, with those that have no value last in either direction; and group
+them by due date, list, assignee, priority or status.
+<<<
+
+[REQUIREMENT]
+UID: TSK-0008
+TITLE: The views of the tasks
+STATEMENT: >>>
+The system shall show as today's the open tasks that are overdue or due today, as upcoming
+those due after today, as overdue those past their moment, and as done the completed ones.
+Archived tasks shall be left out unless asked for.
+<<<
+
+[REQUIREMENT]
+UID: TSK-0009
+TITLE: A task from one line
+STATEMENT: >>>
+The system shall take a task from one line of text, reading a priority, tags, a person, a
+list, a start date, a due date and its time, each written with its mark, and taking the
+rest as the title. A word that carries a mark and cannot be understood shall stay in the
+title and be said, so that nothing typed is lost.
+<<<
+
+[REQUIREMENT]
+UID: BRD-0001
+TITLE: The columns of the board
+STATEMENT: >>>
+The system shall show the tasks in one column for each status, in the order of their
+position, those without one last, and archived ones not at all.
+<<<
+
+[REQUIREMENT]
+UID: BRD-0002
+TITLE: Putting a task in another place
+STATEMENT: >>>
+Putting a record in another place of an order shall change only its own position when a
+free number lies between its new neighbours, and otherwise the positions of as few
+neighbours as needed. Moving a task to the done column shall complete it.
+<<<
+
+[REQUIREMENT]
+UID: CAL-0001
+TITLE: The month and the week
+STATEMENT: >>>
+The system shall show a month and a week of days starting on Monday, each with the tasks
+due on it (those of the whole day first, then by time and priority), and mark today as the
+organisation's day.
+<<<
+
+[REQUIREMENT]
+UID: CAL-0002
+TITLE: Moving a task to another day
+STATEMENT: >>>
+Moving a task to another day in the calendar shall change its due date, and its start date
+when that would be after it.
+<<<
+
+[REQUIREMENT]
+UID: LNK-0003
+TITLE: Links inside the notes
+STATEMENT: >>>
+The notes of a task shall name records as [[kind:key]] or [[kind:key|label]], as
+ContractMgr2 writes them: a person by their reference, the others by id (a contract by its
+number). A token naming a task or a person that does not exist, and any text that is not a
+token, shall remain readable text; no markup shall come from the notes.
+<<<
