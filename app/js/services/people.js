@@ -74,6 +74,7 @@
     if (!p) throw gone('person');
     var label = "'" + C.personLabel(p) + "'";
     C.unchanged(repo, 'people', null, seen, 'The file of ' + label);
+    C.needFolders(repo, label);
     C.needReadable(repo, m, ['task', 'settings'], label);
     var ids = new Set(m.refs.tasksOfPerson.list(p.id).concat(m.refs.tasksOfLink.list('person:' + p.id)));
     var tasks = Array.from(ids).map(function (t) { return m.task.get(t); });

@@ -56,7 +56,7 @@ A complete example is in [`example-restricted/`](../example-restricted/tasks/tas
    | a task | `tags` | the tags in use and the tasks of each |
    | a person | `title` | the people who hold a title |
 
-4. **One action, one file.** A folder has no transactions. Completing a repeating task therefore moves the same file to its next date, and moving a task on the board changes only that task's `position`.
+4. **One action, one file.** A folder has no transactions. Completing a repeating task therefore moves the same file to its next date, and moving a task on the board changes only that task's `position`. The exception is a task moved to another folder (restricted folders, not yet in the application): its file is written there, with the same id, before the old one is removed, so a move that stops half-way leaves two files and never none.
 5. **One change, its own lines.** A change to one field changes only the lines of that field, and no line is rewritten by every save: a task's file keeps no moment of its last change (the file's own date tells it). Two people who change different fields of one task, each in a git clone, then get a clean merge, unless the two fields are on neighbouring lines.
 6. **Types.**
 

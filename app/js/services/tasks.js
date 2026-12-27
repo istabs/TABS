@@ -53,7 +53,8 @@
 
   // The tags: a list, or a text with commas. Written as the folder already writes them; one the task has stays as it is.
   // @relation(LST-0002, scope=function)
-  function tags(add, m, raw, stored) {
+  // `folder`: that of the task: a tag is spelled as the tasks its readers can open spell it.
+  function tags(add, m, raw, stored, folder) {
     var list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(',') : [], seen = new Set(), out = [];
     if (same(list, stored)) return stored;
     list.forEach(function (x) {
@@ -64,20 +65,39 @@
       if (mine !== undefined) { out.push(mine); return; } // as the task has it, whatever rule it breaks (STO-0040)
       if (name.indexOf('\u0000') >= 0) { add('tags', [C.MESSAGES.nullChar]); return; }
       if (U.charLength(name) > 50) { add('tags', ["'" + name.slice(0, 20) + "...' is longer than 50 characters."]); return; }
-      out.push(m.tags.has(key) ? m.tags.get(key).name : name);
+      out.push(spelled(m, key, folder) || name);
     });
     return out;
   }
 
-  // The links: a list of "kind:id". A link the task has may be sent back whatever it names (STO-0040).
+  // The tag as most tasks of the base and of `folder` write it (as model.js, of equals the first); null when none has it.
+  // @relation(SEC-0008, scope=function)
+  function spelled(m, key, folder) {
+    var tag = m.tags.get(key), n = new Map(), best = null;
+    if (!tag) return null;
+    if (!m.folders.length) return tag.name;
+    tag.tasks.forEach(function (id) {
+      var of = M.folderOf(m, 'task', id);
+      if (of && of !== folder) return;
+      m.task.get(id).tags.forEach(function (x) { var name = U.collapse(x); if (N.name_key(x) === key) n.set(name, (n.get(name) || 0) + 1); });
+    });
+    n.forEach(function (k, name) { if (best === null || k > n.get(best) || (k === n.get(best) && name < best)) best = name; });
+    return best;
+  }
+
+  // The links: a list of "kind:id". A link the task has may be sent back whatever it names (STO-0040). `folder`: where the
+  // task is kept; `moving`: it comes from another one, so what it already has is looked at too (LNK-0005).
+  // @relation(LNK-0005, scope=function)
   // @relation(LNK-0001, scope=function)
   // @relation(STO-0040, scope=function)
-  function links(add, m, self, raw) {
+  function links(add, m, self, raw, folder, moving) {
     var list = Array.isArray(raw) ? raw : C.blank(raw) ? [] : String(raw).split(/[\s,]+/).filter(Boolean);
     return Array.from(new Set(list)).filter(function (x) {
-      if (self.links.indexOf(x) >= 0) return true;
-      var kind = String(x).split(':')[0], id = String(x).slice(kind.length + 1), why = null;
-      if (typeof x !== 'string' || !IO.LINK.test(x) || M.LINK_KINDS.indexOf(kind) < 0) why = 'is not a link such as contract:12.';
+      var kind = String(x).split(':')[0], id = String(x).slice(kind.length + 1), why = null, had = self.links.indexOf(x) >= 0;
+      var other = kind === 'task' && id !== self.id ? M.folderOf(m, 'task', id) : '';
+      if (had && !(moving && other && other !== folder)) return true;
+      if (other && other !== folder) why = 'names a task of ' + C.folderLabel(m, other) + ', which not everybody who can open this task can open.';
+      else if (typeof x !== 'string' || !IO.LINK.test(x) || M.LINK_KINDS.indexOf(kind) < 0) why = 'is not a link such as contract:12.';
       else if (kind === 'task' && id === self.id) why = 'is this task itself.';
       else if ((kind === 'task' || kind === 'person') && !m[kind].has(id)) {
         why = C.unknown(m, kind, id) ? 'names a ' + kind + " that can't be checked now: its file is not understood." : 'names a ' + kind + ' that does not exist.';
@@ -199,16 +219,42 @@
 
   function textOf(t) { return IO.serialize('task', t); }
   function change(t) { return { kind: 'task', id: t.id, data: t }; }
+  // Refuses what would leave one task as two, or bring back another copy of it, while it is in more than one folder.
+  // @relation(STO-0050, scope=function)
+  function onlyOne(m, self, what, but) {
+    var other = (m.twins.get(self.id) || []).filter(function (x) { return x.folder !== but; })[0];
+    if (other) throw C.ServiceError("'" + self.title + "' is also in " + C.folderLabel(m, other.folder) + ', as ' + other.path + ", so it can't be " + what + '. Remove that copy first.', { name: 'TaskError' });
+  }
+  // The fields in which two copies of a task differ, but for the list, which is of its folder, and the place on the board.
+  // @relation(STO-0050, scope=function)
+  function differing(a, b) {
+    return Object.keys(a).filter(function (k) { return ['id', 'list', 'position'].indexOf(k) < 0 && !same(a[k], b[k]); });
+  }
+
   // Writes the task unless it is what it was. `seen`: the text its form was drawn from (STO-0045).
   async function put(repo, self, t, seen) {
-    if (!self || textOf(self) !== textOf(t)) await repo.save([change(t)], self ? C.seenOf('task', t.id, seen) : undefined);
+    if (!self || textOf(self) !== textOf(t)) await repo.save([change(t)], self ? C.seenOf('task', t.id, seen, repo.model) : undefined);
     return repo.model.task.get(t.id);
   }
 
   /* ---------- the actions ---------- */
 
+  // Where the task is to be kept: the folder said, else that of the list chosen, else where it is (a new one: the base).
+  // @relation(TSK-0013, scope=function)
+  function folderFor(m, fields, self, from) {
+    var folder = C.field(fields, 'folder'), list = C.field(fields, 'list');
+    if (folder !== undefined && folder !== null) {
+      if (folder !== '' && !(typeof folder === 'string' && m.labels.has(folder))) throw C.ServiceError('That folder is not open, so nothing was saved.', { name: 'NotFound' });
+      return folder;
+    }
+    return typeof list === 'string' && m.list.has(list) && !(self && self.list === list) ? M.folderOf(m, 'list', list) : from;
+  }
+
   // Creates a task (id null) or changes one. `fields`: title, list, status, priority, start, due, due_time, repeat,
   // assignee, tags, links, notes, checklist, reminders, archived. Returns the task as saved.
+  // Also folder ('' is the base), for a task with no list: a task is kept in the folder of its list. Changing it, or
+  // choosing a list of another folder, moves the task there with the other changes. Who can read it changes then, so it
+  // is a refusal, 'Moving' (error.move: {from, to}), until fields.move is the folder it goes to: the person was asked.
   // `seen`: what repo.seen('task', id) gave when the form was drawn. With it, a task that was read again since, by
   // another action or when the window got the focus, is asked about like one changed elsewhere (STO-0045).
   // When a link to another record is chosen, what changed in the folder is read again first, so that one deleted
@@ -216,22 +262,28 @@
   // @relation(TSK-0010, scope=function)
   // @relation(STO-0039, scope=function)
   // @relation(STO-0045, scope=function)
+  // @relation(TSK-0013, scope=function)
   async function save_task(repo, actor, id, fields, seen) {
     C.need(actor, 'editor');
     var m = repo.model, fresh = id === null || id === undefined, self = fresh ? null : taskOf(repo, m, id);
-    var linked = ['list', 'assignee', 'links'].some(function (k) { return C.given(fields, k) && !C.blank(fields[k]) && !same(fields[k], self ? self[k] : []); });
+    var linked = ['list', 'assignee', 'links'].some(function (k) { return C.given(fields, k) && !C.blank(fields[k]) && !same(fields[k], self ? self[k] : []); }) || !C.blank(C.field(fields, 'folder'));
+    // back to the base is a move too
+    if (self && C.field(fields, 'folder') === '' && M.folderOf(m, 'task', self.id)) linked = true;
     if (linked) {
-      m = await C.current(repo, self ? [IO.pathOf('task', self.id)] : []);
+      m = await C.current(repo, self ? [M.pathOf(m, 'task', self.id)] : []);
       if (self) self = taskOf(repo, m, id);
     }
     var was = self || emptyTask(repo, m, actor), status = was.status;
+    var from = self ? M.folderOf(m, 'task', self.id) : '', to = folderFor(m, fields, self, from), moving = !!self && to !== from;
     var t = C.form(function (add) {
       var out = Object.assign({}, was), given = function (k) { return C.given(fields, k); };
       if (fresh || given('title')) {
         var title = C.text(add, 'title', C.field(fields, 'title'), { required: true, max: 300, stored: self ? self.title : undefined });
         out.title = title === null || title === was.title ? was.title : title.replace(/[\r\n]+/g, ' ');
       }
-      if (given('list')) out.list = C.link(add, 'list', fields.list, m, 'list', was.list);
+      var had = moving ? null : was.list; // a list is of its folder: it does not go with the task
+      if (given('list')) out.list = C.link(add, 'list', fields.list, m, 'list', had); else out.list = had;
+      if (out.list && out.list !== had && M.folderOf(m, 'list', out.list) !== to) add('list', ['That list is of ' + C.folderLabel(m, M.folderOf(m, 'list', out.list)) + ', not of ' + C.folderLabel(m, to) + '.']);
       if (given('assignee')) out.assignee = C.link(add, 'assignee', fields.assignee, m, 'person', was.assignee);
       if (given('status') && !C.blank(fields.status)) status = C.oneOf(add, 'status', fields.status, IO.STATUSES, 'todo'); // none chosen: as it is
       if (given('priority')) out.priority = C.oneOf(add, 'priority', fields.priority, IO.PRIORITIES, 'none');
@@ -239,8 +291,8 @@
       if (given('due')) out.due = C.date(add, 'due', fields.due);
       if (given('due_time')) out.due_time = C.time(add, 'due_time', fields.due_time);
       if (given('repeat')) out.repeat = repeat(add, fields.repeat, was.repeat);
-      if (given('tags')) out.tags = tags(add, m, fields.tags, was.tags);
-      if (given('links')) out.links = links(add, m, was, fields.links);
+      if (given('tags')) out.tags = tags(add, m, fields.tags, was.tags, to);
+      if (given('links') || moving) out.links = links(add, m, was, given('links') ? fields.links : was.links, to, moving);
       if (given('notes')) out.notes = notes(add, fields.notes, was.notes);
       if (given('checklist')) out.checklist = checklist(add, repo, fields.checklist, was.checklist);
       if (given('reminders')) out.reminders = reminders(add, repo, m, fields.reminders, was.reminders);
@@ -249,17 +301,77 @@
       return out;
     });
     t = withStatus(repo, m, actor, t, status).task;
-    if (fresh) t.position = lastPosition(m, t.status);
+    if (moving) return moveTo(repo, m, self, t, from, to, C.field(fields, 'move'), seen);
+    if (fresh) {
+      t.position = lastPosition(m, t.status);
+      await repo.save([{ kind: 'task', id: t.id, folder: to, data: t }]);
+      return repo.model.task.get(t.id);
+    }
     return put(repo, self, t, seen);
   }
 
-  // A task from one line (domain/tasks/quick-add.js): {task, unknown}, the second for the page to say.
+  // `self`, as `t`, from the folder `from` to `to`: what forbids it, then the question, then the workspace does it.
+  // @relation(TSK-0013, scope=function)
+  // @relation(LNK-0005, scope=function)
+  async function moveTo(repo, m, self, t, from, to, agreed, seen) {
+    onlyOne(m, self, 'moved', to);
+    var there = (m.twins.get(self.id) || [])[0], other = there ? differing(self, there.data) : [];
+    if (other.length) throw C.ServiceError("'" + self.title + "' is already in " + C.folderLabel(m, to) + ', as ' + there.path + ', and differs in: ' + other.join(', ') + '. Compare the two and remove one first.', { name: 'TaskError' });
+    var users = to ? m.refs.tasksOfLink.list('task:' + self.id).filter(function (id) { return M.folderOf(m, 'task', id) !== to; }).map(function (id) { return m.task.get(id); }) : [];
+    if (users.length) {
+      throw C.ServiceError("'" + self.title + "' is linked from " + C.count(users.length, 'task', 'tasks') + ' outside ' + C.folderLabel(m, to) + ", so it can't be moved there. Remove the link first.", { name: 'InUse', blockers: users });
+    }
+    if (agreed !== to) {
+      throw C.ServiceError("'" + self.title + "' would go from " + C.folderLabel(m, from) + ' to ' + C.folderLabel(m, to) + ': from then on ' +
+        (to ? 'only who has that folder can open it' : 'everybody who has the data folder can open it') + '. The copies and old versions that the shared folder or other people keep of its file stay where they are.',
+        { name: 'Moving', move: { from: from, to: to } });
+    }
+    await repo.move({ id: self.id, from: from, to: to, data: t }, { seen: seen });
+    return repo.model.task.get(self.id);
+  }
+
+  // Moves a task to another folder, into a list of it or into none. `agreed`: the folder, once the person was asked.
+  // @relation(TSK-0013, scope=function)
+  async function move_to_folder(repo, actor, id, folder, list, agreed, seen) {
+    return save_task(repo, actor, id, { folder: folder, list: list === undefined ? null : list, move: agreed }, seen);
+  }
+
+  // Removes the other copy of a task that is in two folders, in `folder`, when it says the same as the one shown. Of
+  // two that differ the person takes what is missing into the one shown, and removes the other file by hand.
+  // @relation(STO-0050, scope=function)
+  async function remove_copy(repo, actor, id, folder) {
+    C.need(actor, 'editor');
+    await C.reread(repo);
+    var m = repo.model, self = taskOf(repo, m, id);
+    var copy = (m.twins.get(self.id) || []).filter(function (x) { return x.folder === folder; })[0];
+    if (!copy) throw C.ServiceError("There is no other copy of '" + self.title + "' there any more.", { name: 'NotFound' });
+    var other = differing(self, copy.data);
+    if (other.length) {
+      throw C.ServiceError('The copy in ' + C.folderLabel(m, folder) + ", " + copy.path + ", is not the same as '" + self.title + "': it differs in " + other.join(', ') +
+        '. Copy what is missing into the task shown, then remove that file.', { name: 'TaskError' });
+    }
+    await repo.save([{ kind: 'task', id: self.id, folder: folder, remove: true }]);
+    return repo.model.task.get(self.id);
+  }
+
+  // A task from one line (domain/tasks/quick-add.js): {task, unknown, folder}, the last two for the page to say.
+  // With restricted folders, also unavailable ones, a list that is not understood is a refusal: without it the task,
+  // with a title meant for few, would be written in the base for everybody (TSK-0014).
+  // @relation(TSK-0014, scope=function)
   // @relation(TSK-0009, scope=function)
   async function quick_add(repo, actor, line) {
     C.need(actor, 'editor');
-    var q = Q.parse(repo.model, line, S.today(repo.model, repo.instant())), fields = Object.assign({}, q);
+    var several = !!repo.folders && repo.folders().length > 0, m = repo.model;
+    // the tags as typed: save_task spells them as the folder of the task does
+    var q = Q.parse(several ? Object.assign({}, m, { tags: null }) : m, line, S.today(m, repo.instant())), fields = Object.assign({}, q);
+    var lists = several ? q.unknown.filter(function (u) { return u.text.charAt(0) === '^'; }) : [];
+    if (lists.length) {
+      throw C.ServiceError('Nothing was added: ' + lists.map(function (u) { return "'" + u.text + "' " + u.why; }).join('; ') +
+        ', and without it the task would be kept in ' + C.folderLabel(m, q.list ? M.folderOf(m, 'list', q.list) : '') + '. Correct the name, or write \\ before it to keep it as text.', { name: 'TaskError' });
+    }
     delete fields.unknown;
-    return { task: await save_task(repo, actor, null, fields), unknown: q.unknown };
+    var task = await save_task(repo, actor, null, fields);
+    return { task: task, unknown: q.unknown, folder: M.folderOf(repo.model, 'task', task.id) };
   }
 
   // The task of an action of the page, as the page showed it (`seen`, C.unchanged), or a refusal.
@@ -338,7 +450,7 @@
     }
     var p = placed(repo, m, actor, self, status, before);
     if (p.others.length) {
-      m = await C.current(repo, [IO.pathOf('task', id)]);
+      m = await C.current(repo, [M.pathOf(m, 'task', id)]);
       self = taskOf(repo, m, id);
       p = placed(repo, m, actor, self, status, before);
     }
@@ -385,6 +497,7 @@
     C.need(actor, 'editor');
     await C.reread(repo);
     var m = repo.model, self = shownTask(repo, id, seen);
+    onlyOne(m, self, 'deleted'); // the other copy would come back in its place
     var users = m.refs.tasksOfLink.list('task:' + self.id).map(function (t) { return m.task.get(t); });
     if (users.length) {
       throw C.ServiceError("'" + self.title + "' is linked from " + C.count(users.length, 'task', 'tasks') + ", so it can't be deleted. Remove the link first, or archive this task.",
@@ -393,6 +506,6 @@
     await repo.save([{ kind: 'task', id: self.id, remove: true }]);
   }
 
-  return { save_task: save_task, quick_add: quick_add, complete_task: complete_task, undo_complete: undo_complete, reopen_task: reopen_task,
+  return { save_task: save_task, move_to_folder: move_to_folder, remove_copy: remove_copy, quick_add: quick_add, complete_task: complete_task, undo_complete: undo_complete, reopen_task: reopen_task,
     check_item: check_item, move_task: move_task, move_to_day: move_to_day, delete_task: delete_task };
 });
