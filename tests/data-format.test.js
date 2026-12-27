@@ -61,7 +61,7 @@ test('the example folder gives every field a value', () => {
     const data = files.filter((f) => f.kind === kind).map((f) => f.data);
     const used = (records, fields, where) => fields.forEach((f) => {
       const values = records.map((r) => r[f.name]);
-      if (f.type === 'inline') { used(values, f.fields, where + f.name + '.'); return; }
+      if (f.type === 'inline') { used(values.filter(Boolean), f.fields, where + f.name + '.'); return; }
       if (!values.some((v) => v !== null && v !== '' && v !== false && !(Array.isArray(v) && !v.length) && !(f.def && v === f.def))) unused.push(where + f.name);
       if (f.type === 'enum' && ['status', 'priority', 'unit', 'from'].includes(f.name)) f.values.forEach((v) => { if (!values.includes(v)) unused.push(where + f.name + ' ' + v); });
     });

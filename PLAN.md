@@ -48,7 +48,7 @@ ContractMgr2's generic files are copied and changed only in the namespace (`CM` 
 ```
 
 - Everything TABS adds is under `tasks/`: ContractMgr2 does not read unknown sub-folders, and reports an unknown `.toml` at the top. So a standalone TABS can already open a ContractMgr2 data folder, with its people and roles, and ContractMgr2 ignores the tasks until plugged in. TABS reads only these paths and ignores ContractMgr2's other files.
-- A task: `title` (required, 300), `notes` (plain text with `[[kind:key|label]]` links, never HTML: no sanitiser is needed), `list`, `tags`, `priority` (`none low medium high urgent`), `status` (`todo doing waiting done`), `start`, `due`, `due_time`, `assignee`, `position`, `links` (`kind:id`), `created_at`, `created_by`, `updated_at`, `done_at`, `done_by`, `archived`; `repeat` (every *n* days, weeks, months or years, weekdays, counted from the due date or from completion, until a day); and the arrays `checklist` (id, text, done), `reminders` (id, minutes before the due moment, or an instant), `completions` (at, by, due).
+- A task: `title` (required, 300), `notes` (plain text with `[[kind:key|label]]` links, never HTML: no sanitiser is needed), `list`, `tags`, `priority` (`none low medium high urgent`), `status` (`todo doing waiting done`), `start`, `due`, `due_time`, `assignee`, `position`, `links` (`kind:id`), `created_at`, `created_by`, `done_at`, `done_by`, `archived` (no `updated_at`: Gate A); `repeat` (every *n* days, weeks, months or years, weekdays, the day of the month, counted from the due date or from completion, until a day); and the arrays `checklist` (id, text, done), `reminders` (id, minutes before the due moment, or an instant), `completions` (at, by, due).
 - **Every action writes one file.** Completing a repeating task rolls it forward in place (new due date, checklist cleared, a line in `completions`) instead of creating a second file. Reordering on the board changes one task's `position`.
 - `schema = 1`; ids as ContractMgr2 (`util.newId`); days as `YYYY-MM-DD`, moments in the organisation's time zone; the canonical writer gives stable diffs.
 
@@ -164,8 +164,9 @@ As ContractMgr2's `plan_models.md`, with today's models. Copied into `plan_model
 | Milestone | State | Branch | Left open |
 |---|---|---|---|
 | M0 | done | `feat/m0-skeleton` | UAT WEB-STO-001 to WEB-UI-003 to be walked by hand |
-| M1 | done, waiting for Gate A | `feat/m1-format` | UAT WEB-STO-004 to WEB-STO-007 to be walked by hand. For M4: the dates of the example are fixed (January 2027), so the demonstration must move them to today; `tests/ui-who.test.js` still uses a model of its own. STO-0039 has only its repository half (`refresh({hold})`) until the services of M3 |
-| Gate A, M2 to M8 | not started | | |
+| M1 | done | `feat/m1-format` | UAT WEB-STO-004 to WEB-STO-007 to be walked by hand. For M4: the dates of the example are fixed (January 2027), so the demonstration must move them to today; `tests/ui-who.test.js` still uses a model of its own. STO-0039 has only its repository half (`refresh({hold})`) until the services of M3 |
+| Gate A | done, waiting for M2 (first row) | `fix/gate-a-format` | UAT WEB-STO-008 to be walked by hand. What it leaves to M2, M3, Gate B and M7 is in `documentation/Gate A Review.md`, "For later milestones" |
+| M2 to M8 | not started | | |
 
 ## Verification
 

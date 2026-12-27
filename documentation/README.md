@@ -8,6 +8,7 @@
 | [Presentation](Presentation.md) | present the project |
 | [Architecture](Architecture.md) | know how it is built |
 | [Data Format](Data%20Format.md) | know the files of the data folder |
+| [Gate A Review](Gate%20A%20Review.md) | know what the review of the data format changed, kept and left open |
 | [Tasks](Tasks.md) | know how a task works |
 | [Alerts](Alerts.md) | know which alerts reach you, and when |
 | [Shared Folder and Git](Shared%20Folder%20and%20Git.md) | work from several computers |

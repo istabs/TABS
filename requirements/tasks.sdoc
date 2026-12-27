@@ -40,6 +40,16 @@ Unicode collation, ignoring case.
 <<<
 
 [REQUIREMENT]
+UID: TSK-0005
+TITLE: The file of a task changes only where the task changed
+STATEMENT: >>>
+A change to one field of a task shall change only the lines of that field in the task's
+file, and the file shall hold no value that every save rewrites (such as the moment of the
+last change), so that changes two people make to different fields of one task, each in a
+copy of the folder, can be merged line by line.
+<<<
+
+[REQUIREMENT]
 UID: LST-0001
 TITLE: Lists of tasks
 STATEMENT: >>>
@@ -65,7 +75,9 @@ of the week when in weeks; on a chosen day of the month when in months or years,
 not lost when a month is shorter; counted from the due date or from the day it was
 completed; and until a last day, if one is given. A repetition that is not fully
 understood shall be left out whole and reported, and one whose parts contradict each other
-shall be reported as a warning.
+(a day of the week or of the month with a repetition counted from the completion, a last
+day before the due date) shall be reported as a warning. In memory a task that does not
+repeat shall have no repetition at all.
 <<<
 
 [REQUIREMENT]

@@ -9,6 +9,5 @@ links = ["tender:1"]
 position = 7168
 created_at = 2026-12-14T10:00:00Z
 created_by = "1"
-updated_at = 2026-12-17T15:30:00Z
 done_at = 2026-12-17T15:30:00Z
 done_by = "2"

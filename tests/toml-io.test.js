@@ -95,8 +95,8 @@ test('the checklist keeps the order of the person; reminders go by id, completio
 test('the smallest task: only its title is written; defaults and empty values are left out', () => {
   const r = task('');
   assert.deepEqual(r.data, { title: 'x', list: null, status: 'todo', priority: 'none', start: null, due: null, due_time: null,
-    repeat: { every: null, unit: null, weekdays: [], day: null, from: 'due', until: null }, assignee: null, tags: [], links: [], position: null, archived: false,
-    created_at: null, created_by: null, updated_at: null, done_at: null, done_by: null, notes: '', checklist: [], reminders: [], completions: [], id: '9' });
+    repeat: null, assignee: null, tags: [], links: [], position: null, archived: false,
+    created_at: null, created_by: null, done_at: null, done_by: null, notes: '', checklist: [], reminders: [], completions: [], id: '9' });
   assert.equal(io.serialize('task', r.data), 'schema = 1\ntitle = "x"\n');
   assert.equal(io.serialize('task', { title: 'x' }), 'schema = 1\ntitle = "x"\n', 'a service may leave fields out');
   assert.equal(io.serialize('lists', lists('').data), 'schema = 1\n');
@@ -168,7 +168,6 @@ test('a value of the wrong type or format is dropped and reported; the rest of t
 
 // @relation(REC-0001, scope=function)
 test('a repetition with anything wrong in it is left out whole, and the message says where', () => {
-  const empty = io.emptyOf(io.SCHEMAS.task.top.find((f) => f.name === 'repeat'));
   const cases = [
     ['5', 'repeat'], ['[]', 'repeat'], ['{}', 'repeat.every repeat.unit'], ['{ every = 1 }', 'repeat.unit'], ['{ unit = "days" }', 'repeat.every'],
     ['{ every = 0, unit = "days" }', 'repeat.every'], ['{ every = -1, unit = "days" }', 'repeat.every'], ['{ every = 1000, unit = "days" }', 'repeat.every'],
@@ -179,12 +178,16 @@ test('a repetition with anything wrong in it is left out whole, and the message 
   for (const [value, where] of cases) {
     const r = task('due = 2027-01-01\nrepeat = ' + value + '\n');
     assert.equal(wheres(r).join(' '), where, value);
-    assert.deepEqual(r.data.repeat, empty, value);
+    assert.equal(r.data.repeat, null, value);
     assert.equal(r.data.due, '2027-01-01');
     assert.equal(r.blocked, true);
   }
   assert.match(errors(task('repeat = { every = 0, unit = "days" }\n')).join(), /repeat\.every is 0, not a whole number from 1 to 999/);
   for (const every of [1, 999]) assert.equal(task('repeat = { every = ' + every + ', unit = "years", day = 31 }\n').data.repeat.every, every);
+  // Gate A: a task that does not repeat has no repetition at all, not a table of nothing that code could take for one
+  assert.equal(task('').data.repeat, null);
+  assert.deepEqual(task('repeat = { every = 2, unit = "weeks" }\n').data.repeat, { every: 2, unit: 'weeks', weekdays: [], day: null, from: 'due', until: null });
+  for (const none of [null, undefined, { every: null, unit: null, weekdays: [], day: null, from: 'due', until: null }]) assert.equal(io.serialize('task', { title: 'x', repeat: none }), 'schema = 1\ntitle = "x"\n');
 });
 
 test('an entry that lacks what it needs is left out and reported; a repeated id too', () => {
@@ -269,7 +272,7 @@ test('paths, and what each file of the folder is', () => {
   assert.throws(() => io.serialize('nothing', {}), /Unknown kind/);
   const roles = { 'settings.toml': 'toml', 'people.toml': 'toml', 'tasks/tasks.toml': 'toml', 'tasks/items/a-1.toml': 'toml', 'tasks/items/1 (copy).toml': 'report', 'tasks/items/<id>.toml': 'report',
     'tasks/items/1.TOML': 'report', 'tasks/items/notes.txt': 'report', 'tasks/readme.md': 'report', 'tasks/calendar.ics': 'ignore', 'tasks/calendar (1).ics': 'report', 'tasks/items/.DS_Store': 'ignore',
-    'tasks/.x': 'ignore', '.git/config': 'ignore', 'README.md': 'ignore', 'backup/settings.toml': 'ignore', 'backup/tasks/tasks.toml': 'ignore',
+    'tasks/.x': 'ignore', 'tasks/items/1.toml.crswap': 'ignore', 'tasks/tasks.toml.crswap': 'ignore', 'tasks/items/crswap': 'report', 'tasks/items/1.crswap.toml': 'report', '.git/config': 'ignore', 'README.md': 'ignore', 'backup/settings.toml': 'ignore', 'backup/tasks/tasks.toml': 'ignore',
     'suppliers.toml': 'ignore', 'scopes (1).toml': 'ignore', 'contracts/1.toml': 'ignore', 'random.toml': 'ignore', 'peoples.toml': 'ignore', '': 'ignore' };
   for (const [path, role] of Object.entries(roles)) assert.equal(io.roleOf(path), role, path);
 });
@@ -356,6 +359,22 @@ test('the writer refuses what could not be read back, and a value that would wri
   assert.throws(() => io.serialize('settings', { roles: map({ 1: 'boss' }) }), /roles\.1 is not one of admin/);
 });
 
+// Gate A: a misspelt or outdated name in the code that saves would otherwise lose its value in silence
+// @relation(STO-0026, scope=function)
+test('the writer refuses a property that is no field, instead of leaving it out without a word', () => {
+  const bad = [
+    ['task', { title: 'x', titel: 'y' }, /Error: titel is not a field of this file$/], ['task', { title: 'x', updated_at: '2027-01-01T00:00:00Z' }, /Error: updated_at is not a field/],
+    ['task', { title: 'x', checklist: [{ id: '1', text: 'a', checked: true }] }, /Error: checklist\[id 1\]\.checked is not a field/],
+    ['task', { title: 'x', repeat: { every: 1, unit: 'days', count: 3 } }, /Error: repeat\.count is not a field/],
+    ['task', { title: 'x', completions: [{ at: '2027-01-01T00:00:00Z', id: '1' }] }, /Error: completions\[id 1\]\.id is not a field/],
+    ['lists', { lists: [], id: '1' }, /Error: id is not a field/], ['settings', { organization: 'x' }, /Error: organization is not a field/], ['people', { people: [{ id: '1', ref: 'A', email: 'x' }] }, /Error: people\[id 1\]\.email is not a field/],
+  ];
+  for (const [kind, data, message] of bad) assert.throws(() => io.serialize(kind, data), message, JSON.stringify(data));
+  // what the reader gives is written: the id of a task (its file name) is not a field, and is not written
+  assert.equal(io.serialize('task', task('').data), 'schema = 1\ntitle = "x"\n');
+  for (const [path, text] of Object.entries(example)) io.serialize(io.kindOf(path).kind, parse(path, text).data);
+});
+
 test('a position holds any safe whole number, and zero', () => {
   for (const n of [0, 1, -1, Number.MAX_SAFE_INTEGER, -Number.MAX_SAFE_INTEGER]) assert.equal(parse(PATH, io.serialize('task', { title: 'x', position: n })).data.position, n);
   assert.ok(Object.is(task('position = -0\n').data.position, 0));
@@ -369,6 +388,45 @@ test('long lists of tags are read and written in linear time', () => {
   assert.ok(Date.now() - started < 3000, 'took ' + (Date.now() - started) + ' ms');
 });
 
+// Gate A: the same content always gives the same file, whatever order it came in
+// @relation(STO-0011, scope=function)
+test('completions of the same moment, and tags that become the same text when written, have one order and no repeat', () => {
+  const at = '2027-01-01T00:00:00Z', c = [{ at, by: '2', due: '2027-01-02' }, { at, by: '1', due: '2027-01-02' }, { at, by: '9', due: '2027-01-01' }, { at }];
+  const one = io.serialize('task', { title: 'x', completions: c });
+  assert.equal(io.serialize('task', { title: 'x', completions: c.slice().reverse() }), one);
+  assert.deepEqual(parse(PATH, one).data.completions.map((x) => [x.due, x.by]), [[null, null], ['2027-01-01', '9'], ['2027-01-02', '1'], ['2027-01-02', '2']]);
+  const text = io.serialize('task', { title: 'x', tags: ['\ud800', '\udc00x', '\udc00'], links: ['\ud800', '\udc00'] });
+  assert.equal(text, 'schema = 1\ntitle = "x"\ntags = ["\ufffd", "\ufffdx"]\nlinks = ["\ufffd"]\n');
+  assert.equal(io.serialize('task', parse(PATH, text).data), text);
+});
+
+// Gate A: what lets two people's changes to one task be merged line by line (a git clone each)
+// @relation(TSK-0005, scope=function)
+test('a change to one field changes only the lines of that field; no line is rewritten by every save', () => {
+  const base = parse('tasks/items/1.toml', example['tasks/items/1.toml']).data, before = example['tasks/items/1.toml'].split('\n');
+  const changes = { title: 'Outro', list: '3', status: 'waiting', priority: 'low', start: '2027-01-05', due: '2027-01-09', due_time: '09:00', assignee: '1', tags: base.tags.concat(['novo']),
+    links: ['task:2'], position: 5, archived: true, created_by: '2', repeat: { every: 1, unit: 'weeks', weekdays: [], day: null, from: 'due', until: null } };
+  for (const [field, value] of Object.entries(changes)) {
+    const after = io.serialize('task', Object.assign({}, base, { [field]: value })).split('\n');
+    const changed = after.filter((l) => !before.includes(l)).concat(before.filter((l) => !after.includes(l)));
+    assert.ok(changed.length >= 1 && changed.length <= 2, field);
+    for (const line of changed) assert.ok(line.startsWith(field + ' = '), field + ': ' + line);
+  }
+  // a line more in the checklist, a reminder less, a completion: only their own blocks
+  const more = io.serialize('task', Object.assign({}, base, { checklist: base.checklist.concat([{ id: 'c9', text: 'Mais uma', done: false }]), reminders: base.reminders.slice(1), completions: [{ at: '2027-01-08T15:00:00Z', by: '2', due: '2027-01-08' }] }));
+  const head = (text) => text.split('\n\n')[0];
+  assert.equal(head(more), head(example['tasks/items/1.toml']));
+  assert.deepEqual(io.SCHEMAS.task.top.map((f) => f.name).filter((n) => /updated|modified|changed|version|revision/.test(n)), []);
+});
+
+// Gate A: a field of a later version is an unknown key: the task is read, and not written by this version
+test('a field this version does not know blocks the file, so a save never loses it', () => {
+  const r = task('updated_at = 2027-01-01T00:00:00Z\nestimate = 3\n');
+  assert.deepEqual(wheres(r), ['updated_at', 'estimate']);
+  assert.equal(r.data.title, 'x');
+  assert.equal(r.blocked, true);
+});
+
 // a failed first write, or a synchronisation client caught half-way, can leave an empty file
 // @relation(STO-0038, scope=function)
 test('an empty file (no byte, or only blanks and comments) is an error and is left out whole: it is no record', () => {
@@ -380,4 +438,73 @@ test('an empty file (no byte, or only blanks and comments) is an error and is le
       assert.match(errors(r).join(), /^ is empty: a save interrupted/);
     }
   }
+});
+
+/* ---------- the findings of the separate reviewer (Gate A) ---------- */
+
+test('Windows line endings of the file are not part of its texts; a carriage return a person wrote is', () => {
+  for (const notes of ['one\ntwo', 'one\ntwo\n', '\n', 'a\r\nb', 'a\rb\n', 'ends with \r\n', 'back\\\nslash']) {
+    const text = io.serialize('task', { title: 'x', notes });
+    const r = parse(PATH, text.replace(/\n/g, '\r\n'));
+    assert.deepEqual(r.problems, [], JSON.stringify(notes));
+    assert.equal(r.data.notes, notes, JSON.stringify(notes));
+    assert.equal(io.serialize('task', r.data), text);
+  }
+  assert.deepEqual(wheres(parse(PATH, 'schema = 1\r\ntitle = "x"\r\ndue = 2026-02-30\r\n')), ['line 3']);
+});
+
+test('an id that looks like a day that does not exist is an id where it is a key, and a wrong day where it is a value', () => {
+  const settings = (body) => parse('settings.toml', 'schema = 1\n' + body);
+  const data = settings('').data;
+  data.roles = { '2026-02-30': io.ROLES[0], '2026-13-01': io.ROLES[1] };
+  const text = io.serialize('settings', data), back = settings(text.slice('schema = 1\n'.length));
+  assert.deepEqual(back.problems, []);
+  assert.deepEqual({ ...back.data.roles }, data.roles);
+  assert.equal(io.impossibleDate('2026-02-30\t = "x"\n'), null);
+  assert.deepEqual(io.impossibleDate('2026-02-30 = 2026-02-31\n'), { line: 1, date: '2026-02-31' });
+  assert.deepEqual(io.impossibleDate('a = [\n  2026-02-30,\n]\n'), { line: 2, date: '2026-02-30' });
+  assert.deepEqual(io.impossibleDate('a = 2026-02-30 # = \n'), { line: 1, date: '2026-02-30' });
+});
+
+test('the writer refuses what the reader would: a moment that does not exist, a key that is not one, an id twice, a text that is not text', () => {
+  const refuses = (kind, data, pattern) => assert.throws(() => io.serialize(kind, data), pattern, JSON.stringify(data));
+  const base = task('').data;
+  for (const at of ['2026-01-01T25:00:00Z', '2026-01-01T24:00:00Z', '2026-01-01T10:60:00Z', '2026-01-01T10:00:60Z', '2026-02-30T10:00:00Z', '0000-01-01T00:00:00Z', '2026-01-01T10:00:00+01:00']) {
+    refuses('task', { ...base, created_at: at }, /created_at is not a moment/);
+  }
+  assert.match(io.serialize('task', { ...base, created_at: '9999-12-31T23:59:59Z' }), /created_at = 9999-12-31T23:59:59Z/);
+  for (const id of ['', 'A', 'a b', '-a', 'x'.repeat(41)]) refuses('settings', { roles: { [id]: io.ROLES[0] } }, /is not a valid key/);
+  refuses('settings', { counters: { x: 1 } }, /is not a valid key/);
+  refuses('lists', { lists: [{ id: '1', name: 'A' }, { id: '1', name: 'B' }] }, /has the same id as another/);
+  refuses('task', { ...base, checklist: [{ id: '1', text: 'a', done: false }, { id: '1', text: 'b', done: true }] }, /has the same id as another/);
+  for (const v of [123, true, {}, ['x']]) {
+    refuses('task', { ...base, notes: v }, /notes is not text/);
+    refuses('task', { ...base, title: v }, /title is not text/);
+  }
+});
+
+test('a moment whose year in UTC is not one of the calendar is an error, not a value that can never be saved', () => {
+  for (const at of ['9999-12-31T23:59:59-01:00', '0001-01-01T00:00:00+01:00']) {
+    const r = task('created_at = ' + at + '\n');
+    assert.deepEqual(wheres(r), ['created_at'], at);
+    assert.equal(r.data.created_at, null);
+  }
+  assert.equal(task('created_at = 0001-01-01T00:00:00Z\n').data.created_at, '0001-01-01T00:00:00Z');
+  assert.equal(task('created_at = 9999-12-31T23:59:59Z\n').data.created_at, '9999-12-31T23:59:59Z');
+});
+
+test('one file gives at most 100 errors and 100 warnings, and says how many more there are', () => {
+  const unknown = (n) => task(Array.from({ length: n }, (_, i) => 'k' + i + ' = 1').join('\n') + '\n');
+  assert.equal(unknown(100).problems.length, 100);
+  const one = unknown(101);
+  assert.equal(one.problems.length, 101);
+  assert.deepEqual(one.problems[100], { level: 'error', file: PATH, where: '', message: 'has 1 more error, not listed' });
+  assert.equal(unknown(5000).problems.length, 101);
+  assert.match(unknown(5000).problems[100].message, /has 4900 more errors, not listed/);
+  assert.equal(unknown(5000).blocked, true);
+  // warnings do not hide an error that comes after them
+  const long = task('tags = [' + Array.from({ length: 300 }, (_, i) => '"' + 'x'.repeat(60) + i + '"').join(', ') + ']\nzzz = 1\n');
+  assert.deepEqual(errors(long), ['zzz is not a field of this file']);
+  assert.equal(warnings(long).length, 101);
+  assert.match(warnings(long)[100], /has 200 more warnings, not listed/);
 });

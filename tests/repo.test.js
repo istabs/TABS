@@ -30,12 +30,14 @@ test('load: the example folder gives the model the loader of the tests gives', a
   const storage = new MemoryStorage(example.texts());
   storage.files['.DS_Store'] = storage.files['tasks/.DS_Store'] = storage.files['tasks/items/.gitkeep'] = { text: 'x', lastModified: 1 };
   storage.files['notes.txt'] = { text: 'x', lastModified: 1 };
+  // what Chrome keeps beside a file while another tab or person writes it (Gate A)
+  storage.files['tasks/items/1.toml.crswap'] = storage.files['tasks/tasks.toml.crswap'] = storage.files['people.toml.crswap'] = { text: 'half', lastModified: 1 };
   const repo = new Repo(storage), m = await repo.load(), expected = M.build(example.files());
   assert.equal(m.tasks.length, 10);
   assert.equal(m.lists.length, 4);
   assert.deepEqual(m.problems, []);
   assert.deepEqual([...m.task.keys()], [...expected.task.keys()]);
-  assert.equal([...repo.files.keys()].some((p) => /DS_Store|gitkeep|notes/.test(p)), false);
+  assert.equal([...repo.files.keys()].some((p) => /DS_Store|gitkeep|notes|crswap/.test(p)), false);
 });
 
 // @relation(LNK-0002, scope=function)
@@ -63,6 +65,20 @@ test('load: an empty folder, a folder where a file should be and the reverse, a 
     assert.deepEqual(bad.problems.map((p) => p.level + ' ' + p.file), ['error ' + name]);
     assert.match(bad.problems[0].message, /^is a file, not a folder/);
   }
+});
+
+// Gate A: macOS and Windows open "Tasks" when asked for "tasks", so a save would go into a folder the reading never
+// lists, and the tasks would seem to vanish.
+// @relation(STO-0014, scope=function)
+test('load: the folder of the tasks written with other capitals is reported, not passed over in silence', async () => {
+  for (const [path, folder] of [['Tasks/items/1.toml', 'Tasks'], ['TASKS/tasks.toml', 'TASKS'], ['tasks/Items/1.toml', 'tasks/Items']]) {
+    const m = await new Repo(new MemoryStorage({ [path]: 'schema = 1\ntitle = "x"\n' })).load();
+    assert.deepEqual(m.problems.map((p) => [p.level, p.file]), [['error', folder]], path);
+    assert.equal(m.problems[0].message, 'is the folder ' + folder.toLowerCase() + ' written with other capitals, so what it holds is not read: rename it to ' + folder.toLowerCase());
+    assert.equal(m.tasks.length, 0);
+  }
+  // other folders at the top are not the application's, whatever their name
+  assert.deepEqual((await new Repo(new MemoryStorage({ 'Tasks2/items/1.toml': 'x', 'task/items/1.toml': 'x', 'Contracts/1.toml': 'x' })).load()).problems, []);
 });
 
 // The files of ContractMgr2 beside TABS's: neither read, nor listed, nor reported; writing leaves them as they are.
@@ -136,7 +152,7 @@ test('save: a file with an error is not written; nor is anything in a read-only 
   await repo.load();
   await assert.rejects(repo.save([{ kind: 'settings', data: { organisation: '' } }]),
     (e) => e.code === 'blocked' && /settings\.toml has a problem that must be fixed before the application writes it: unknown is not a field of this file\./.test(e.message));
-  const ro = new Repo(new FileListStorage([{ webkitRelativePath: 'd/tasks/tasks.toml', size: LISTS.length, lastModified: 1, text: async () => LISTS }]));
+  const ro = new Repo(new FileListStorage([{ webkitRelativePath: 'd/tasks/tasks.toml', size: LISTS.length, lastModified: 1, arrayBuffer: async () => new TextEncoder().encode(LISTS).buffer }]));
   assert.equal(ro.readOnly, true);
   assert.equal((await ro.load()).list.get('1').name, 'Acme');
   await assert.rejects(ro.save([list(ro, 'x')]), (e) => e.code === 'read-only' && e.message === 'The folder is open for reading only.');
@@ -697,4 +713,37 @@ test('refresh({hold}): the files held keep the text last read (a save still sees
   const later = await repo.refresh();
   assert.deepEqual(later.removed, ['tasks/items/1.toml']);
   assert.deepEqual(later.added, ['tasks/items/9.toml']);
+});
+
+// STO-0014 (Gate A): read leniently, "Ação" saved in Latin-1 would become "A��o" and be written back so
+// @relation(STO-0014, scope=function)
+test('a file that is not UTF-8 is reported, left out and not written; saved again as UTF-8 it is read', async () => {
+  const storage = folder(), latin1 = (t) => Uint8Array.from([...t].map((c) => c.charCodeAt(0)));
+  const text = 'schema = 1\ntitle = "A\u00e7\u00e3o"\n', path = 'tasks/items/1.toml';
+  await storage.write(path, latin1(text));
+  const repo = new Repo(storage), m = await repo.load();
+  assert.equal(m.tasks.length, 0);
+  assert.deepEqual(m.problems.map((p) => [p.level, p.file]), [['error', path]]);
+  assert.match(m.problems[0].message, /^is not UTF-8 text/);
+  await assert.rejects(repo.save([{ kind: 'task', id: '1', data: { title: 'x' } }]), (e) => e.code === 'blocked' && /UTF-8/.test(e.message));
+  assert.deepEqual((await repo.refresh()).changed, [], 'nothing changed: not a change at every refresh');
+  await storage.write(path, text);
+  assert.deepEqual((await repo.refresh()).changed, [path]);
+  assert.equal(repo.model.task.get('1').title, 'A\u00e7\u00e3o');
+  // it becomes Latin-1 behind an open form: a change made outside, not the same text
+  await storage.write(path, latin1(text));
+  await assert.rejects(repo.save([{ kind: 'task', id: '1', data: { title: 'x' } }]), (e) => e.code === 'conflict');
+  assert.ok(storage.files[path].bytes, 'nothing was written');
+});
+
+// STO-0015 (Gate A): git on Windows can give every file CRLF line endings
+// @relation(STO-0015, scope=function)
+test('a file whose lines end as on Windows is read as the same record, and saving it does not count as a conflict', async () => {
+  const path = 'tasks/items/1.toml', data = { title: 'x', notes: 'one\ntwo\n' };
+  const storage = folder({ [path]: io.serialize('task', data).replace(/\n/g, '\r\n') });
+  const repo = new Repo(storage), m = await repo.load();
+  assert.deepEqual(m.problems, []);
+  assert.equal(m.task.get('1').notes, 'one\ntwo\n');
+  await repo.save([{ kind: 'task', id: '1', data: m.task.get('1') }]);
+  assert.equal(storage.files[path].text, io.serialize('task', data));
 });

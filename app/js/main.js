@@ -45,6 +45,7 @@ Chrome or Edge.</p>`);
 
   function count(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
 
+  var SHOWN = 500; // problems on one page: a folder of thousands of broken files must still open
   // @relation(STO-0014, scope=function)
   function problemsPage(m) {
     if (!m.problems.length) return html`<h1>Problems</h1><p class="muted">Every file of the folder was read without a problem.</p>`;
@@ -52,7 +53,8 @@ Chrome or Edge.</p>`);
     var list = errors.concat(m.problems.filter(function (p) { return p.level !== 'error'; }));
     return html`<h1>Problems</h1>
 <p class="muted">A file with an error is not written by the application until it is corrected; a warning is kept as it is.</p>
-<ul>${list.map(function (p) { return html`<li><strong>${p.level === 'error' ? 'Error' : 'Warning'}</strong> ${p.file}: ${p.where} ${p.message}</li>`; })}</ul>`;
+<ul>${list.slice(0, SHOWN).map(function (p) { return html`<li><strong>${p.level === 'error' ? 'Error' : 'Warning'}</strong> ${p.file}: ${p.where} ${p.message}</li>`; })}</ul>
+${list.length > SHOWN ? html`<p>and ${count(list.length - SHOWN, 'more', 'more')}, shown when these are corrected.</p>` : ''}`;
   }
 
   function summary(m) {

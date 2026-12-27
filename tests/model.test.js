@@ -76,6 +76,16 @@ test('a reference into a file that could not be read is not reported: that file 
   assert.equal(m.refs.tasksOfPerson.size + m.refs.tasksOfLink.size, 0);
 });
 
+// Gate A: a file read with a part left out may hold what is named: its error is the problem to fix
+test('a reference into a file read only in part is not reported either', () => {
+  const m = M.build([io.parseFile('people.toml', 'schema = 1\n[[titles]]\nid = "1"\nname = 5\n[[people]]\nid = "1"\nref = 5\n[[people]]\nid = "2"\nref = "B"\ntitle = "1"\n'),
+    io.parseFile('tasks/tasks.toml', 'schema = 1\n[[lists]]\nid = "1"\nname = 5\n'), io.parseFile('settings.toml', 'schema = 1\n[roles]\n1 = "admin"\n'),
+    io.parseFile('tasks/items/9.toml', 'schema = 1\ntitle = "x"\nlist = "1"\nassignee = "1"\nlinks = ["person:1", "task:8"]\n'), io.parseFile('tasks/items/8.toml', 'schema = 1\nbogus = 1\n')]);
+  assert.deepEqual(m.problems.filter((p) => p.level === 'warning'), []);
+  assert.equal(m.problems.length, 5);
+  assert.deepEqual([m.unread.has('people.toml'), m.blocked.has('people.toml'), m.person.has('2')], [false, true, true]);
+});
+
 test('who created or completed a task may be a person since deleted: read as nobody, without a warning', () => {
   assert.deepEqual(task('created_by = "1"\nstatus = "done"\ndone_at = 2027-01-01T00:00:00Z\ndone_by = "2"\n[[completions]]\nat = 2027-01-01T00:00:00Z\nby = "3"\n').problems, []);
 });
@@ -119,6 +129,8 @@ test('the rules between the dates and the state of a task', () => {
 // @relation(REC-0001, scope=function)
 test('the rules of a repetition', () => {
   const cases = [
+    ['', []], ['due = 2027-01-01\nrepeat = { every = 1, unit = "weeks", weekdays = ["mon"], from = "done" }\n', ['repeat.weekdays']],
+    ['repeat = { every = 1, unit = "months", day = 31, from = "done" }\n', ['repeat.day']], ['due = 2027-01-01\nrepeat = { every = 1, unit = "months", from = "done", until = 2027-06-01 }\n', []],
     ['repeat = { every = 1, unit = "days" }\n', ['repeat']], ['repeat = { every = 1, unit = "days", from = "done" }\n', []],
     ['due = 2027-01-01\nrepeat = { every = 1, unit = "days", weekdays = ["mon"] }\n', ['repeat.weekdays']], ['due = 2027-01-01\nrepeat = { every = 1, unit = "weeks", weekdays = ["mon"] }\n', []],
     ['due = 2027-01-01\nrepeat = { every = 1, unit = "weeks", day = 5 }\n', ['repeat.day']], ['due = 2027-01-01\nrepeat = { every = 1, unit = "months", day = 31 }\n', []], ['due = 2027-01-01\nrepeat = { every = 1, unit = "years", day = 29 }\n', []],
@@ -165,4 +177,17 @@ test('ten thousand tasks load in a moment, and nothing of a record is changed', 
   assert.ok(Date.now() - started < 2000, 'took ' + (Date.now() - started) + ' ms');
   assert.equal(m.refs.tasksOfLink.size, 10000);
   assert.equal(JSON.stringify(files), before);
+});
+
+// STO-0014 (Gate A): one file of 5 MB could give half a million problems and a page no browser draws
+// @relation(STO-0014, scope=function)
+test('the warnings across records are at most 100 for one file, with how many more there are; other files keep theirs', () => {
+  const links = Array.from({ length: 250 }, (_, i) => '"task:none' + i + '"').join(', ');
+  const files = [['tasks/items/1.toml', 'schema = 1\ntitle = "x"\nlinks = [' + links + ']\n'], ['tasks/items/2.toml', 'schema = 1\ntitle = "x"\nassignee = "nobody"\n']]
+    .map(([path, text]) => require('../app/js/toml-io.js').parseFile(path, text));
+  const m = require('../app/js/model.js').build(files);
+  const of = (p) => m.problems.filter((x) => x.file === p);
+  assert.equal(of('tasks/items/1.toml').length, 101);
+  assert.deepEqual(of('tasks/items/1.toml')[100], { level: 'warning', file: 'tasks/items/1.toml', where: '', message: 'has 150 more warnings, not listed' });
+  assert.equal(of('tasks/items/2.toml').length, 1);
 });
