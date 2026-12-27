@@ -6,5 +6,5 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   else (root.TABS = root.TABS || {}).build = api;
 })(typeof self !== 'undefined' ? self : globalThis, function () {
-  return 'e708f66426776eb3';
+  return '9308f70713388116';
 });

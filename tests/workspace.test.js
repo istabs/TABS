@@ -328,9 +328,10 @@ test('nothing of a folder is written in another, whatever the service asks', asy
   await ws.save([change(ws, 'y', { links: ['task:a', 'person:1', 'contract:3'] })]);
   await ws.save([fresh('n1', { list: 'b1', links: ['task:x'] })]);
   await ws.save([change(ws, 'old', { title: 'Old 2' })]);
-  // a move: the task may name itself on its way
-  await ws.save([Object.assign(change(ws, 'x', { list: 'h1', links: ['task:x', 'task:a'] }), { folder: 'hr' })]);
-  assert.match(y.text(T('x')), /h1/);
+  // a task goes to another folder by a move only (Gate C), and may name itself on its way
+  await no(Object.assign(change(ws, 'y', { list: 'b1' }), { folder: 'board' }));
+  await ws.move({ id: 'y', from: 'hr', to: 'board', data: Object.assign({}, ws.model.task.get('y'), { list: 'b1', links: ['task:y', 'task:a'] }) });
+  assert.match(x.text(T('y')), /b1/);
 });
 
 test('the calendar goes to the folder said, and an error names it', async () => {

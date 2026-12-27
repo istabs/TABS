@@ -86,17 +86,22 @@
   }
 
   // The links: a list of "kind:id". A link the task has may be sent back whatever it names (STO-0040). `folder`: where the
-  // task is kept; `moving`: it comes from another one, so what it already has is looked at too (LNK-0005).
+  // task is kept; `from`: the folder it comes from, when it moves: what it already has is looked at too (LNK-0005).
+  // Leaving a restricted folder, a link to a task that is not found is refused as well: the task may be one of that
+  // folder whose file is not there just now, and its id would be read by everybody (Gate C).
   // @relation(LNK-0005, scope=function)
   // @relation(LNK-0001, scope=function)
   // @relation(STO-0040, scope=function)
-  function links(add, m, self, raw, folder, moving) {
+  function links(add, m, self, raw, folder, from) {
+    var moving = from !== undefined;
     var list = Array.isArray(raw) ? raw : C.blank(raw) ? [] : String(raw).split(/[\s,]+/).filter(Boolean);
     return Array.from(new Set(list)).filter(function (x) {
       var kind = String(x).split(':')[0], id = String(x).slice(kind.length + 1), why = null, had = self.links.indexOf(x) >= 0;
-      var other = kind === 'task' && id !== self.id ? M.folderOf(m, 'task', id) : '';
-      if (had && !(moving && other && other !== folder)) return true;
+      var task = kind === 'task' && id !== self.id, other = task ? M.folderOf(m, 'task', id) : '';
+      var lost = task && moving && from !== '' && !m.task.has(id);
+      if (had && !(moving && ((other && other !== folder) || lost))) return true;
       if (other && other !== folder) why = 'names a task of ' + C.folderLabel(m, other) + ', which not everybody who can open this task can open.';
+      else if (had && lost) why = "names a task that is not found, so it can't be told who may open it. Remove the link before moving the task.";
       else if (typeof x !== 'string' || !IO.LINK.test(x) || M.LINK_KINDS.indexOf(kind) < 0) why = 'is not a link such as contract:12.';
       else if (kind === 'task' && id === self.id) why = 'is this task itself.';
       else if ((kind === 'task' || kind === 'person') && !m[kind].has(id)) {
@@ -292,7 +297,7 @@
       if (given('due_time')) out.due_time = C.time(add, 'due_time', fields.due_time);
       if (given('repeat')) out.repeat = repeat(add, fields.repeat, was.repeat);
       if (given('tags')) out.tags = tags(add, m, fields.tags, was.tags, to);
-      if (given('links') || moving) out.links = links(add, m, was, given('links') ? fields.links : was.links, to, moving);
+      if (given('links') || moving) out.links = links(add, m, was, given('links') ? fields.links : was.links, to, moving ? from : undefined);
       if (given('notes')) out.notes = notes(add, fields.notes, was.notes);
       if (given('checklist')) out.checklist = checklist(add, repo, fields.checklist, was.checklist);
       if (given('reminders')) out.reminders = reminders(add, repo, m, fields.reminders, was.reminders);
@@ -323,7 +328,8 @@
     }
     if (agreed !== to) {
       throw C.ServiceError("'" + self.title + "' would go from " + C.folderLabel(m, from) + ' to ' + C.folderLabel(m, to) + ': from then on ' +
-        (to ? 'only who has that folder can open it' : 'everybody who has the data folder can open it') + '. The copies and old versions that the shared folder or other people keep of its file stay where they are.',
+        (to ? 'only who has that folder can open it' : 'everybody who has the data folder can open it') + '. The copies and old versions that the shared folder or other people keep of its file stay where they are, and the calendar file kept in ' +
+        C.folderLabel(m, from) + ', if there is one, has it until it is saved again.',
         { name: 'Moving', move: { from: from, to: to } });
     }
     await repo.move({ id: self.id, from: from, to: to, data: t }, { seen: seen });
@@ -333,6 +339,9 @@
   // Moves a task to another folder, into a list of it or into none. `agreed`: the folder, once the person was asked.
   // @relation(TSK-0013, scope=function)
   async function move_to_folder(repo, actor, id, folder, list, agreed, seen) {
+    C.need(actor, 'editor');
+    // without a folder it would be a save that only takes the task out of its list
+    if (typeof folder !== 'string') throw C.ServiceError('That folder is not open, so nothing was saved.', { name: 'NotFound' });
     return save_task(repo, actor, id, { folder: folder, list: list === undefined ? null : list, move: agreed }, seen);
   }
 
@@ -368,6 +377,13 @@
     if (lists.length) {
       throw C.ServiceError('Nothing was added: ' + lists.map(function (u) { return "'" + u.text + "' " + u.why; }).join('; ') +
         ', and without it the task would be kept in ' + C.folderLabel(m, q.list ? M.folderOf(m, 'list', q.list) : '') + '. Correct the name, or write \\ before it to keep it as text.', { name: 'TaskError' });
+    }
+    // nor is a list guessed while those of a folder are not known: the one meant may be of that folder (Gate C)
+    var away = several && q.list ? repo.folders().filter(function (f) { return !f.shown || m.blocked.has(M.pathOf(m, 'lists', f.key)); }) : [];
+    if (away.length) {
+      throw C.ServiceError('Nothing was added: the lists of ' + away.map(function (f) { return C.folderLabel({ labels: new Map([[f.key, f.label]]) }, f.key); }).join(', ') +
+        " can't be read now, so the list named may be one of them, and the task would be kept in " + C.folderLabel(m, M.folderOf(m, 'list', q.list)) +
+        '. Try again once ' + (away.length === 1 ? 'that folder' : 'those folders') + ' can be read, or add the task from its form.', { name: 'TaskError' });
     }
     delete fields.unknown;
     var task = await save_task(repo, actor, null, fields);

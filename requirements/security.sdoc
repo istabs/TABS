@@ -70,7 +70,9 @@ UID: SEC-0008
 TITLE: Nothing of a restricted folder is written in another
 STATEMENT: >>>
 Whatever asks for a save, the system shall refuse, with nothing written, to put in a folder a
-list of another folder, a task in a list of another folder, a link to a task of another
-restricted folder, a new task whose list is not known, or a calendar without saying of which
-folder it is. What a file already had is kept.
+list of another folder, a task of another folder (only a move takes it there), a task in a
+list of another folder or in a list that is not known, a new link to a task of another
+restricted folder or to a task that is not known, or a calendar without saying of which
+folder it is; and to put in a restricted folder anything but lists and tasks. What a file
+already had is kept.
 <<<

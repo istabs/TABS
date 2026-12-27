@@ -505,7 +505,9 @@ that who can open them sees and changes all as one. The people, the settings, th
 the reminder defaults shall be those of the base. Each change shall be written in the folder
 of its record, a new task in that of its list, with every check a single folder has. The files
 of a restricted folder shall be named with the name of that folder, told apart from another of
-the same name. Without a restricted folder nothing shall be different.
+the same name, also when the two names differ only in what nobody sees. Without a restricted
+folder nothing shall be different. What is asked of an object made from the joined folders is
+done by them, and known to them.
 <<<
 
 [REQUIREMENT]
@@ -513,7 +515,8 @@ UID: STO-0049
 TITLE: A restricted folder that cannot be used
 STATEMENT: >>>
 A restricted folder that cannot be read, or that has no file when it had some, shall be said
-to be unavailable, with the reason, and never be shown as empty; the base and the other
+to be unavailable, with the reason, and never be shown as empty; one the system itself left
+with no file is an empty folder, and stays open; the base and the other
 folders shall go on as if it were not there, and it shall be tried again when the folders are
 read again. One lost after it was read shall keep showing what was read. Nothing shall be
 written in a folder that is unavailable. A folder in which a write was not allowed shall be
@@ -527,9 +530,13 @@ STATEMENT: >>>
 When the same task is in more than one folder, as a move that did not finish leaves it, the
 system shall show only the one of the restricted folder, even while its file cannot be read,
 report the other as a problem that names both files, and not write that other file as if it
-were the task. The other copy shall be removed when asked, if the two say the same but for the
-list and the place on the board; else the refusal shall name the fields that differ. The task
-shall not be deleted while there are two. While nothing was read of the restricted folder
+were the task. Of two restricted folders it shall show the one of the folder whose lists have
+the lowest id, or without lists the first by its name, so that every device shows the same
+one whatever the order its folders were attached in. A file that holds nothing is the task of
+nobody. The other copy shall be removed when asked, if the two say the same but for the
+list and the place on the board; else the refusal shall name the fields that differ. It shall
+be removed only after the task itself was read again, at that moment, where it is kept, and
+found as it was. The task shall not be deleted while there are two. While nothing was read of the restricted folder
 because it is unavailable, the copy in the base is shown and can be changed as any task.
 <<<
 
@@ -540,4 +547,14 @@ STATEMENT: >>>
 A folder that has a settings.toml or a people.toml is a data folder of its own, and one that
 has a list with the id of a list of another folder is a copy of it: the system shall not join
 either, and shall say why.
+<<<
+
+[REQUIREMENT]
+UID: STO-0052
+TITLE: One folder attached twice
+STATEMENT: >>>
+When two folders attached are one and the same, every task of it is shown as a task and its
+copy. If removing a copy, or the old file of a task moved from one to the other, removes the
+only file of the task, the system shall write it again and say that the two are the same
+folder and that one must be detached.
 <<<
