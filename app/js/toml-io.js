@@ -486,6 +486,15 @@
     // in the file as \r (mq), so nothing is lost (Gate A).
     // @relation(STO-0015, scope=line)
     text = text.replace(/\r\n/g, '\n');
+    // the marks git leaves where two changes meet: inside a text of several lines the file would still be valid TOML, and
+    // read as if nothing had happened
+    // @relation(SYN-0002, scope=line)
+    var mark = /^(<{7}|>{7})( |$)/m.exec(text);
+    if (mark) {
+      report('error', 'line ' + text.slice(0, mark.index).split('\n').length, 'has the marks of a git merge that was not finished: keep what is right of both versions, remove the lines that begin with <<<<<<<, ======= and >>>>>>>, and save the file');
+      result.blocked = true;
+      return result;
+    }
     var raw;
     try { raw = T.parse(text); } catch (e) {
       report('error', e.line ? 'line ' + e.line : '', 'is not valid TOML: ' + String(e.message).split('\n')[0].replace(/^Invalid TOML document: /, ''));
@@ -530,8 +539,12 @@
   // TOML line-ending backslash, which removes the line break before the closing quotes: any TOML reader then gets
   // exactly the text, whatever it ends with (a quote, a backslash, a carriage return, a line break).
   // @relation(STO-0015, scope=function)
+  // A line that begins as git's marks of a merge do is written with its first character escaped, so that such a line in
+  // a file is always one git (or a person) put there, not a text of the application (SYN-0002).
+  // @relation(SYN-0002, scope=function)
   function mq(s) {
-    return '"""\n' + wellFormed(s).replace(/[\\\u0000-\u0008\u000b-\u001f\u007f]/g, esc).replace(/"""/g, '""\\"') + '\\\n"""';
+    return '"""\n' + wellFormed(s).replace(/[\\\u0000-\u0008\u000b-\u001f\u007f]/g, esc).replace(/"""/g, '""\\"')
+      .replace(/^(?=(<{7}|>{7})( |$))./gm, function (c) { return c === '<' ? '\\u003C' : '\\u003E'; }) + '\\\n"""';
   }
   function key(k) { return /^[A-Za-z0-9_-]+$/.test(k) ? k : q(k); }
 

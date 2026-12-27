@@ -87,7 +87,7 @@ The choice is kept in this browser, for this folder. It is not a sign-in: whoeve
 
 ## Several people, or several windows
 
-- When you come back to the window, TABS reads the folder again and shows what others changed. It waits while a form has something you have not saved.
+- When you come back to the window, and every minute while you have it in view, TABS reads the folder again and shows what others changed. It waits while you are typing, dragging or have something not saved. More in [Shared Folder and Git](Shared%20Folder%20and%20Git.md).
 - If someone changed a record while you were changing it, TABS asks before it saves. **Reload** shows the record as it is now, and **Put back what I typed** then puts your changes, and only those, over it. **Overwrite** keeps yours instead of theirs; it is not offered for lists, people and settings, which share one file.
 - Leaving a form with something not saved asks first. The browser's Back button does not ask.
 

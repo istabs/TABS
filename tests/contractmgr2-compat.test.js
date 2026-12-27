@@ -1,5 +1,6 @@
 // The seam with ContractMgr2, checked against its code and its example when ../ContractMgr2 is there (read only).
 // @relation(LNK-0002, scope=file)
+// @relation(LNK-0004, scope=file)
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -43,4 +44,33 @@ test('ContractMgr2 opens a folder that also has the tasks of TABS with no proble
   const cmRepo = require(path.join(CM, 'app/js/repo.js')), cmStorage = require(path.join(CM, 'app/js/storage.js'));
   const m = await new cmRepo.Repo(new cmStorage.MemoryStorage(Object.assign({}, texts(), { 'tasks/calendar.ics': 'x' }))).load();
   assert.deepEqual(m.problems.filter((p) => /tasks/.test(p.file) || p.level === 'error'), []);
+});
+
+// What "Plugging into ContractMgr2" says is to be carried over: when it changes, so does that page.
+const MISSING = {
+  'util.js': ['isTime'], 'domain/days.js': ['MONTHS', 'DAYS', 'plain'], 'domain/names.js': [], 'ui/html.js': [], 'ui/forms.js': ['changes'], 'ui/router.js': [],
+  'ui/table.js': [], 'ui/detail-panel.js': [], 'ui/errors.js': [], 'ui/who.js': [],
+  'toml-io.js': ['STATUSES', 'PRIORITIES', 'COLOURS', 'UNITS', 'WEEKDAYS', 'LINK', 'FOLDERS', 'CALENDAR', 'notTextFile', 'problemList'],
+  'model.js': ['LINK_KINDS', 'REMIND_AT'],
+  'services/common.js': ['MESSAGES', 'uniqueName', 'count', 'given', 'lookup', 'seenOf', 'blank', 'int', 'oneOf', 'personLabel', 'actorId']
+};
+
+test('the helpers the task code borrows: ContractMgr2 has them all but those the plugging guide names', opts, () => {
+  const guide = fs.readFileSync(path.join(__dirname, '..', 'documentation', 'Plugging into ContractMgr2.md'), 'utf8');
+  for (const [file, missing] of Object.entries(MISSING)) {
+    const mine = require('../app/js/' + file), theirs = require(path.join(CM, 'app/js', file));
+    assert.deepEqual(Object.keys(mine).filter((k) => !(k in theirs)), missing, file);
+    for (const name of missing) assert.ok(guide.includes('`' + name + '`'), 'the guide names ' + name);
+  }
+});
+
+test('the example of ContractMgr2 with tasks added: each application opens it with no error, TABS with no problem', opts, async () => {
+  const dir = path.join(CM, 'example'), files = {};
+  for (const p of walk(dir)) files[p] = fs.readFileSync(path.join(dir, p), 'utf8');
+  files['tasks/items/1.toml'] = 'schema = 1\ntitle = "Sign the contract"\nlinks = ["contract:1"]\n';
+  const mine = await new Repo(new MemoryStorage(Object.assign({}, files))).load();
+  assert.deepEqual([mine.problems, mine.tasks.length], [[], 1]);
+  const cmRepo = require(path.join(CM, 'app/js/repo.js')), cmStorage = require(path.join(CM, 'app/js/storage.js'));
+  const theirs = await new cmRepo.Repo(new cmStorage.MemoryStorage(files)).load();
+  assert.deepEqual(theirs.problems.filter((p) => /^tasks/.test(p.file) || p.level === 'error'), []);
 });

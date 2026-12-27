@@ -167,6 +167,24 @@ window.UAT_DATA = {
           steps: ["In the installed application, with notifications allowed, add a task with a reminder in one hour and close it", "Leave the computer on until the next day"],
           expected: "The notification may come some hours late, or only when the application is opened again; it does not come twice." }
       ]
+    },
+    {
+      id: "SYN",
+      title: "Shared folder",
+      tests: [
+        { id: "WEB-SYN-001", title: "Another window changes a task",
+          steps: ["Open a copy of the example folder in two windows side by side", "Change a task's title in one and watch the other for a minute without clicking it"],
+          expected: "The other window shows the new title within about a minute and says the folder changed." },
+        { id: "WEB-SYN-002", title: "A merge left unfinished",
+          steps: ["In a text editor put a line <<<<<<< HEAD and a line >>>>>>> other inside the notes of a task's file", "Open Problems, then remove the two lines"],
+          expected: "The task is left out and the problem names the file and the line; after removing them the task is back." },
+        { id: "WEB-SYN-003", title: "A sync client's copy",
+          steps: ["Copy tasks/items/1.toml to tasks/items/1 (conflicted copy).toml and to tasks/items/1-laptop.toml", "Open Problems"],
+          expected: "Both are reported: the first is not read, the second is read and called a likely copy." },
+        { id: "WEB-SYN-004", title: "A disconnected drive",
+          steps: ["Open a folder on a network or removable drive, disconnect it and wait three minutes, then reconnect"],
+          expected: "One message says the folder could not be read; the page keeps showing the tasks and carries on after." }
+      ]
     }
   ]
 };

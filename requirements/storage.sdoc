@@ -461,3 +461,25 @@ The clock times stay as written, the days of a repetition follow its dates, and 
 example gets a problem from it. When the example gives roles, the demonstration shall start as
 one of its administrators, until the person chooses someone else in "Who am I?".
 <<<
+
+[REQUIREMENT]
+UID: SYN-0001
+TITLE: The folder is read again each minute
+STATEMENT: >>>
+While the page is visible, the system shall read the data folder again each minute, so that
+what others change in a shared folder reaches the views and the reminders. It shall not do
+so while a task is dragged, a list of choices or a text box has the keyboard (the box that
+adds a task apart), a question is open or an action runs; and it shall not draw the view
+again over a form with changes not saved (STO-0035). A folder that cannot be read shall be
+said once while it lasts. An action started while the folder is being read shall wait for it.
+<<<
+
+[REQUIREMENT]
+UID: SYN-0002
+TITLE: A file with the marks of a git merge is not read
+STATEMENT: >>>
+A file with a line that begins with seven "<" or ">" followed by a space or the end of the
+line, as git leaves where a merge was not finished, shall be reported as such, with its line,
+and neither read nor written, also when it is otherwise valid. The system shall write such a
+line of a text of its own so that it is not taken for a mark, and read it back as typed.
+<<<

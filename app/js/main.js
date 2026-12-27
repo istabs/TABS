@@ -41,13 +41,13 @@
   // `visit` counts the views reached by navigation: an action that ends after the person left its view knows it.
   var shell = {
     repo: null, storage: null, folder: null, demo: false, readOnly: false, who: null, route: null, page: null, visit: 0, day: null,
-    formState: null, submitted: null, busy: false, idle: null, dirty: false, panel: null, remembered: null, title: 'TABS', waiting: 0, alertsShown: ''
+    reading: null, drawn: null, formState: null, submitted: null, busy: false, idle: null, dirty: false, panel: null, remembered: null, title: 'TABS', waiting: 0, alertsShown: ''
   };
   TABS.shell = shell; // for the console and the tests in a browser
 
   /* ---------------- messages (UI-0003): confirmations become toasts (toast.js), errors stay ---------------- */
 
-  var refreshError = null; // the message of a reading that failed, removed once one succeeds
+  var refreshError = null, refreshFailed = ''; // the message of a reading that failed, removed once one succeeds
   function clearMessages() { messages.textContent = ''; refreshError = null; }
 
   // What a message offers to do (Undo, Put back what I typed): number -> function(ctx). A toast outlives the next
@@ -277,6 +277,7 @@ Chrome or Edge.</p>`);
 
   function draw(target, route, inPanel, redraw) {
     var page = pageOf(route), ctx = context(route, inPanel, redraw), body, form = ctx.form;
+    if (!inPanel) shell.drawn = shell.repo.model;
     // a form shown again is still the one drawn from the older text
     drawnFrom[route.url] = form && form.seen ? form.seen : {};
     ctx.drawing = true;
@@ -395,6 +396,7 @@ Chrome or Edge.</p>`);
     working(true);
     clearMessages();
     try {
+      if (shell.reading) await shell.reading; // or the save would find the folder read again under it
       return await attempt(fn, shell.repo, opts || {}, at);
     } finally {
       shell.busy = false;
@@ -476,35 +478,56 @@ Chrome or Edge.</p>`);
 
   /* ---------------- refresh when the window gets the focus (STO-0006) ---------------- */
 
-  var refreshing = false;
   // @relation(STO-0006, scope=function)
   // @relation(STO-0035, scope=function)
   async function refreshNow() {
-    if (!shell.repo || refreshing || shell.busy || document.querySelector('dialog[open]')) return;
+    if (!shell.repo || shell.reading || shell.busy || document.querySelector('dialog[open]')) return;
     paintCounts(); // a due time, or midnight, may have passed
     ALERTS.look();
     // a form being typed in keeps the page as it is: its save finds a change made elsewhere and asks
     if (shell.dirty) return;
-    refreshing = true;
-    var repo = shell.repo, before = repo.model;
+    var repo = shell.repo, before = repo.model, done;
+    shell.reading = new Promise(function (resolve) { done = resolve; });
     try {
       await repo.refresh();
       if (shell.repo !== repo) return; // another folder was opened meanwhile
       if (refreshError) { refreshError.remove(); refreshError = null; }
-      if (repo.model === before) { if (shell.day !== today() && !shell.dirty) rerender(); return; }
+      var changed = repo.model !== before;
+      if (!changed && repo.model === shell.drawn) { if (shell.day !== today() && !shell.dirty && !handling()) rerender(); return; }
       paintBar();
+      // drawing the view ends a drag and closes a choice: it is drawn at a later look
+      if (handling()) return;
       if (shell.dirty) say('Files of the data folder changed outside the application. The page shows them once this form is saved or left.', 'info');
       else { rerender(); say('The data folder changed outside the application; the page shows it now.', 'info'); }
     } catch (e) {
       if (shell.repo !== repo) return;
       // @relation(STO-0037, scope=line)
       var failure = E.readFailed(e, shell.storage.name, 'refresh');
+      // said once while it lasts, not again each minute
+      if (refreshError && refreshFailed === failure.text) return;
       if (refreshError) refreshError.remove();
+      refreshFailed = failure.text;
       refreshError = say(failure.text, 'error', null, failure.gone);
     } finally {
-      refreshing = false;
+      shell.reading = null;
+      done();
     }
   }
+  // Is the person in the middle of something that drawing the view again would end: a task being dragged, a list of
+  // choices open or a box being typed in? The box of quick add is kept as it is (`data-keep`).
+  // @relation(SYN-0001, scope=function)
+  function handling() {
+    if (view.querySelector('.dragging')) return true;
+    var el = document.activeElement;
+    if (!el || !/^(SELECT|TEXTAREA|INPUT)$/.test(el.tagName) || /^(checkbox|radio|button|submit)$/.test(el.type)) return false;
+    return !el.closest('form[data-keep]');
+  }
+
+  // Each minute while the page is seen: what others changed in a shared folder reaches the views and the reminders.
+  // @relation(SYN-0001, scope=function)
+  setInterval(function () {
+    if (document.visibilityState === 'visible' && !handling()) refreshNow();
+  }, 60000);
   window.addEventListener('focus', refreshNow);
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') refreshNow(); });
 

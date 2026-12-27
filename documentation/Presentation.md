@@ -10,7 +10,7 @@ It follows the architecture of ContractMgr2, so that it can later be plugged int
 
 ## Where it stands (version 0.3.0)
 
-The application installs, opens a folder and reports what is wrong in it. Tasks, lists, tags, people and settings can be seen and changed, with roles, repetition, checklists and links, in lists, on a board and in a calendar. Reminders show in the page and as notifications of the system, and go to a calendar program as a file. The work on shared folders follows (see [PLAN.md](../PLAN.md)). A demonstration runs on example data.
+The application installs, opens a folder and reports what is wrong in it. Tasks, lists, tags, people and settings can be seen and changed, with roles, repetition, checklists and links, in lists, on a board and in a calendar. Reminders show in the page and as notifications of the system, and go to a calendar program as a file. A shared folder is read again every minute; conflicts left by git or a sync client are reported. The review and release follow (see [PLAN.md](../PLAN.md)). A demonstration runs on example data.
 
 ## What it will not do
 
