@@ -456,3 +456,12 @@ save it in the data folder as tasks/calendar.ics, with the tasks of everybody. I
 be written again when it says the same, nor over a file that is not a calendar of the
 application, and it is written only when asked.
 <<<
+
+[REQUIREMENT]
+UID: LNK-0004
+TITLE: The application can be plugged into ContractMgr2
+STATEMENT: >>>
+The task code shall reach ContractMgr2's kind of helpers only through the namespace object,
+and the documentation shall name every member of them that ContractMgr2 lacks. A folder
+with both applications' records shall open in each with no error.
+<<<

@@ -1,14 +1,47 @@
 # Plugging into ContractMgr2
 
-Written in full in milestone M7. The rules kept from the start:
+For whoever brings the tasks into ContractMgr2. Nothing here has been done: ContractMgr2 is unchanged. What holds today is checked by `tests/contractmgr2-compat.test.js` when `../ContractMgr2` is there.
 
-1. A page is ContractMgr2's object (`title`, `render`, `actions`, `forms`, `mount`); a service is `(repo, actor, values)`; storage has ContractMgr2's interface.
-2. Task code reaches helpers only through the namespace object, so that in ContractMgr2 a short script can alias them and register the pages.
-3. `settings.toml` and `people.toml` are declared as ContractMgr2 declares them; everything else TABS writes is under `tasks/`, which ContractMgr2 ignores, as TABS ignores ContractMgr2's other files (LNK-0002). `tests/contractmgr2-compat.test.js` checks both when `../ContractMgr2` is there: the two declarations are equal, each writes the same text for the shared files, and each opens the other's example with no problem.
-4. TABS refuses to delete a person in a folder that has ContractMgr2's records (`services/people.js`, `shared`), because it does not read them. Once plugged in, ContractMgr2's own delete is used, and it must also look at the tasks assigned or linked to the person.
-5. The requirements copied from ContractMgr2 keep their ids.
-6. The task services count on four rules that TABS's `repo.js` has and ContractMgr2's does not ([Gate B Review](Gate%20B%20Review.md)): a file no longer understood is never written over (STO-0043), a file of many records is never written over whole (STO-0044), nothing is saved to a name another file has in other capitals (STO-0042), and a form's save is compared with the text the form was drawn from (`repo.seen` and the `seen` of `save`, STO-0045; a repository without it ignores the argument, and the save is then compared as ContractMgr2 compares it today). They are marked in `repo.js` by those ids and must be taken into ContractMgr2's when TABS is plugged in. Without STO-0044, "Overwrite" on `settings.toml` takes back a contract number given meanwhile; this was confirmed in ContractMgr2 as it is today.
-7. The page that runs a service offers "Overwrite" only when the conflict says `overwrite: true`, and runs the service again on a repository whose saves are forced, as ContractMgr2's `main.js` does (since its version 1.11.1 it also looks at `overwrite`).
-8. The task pages use what TABS's shell adds to ContractMgr2's `ctx` ([Architecture](Architecture.md), "How a page is built"): `seen`, `fill`, `errors`, `now`, `done` with a button, and actions on a change of a box. ContractMgr2's `main.js` and `toast.js` must take them.
+## Before plugging in
 
-Until plugged in, the two applications must not be served from the same address: ContractMgr2's service worker deletes every cache but its own.
+- Both can use **one data folder**: ContractMgr2 ignores `tasks/`, TABS ignores ContractMgr2's other files (LNK-0002). Both declare `settings.toml` and `people.toml` alike and write the same text for them.
+- They must **not be served from the same address**: ContractMgr2's service worker deletes every cache but its own.
+- TABS refuses to delete a person in a folder that has ContractMgr2's records, because it does not read them.
+
+## What to copy
+
+| Copy | From | Notes |
+|---|---|---|
+| the rules of tasks | `app/js/domain/tasks/` | unchanged |
+| the services | `services/tasks.js`, `lists.js`, `alerts.js` | unchanged |
+| the pages | `ui/pages/task-views.js`, `task-lists.js`, `task-form.js`, `board.js`, `calendar.js`, `lists.js`, `alerts.js`, `ui/drag.js` | unchanged |
+| alerts | `alerts.js`, `alerts-device.js`, `idb.js`, the handlers at the end of `sw.js` | [Architecture](Architecture.md), "Alerts" |
+| the styles | `app/css/tasks.css` | |
+| the schemas | `lists` and `task`, the folders and `calendar.ics` in `toml-io.js` | into ContractMgr2's `toml-io.js` |
+| the rules across records | the parts of `model.js` about lists and tasks | into ContractMgr2's `model.js` |
+| the requirements and tests | `requirements/`, `tests/` | ids kept |
+
+The task files reach their helpers as `TABS.html`, `TABS.util` and so on. In ContractMgr2, a short script loaded before them sets `TABS.html = CM.html` and the like for `html`, `forms`, `router`, `table`, `detailPanel`, `util`, `days`, `names`, `tomlIo`, `model` and `services.common`, then registers `TABS.pages` in `CM.pages` and the routes in its router.
+
+## What ContractMgr2's helpers lack
+
+Add these to ContractMgr2's files (from TABS's):
+
+| File | Members |
+|---|---|
+| `util.js` | `isTime` |
+| `domain/days.js` | `MONTHS`, `DAYS`, `plain` |
+| `ui/forms.js` | `changes` |
+| `toml-io.js` | `STATUSES`, `PRIORITIES`, `COLOURS`, `UNITS`, `WEEKDAYS`, `LINK`, `FOLDERS`, `CALENDAR`, `notTextFile`, `problemList`, and the field types `time` and `strs` |
+| `model.js` | `LINK_KINDS`, `REMIND_AT` |
+| `services/common.js` | `MESSAGES`, `uniqueName`, `count`, `given`, `lookup`, `seenOf`, `blank`, `int`, `oneOf`, `personLabel`, `actorId` |
+
+`errors`, `who`, `html`, `names`, `router`, `table` and `detail-panel` have the same members; their behaviour may still differ, so run the tests of the pages after aliasing.
+
+## What the repository and the shell must take
+
+1. **`repo.js`:** the task services count on four rules TABS's has ([Gate B Review](Gate%20B%20Review.md)): a file no longer understood is never written over (STO-0043), a file of many records is never written over whole (STO-0044), nothing is saved to a name another file has in other capitals (STO-0042), and a form's save is compared with the text the form was drawn from (`repo.seen` and the `seen` of `save`, STO-0045). Without STO-0044, "Overwrite" on `settings.toml` takes back a contract number given meanwhile. Also `saveCalendar`.
+2. **Reading:** refresh each minute as `refreshNow` and `handling()` in `main.js` do (SYN-0001).
+3. **Merge marks:** ContractMgr2's writer does not escape a line that begins with `<<<<<<<` or `>>>>>>>` (SYN-0002). Take TABS's writer with the check, or apply the check to `tasks/` only, or a journal entry with such a line would block its file.
+4. **The page:** offer "Overwrite" only when the conflict says `overwrite: true` (ContractMgr2 does since 1.11.1). The task pages use what TABS's shell adds to `ctx` ([Architecture](Architecture.md), "How a page is built"): `seen`, `fill`, `errors`, `now`, `done` with a button, actions on a change of a box, and `alerts`; `main.js` and `toast.js` must take them.
+5. **People:** once plugged in, ContractMgr2's own delete is used, and it must also look at the tasks assigned or linked to the person.

@@ -102,6 +102,7 @@ async function shell(files, opts = {}) {
   const session = {}, local = Object.assign({}, opts.local);
   const store = (o) => ({ getItem: (k) => (k in o ? o[k] : null), setItem: (k, v) => { o[k] = String(v); }, removeItem: (k) => { delete o[k]; } });
   const waited = [], conflicts = [], choices = [], asked = [], askedOptions = [], answers = [], scrolls = [], log = [], reopened = [], reloads = [];
+  const intervals = [];
   const opened = {}, storage = opts.storage || new MemoryStorage(files, 'example');
   if (opts.readOnly) storage.readOnly = true;
   const panel = { reopen: (url, o) => { reopened.push(url); log.push('reopen ' + url); return true; }, state: () => null, close() {} };
@@ -130,7 +131,7 @@ async function shell(files, opts = {}) {
   const location = { get hash() { return hashNow; }, set hash(h) { hashNow = h; if (w.auto) fire(winListeners)('hashchange'); }, search: opts.demo === false ? '' : '?demo', pathname: '/index.html', href: '', reload: () => reloads.push(1) };
   const w = {
     TABS, ReturnToCore: require('../app/js/return-to-core.js'), document, location, history: { scrollRestoration: 'auto' },
-    sessionStorage: store(session), localStorage: store(local), scrollY: 0, innerWidth: 1400,
+    sessionStorage: store(session), localStorage: store(local), setInterval: (fn, ms) => { intervals.push([fn, ms]); }, scrollY: 0, innerWidth: 1400,
     scrollTo: (x, y) => { scrolls.push(y); log.push('scroll ' + y); }, addEventListener: on(winListeners),
     CustomEvent, URLSearchParams, console, setTimeout: (fn, ms) => setTimeout(fn, ms).unref(), clearTimeout, Promise, dialogOpen: false, auto: false
   };
@@ -147,6 +148,7 @@ async function shell(files, opts = {}) {
     hash: (h) => { location.hash = h; return fire(winListeners)('hashchange'); },
     unload: () => fire(winListeners)('beforeunload'), change: (attrs, tag) => fire(docListeners)('change', { target: target(attrs, tag) }), conflicts, waited, choices, opened, location, session, local,
     focus: () => fire(winListeners)('focus'),
+    minute: async () => { intervals.forEach(([fn]) => fn()); await settle(); }, intervals,
     last: () => pageCalls[pageCalls.length - 1]
   };
 }
@@ -852,4 +854,81 @@ test('alerts: once the folder is closed nothing waits and nothing more is shown'
   await s.click({ 'data-action': 'close-folder' });
   assert.deepEqual([a().view().waiting, s.w.TABS.shell.waiting, s.ids.bell.hidden, s.w.document.title], [[], 0, true, 'TABS']);
   const said = s.messages().length; await a().look(); assert.equal(s.messages().length, said);
+});
+
+// ---- the shared folder: the refresh each minute
+
+// @relation(SYN-0001, scope=function)
+test('each minute, while the page is seen, what changed outside is shown; not while hidden', async () => {
+  const s = await shell(texts());
+  assert.deepEqual(s.intervals.map(([, ms]) => ms), [60000]);
+  const title = () => s.w.TABS.shell.repo.model.task.get('1').title;
+  outside(s, T1, /title = "[^"]*"/, 'title = "Changed outside"');
+  s.w.document.visibilityState = 'hidden'; await s.minute(); assert.notEqual(title(), 'Changed outside');
+  s.w.document.visibilityState = 'visible'; const n = s.pageCalls.length; await s.minute();
+  assert.equal(title(), 'Changed outside');
+  assert.equal(s.pageCalls.length, n + 1);
+  assert.match(s.messages().join(''), /changed outside the application/);
+  await s.minute(); assert.equal(s.pageCalls.length, n + 1, 'nothing new, not drawn');
+});
+
+// @relation(SYN-0001, scope=function)
+test('the minute waits for a drag, a choice, a box being typed in, a question and a form not saved', async () => {
+  const s = await shell(texts());
+  const el = (tagName, type, keep) => ({ tagName, type, inView: true, closest: (q) => (keep && q === 'form[data-keep]' ? {} : null), focus() {} });
+  const tried = async (set, unset, want) => {
+    let reads = 0; const list = s.storage.list;
+    s.storage.list = (...a) => { reads++; return list.apply(s.storage, a); };
+    set(); await s.minute(); unset();
+    s.storage.list = list;
+    assert.equal(reads > 0, want);
+  };
+  const active = (e) => [() => { s.w.document.activeElement = e; }, () => { s.w.document.activeElement = null; }];
+  for (const e of [el('SELECT', 'select-one'), el('INPUT', 'search'), el('INPUT', 'text'), el('TEXTAREA', 'textarea')]) await tried(...active(e), false);
+  for (const e of [el('INPUT', 'checkbox'), el('BUTTON', 'submit'), el('A'), el('INPUT', 'text', true)]) await tried(...active(e), true);
+  await tried(() => { s.ids.view.find = (q) => (q === '.dragging' ? [{}] : []); }, () => { s.ids.view.find = null; }, false);
+  await tried(() => { s.w.dialogOpen = true; }, () => { s.w.dialogOpen = false; }, false);
+  await s.input(formEl('f', { title: ['a', 'b'] }));
+  await tried(() => {}, () => {}, false);
+});
+
+// @relation(SYN-0001, scope=function)
+test('a drag that began while the folder was read: the view is drawn at a later look, once', async () => {
+  const s = await shell(texts()), list = s.storage.list, dragging = () => { s.ids.view.find = (q) => (q === '.dragging' ? [{}] : []); };
+  outside(s, T1, /title = "[^"]*"/, 'title = "Later"');
+  s.storage.list = (...a) => { dragging(); return list.apply(s.storage, a); };
+  const n = s.pageCalls.length; await s.focus();
+  assert.equal(s.pageCalls.length, n, 'not drawn under the drag');
+  s.storage.list = list; s.ids.view.find = null;
+  await s.minute(); assert.equal(s.pageCalls.length, n + 1);
+  await s.minute(); assert.equal(s.pageCalls.length, n + 1);
+});
+
+// @relation(SYN-0001, scope=function)
+test('an action started while the folder is being read waits for it, and saves on what was read', async () => {
+  const s = await shell(texts()), list = s.storage.list;
+  let go; const held = new Promise((r) => { go = r; });
+  outside(s, T1, /title = "[^"]*"/, 'title = "New"');
+  s.storage.list = async (...a) => { await held; return list.apply(s.storage, a); };
+  let seen = null;
+  s.behaviour.action = async (ctx) => { await ctx.run((repo) => { seen = repo.model.task.get('1').title; return S.complete_task(repo, ctx.actor, '2'); }); };
+  const reading = s.focus(), acting = s.click({ 'data-action': 'act' });
+  s.storage.list = list; go(); await Promise.all([reading, acting]);
+  assert.equal(seen, 'New');
+  assert.doesNotMatch(s.messages().join(''), /Try again/);
+});
+
+// @relation(SYN-0001, scope=function)
+test('one reading at a time, and a failure that lasts is the same message, not one more each minute', async () => {
+  const s = await shell(texts()), list = s.storage.list;
+  let reads = 0, go; const held = new Promise((r) => { go = r; });
+  s.storage.list = async (path) => { if (path === '') reads++; await held; return list.call(s.storage, path); };
+  const both = [s.focus(), s.minute()];
+  go(); await Promise.all(both);
+  assert.equal(reads, 1);
+  s.storage.list = () => Promise.reject(new Error('refused'));
+  await s.minute(); const first = s.ids.messages.kids[0];
+  await s.minute(); assert.equal(s.ids.messages.kids.length, 1); assert.equal(s.ids.messages.kids[0], first, 'not said again');
+  s.storage.list = () => Promise.reject(new Error('busy'));
+  await s.minute(); assert.match(s.messages().join(''), /busy/); assert.equal(s.ids.messages.kids.length, 1);
 });

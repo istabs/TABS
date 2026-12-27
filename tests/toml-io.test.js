@@ -107,7 +107,7 @@ test('what can not be read: the file is reported, nothing is taken, the file is 
     [PATH, 'schema = 1\ntitle = "unterminated\n', /not valid TOML/],
     [PATH, 'schema = 1\ntitle = "x"\nposition = 9007199254740993\n', /not valid TOML/],
     [PATH, 'schema = 1\ntitle = "x"\ndue_time = 25:00:00\n', /not valid TOML/],
-    [PATH, '<<<<<<< HEAD\nschema = 1\n=======\n', /not valid TOML/],
+    [PATH, '<<<<<<< HEAD\nschema = 1\n=======\n', /marks of a git merge/],
     [PATH, 'schema = 2\ntitle = "x"\n', /reads only schema = 1/],
     [PATH, 'schema = 1\n', /title is missing/],
     [PATH, 'schema = 1\ntitle = 5\n', /title is 5, not text/],
@@ -512,4 +512,25 @@ test('one file gives at most 100 errors and 100 warnings, and says how many more
   assert.deepEqual(errors(long), ['zzz is not a field of this file']);
   assert.equal(warnings(long).length, 101);
   assert.match(warnings(long)[100], /has 200 more warnings, not listed/);
+});
+
+// @relation(SYN-0002, scope=function)
+test('the marks of a git merge: reported with their line, also inside a text where the file is still valid TOML', () => {
+  const why = (text) => errors(parse(PATH, text)).join();
+  assert.match(why('schema = 1\ntitle = "x"\nnotes = """\n<<<<<<< HEAD\nmine\n=======\ntheirs\n>>>>>>> origin/main\n"""\n'), /^line 4 has the marks of a git merge/);
+  assert.match(why('schema = 1\ntitle = "x"\nnotes = """\r\nmine\r\n>>>>>>> a\r\n"""\r\n'), /^line 5 has the marks/, 'one mark left, Windows line ends');
+  assert.match(why('schema = 1\ntitle = "x"\nnotes = """\n<<<<<<<\n"""\n'), /marks/);
+  for (const fine of ['=======', '<<<<<<<x', '<<<<<< six', ' <<<<<<< indented', 'a >>>>>>> b']) assert.equal(why('schema = 1\ntitle = "x"\nnotes = """\n' + fine + '\n"""\n'), '', fine);
+  assert.equal(why('schema = 1\ntitle = "<<<<<<< in a title"\n'), '');
+});
+
+// @relation(SYN-0002, scope=function)
+test('a text that looks like a merge mark is written so that it is not one, and read back as typed', () => {
+  const data = parse(PATH, 'schema = 1\ntitle = "x"\n').data;
+  for (const notes of ['<<<<<<< HEAD\nmine\n>>>>>>> theirs', '>>>>>>>\n<<<<<<< ', 'a\n>>>>>>> b\\c"""', '<<<<<<<']) {
+    const out = io.serialize('task', Object.assign({}, data, { notes }));
+    assert.doesNotMatch(out, /^(<{7}|>{7})( |$)/m, notes);
+    const back = parse(PATH, out);
+    assert.deepEqual([errors(back), back.data.notes], [[], notes]);
+  }
 });

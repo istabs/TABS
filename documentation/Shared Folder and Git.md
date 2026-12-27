@@ -1,24 +1,63 @@
 # Shared Folder and Git
 
-Written in full in milestone M7.
+How several people, or several computers, work on one data folder, and what to do when two of them change the same thing.
 
-TABS syncs as ContractMgr2 does: it reads and writes the folder you choose, refuses to overwrite a change made elsewhere without asking, and reads again when the window gets the focus. The folder may be on a shared drive, in OneDrive or Dropbox, or a git clone; TABS runs no git command. With a clone, you or another tool commit, pull and push; what a pull brings is treated like any change made elsewhere. A file left with git's merge markers is not valid, so it is reported as an error and not written until it is resolved; a synchronisation client's copy of a file is reported too ([Data Format](Data%20Format.md#problems)).
+TABS reads and writes the folder you choose. It runs no git command and talks to no server: something else (a shared drive, a sync client, you with git) carries the files between computers.
 
-**When a file changed behind an open page.** TABS compares the text of a file with the text it last read, just before writing it.
+## What you will see
 
-| The file | What TABS does |
+- When you come back to the window, and every minute while the page is visible, TABS reads the folder again and shows what others changed. It waits while a form has something not saved, while you drag a task, type in a box or have a list of choices open.
+- Before it saves, TABS compares the file with what it last read, and does not write over a change made elsewhere without asking.
+
+| The file changed behind your page | What TABS does |
 |---|---|
 | one task, changed elsewhere | asks: reload, or overwrite with your version |
 | one task, deleted elsewhere | asks: reload, or write it again |
-| `settings.toml`, `people.toml` or `tasks/tasks.toml`, changed elsewhere | saves nothing and offers only to reload: the file holds many records, and yours would replace those added meanwhile (a list, a person, a contract number of ContractMgr2). Make the change again after reloading |
-| any file, changed into one TABS does not understand (a newer version's, another encoding, a merge left unresolved) | saves nothing, overwriting included, and shows the problem |
+| `settings.toml`, `people.toml` or `tasks/tasks.toml` | saves nothing and offers only to reload: the file holds many records, and yours would replace those added meanwhile. Make the change again after reloading |
+| any file, changed into one TABS does not understand (a newer version's, another encoding, a merge left unfinished) | saves nothing, overwriting included, and shows the problem |
 
-Moving a task on the board may renumber its neighbours. Those are read again first, so a change someone made to a neighbour is kept and never asked about.
+Moving a task on the board may renumber its neighbours. Those are read again first, so a change someone made to a neighbour is kept.
 
-**Line endings in a git clone.** TABS writes line feeds. Git on Windows may be set to change them in the files it checks out (`core.autocrlf`); TABS reads both, and the next save writes line feeds again. To keep them from changing at all, put this line in a file named `.gitattributes` at the top of the data folder:
+## A shared drive
 
-```
-*.toml text eol=lf
-```
+Choose the folder on the drive on each computer. Nothing else is needed. If the drive is disconnected, the page says once that the folder could not be read and keeps showing what it read; it carries on when the drive is back.
 
-**Encoding.** Save a file you edit by hand as UTF-8, the default of most editors. A file in another encoding is reported and not read, so that its accents are not lost.
+## OneDrive, Dropbox, Google Drive, Syncthing
+
+Keep the data folder inside the synchronised folder and, where the client offers it, set it to be **kept on this device** (a file that is only online can't be read).
+
+When two computers change one file before they sync, the client keeps both, under a second name. TABS does not read the second one and lists it under *Problems*:
+
+| You find | Do |
+|---|---|
+| `tasks/items/n…q (conflicted copy).toml`, `n…q-DESKTOP.toml`, `people (1).toml` and the like | open both files in a text editor, copy what is missing into the one with the original name, delete the copy |
+| `n…q-laptop.toml`, a copy whose name is still a valid name | it is read as a second task and reported as a likely copy; compare them and delete one |
+
+## A git clone
+
+Make the data folder a repository of its own, separate from the application's. Each change TABS makes is one file, so commits are small and two people who change different tasks never conflict.
+
+1. Put these lines in `.gitattributes` at the top of the data folder, so that Windows does not change the line endings:
+
+   ```
+   *.toml text eol=lf
+   ```
+
+2. Commit everything, `tasks/calendar.ics` too if other programs read it from the repository (leave it out, in `.gitignore`, if not).
+3. **Before you pull**, finish what you are typing and commit what changed. A pull is like any change made elsewhere: the page shows it within a minute, or at once when you return to it.
+4. Pull and push with your usual tool, as often as suits you.
+
+### When a pull conflicts
+
+Git writes both versions into the file, between lines that begin with `<<<<<<<` and `>>>>>>>`. TABS does not read such a file: it lists it under *Problems* with the line, and never writes over it. That also holds when the conflict is inside a task's notes, where the file would otherwise look valid. To resolve it:
+
+1. Open the file and, for each marked block, keep what is right of the two versions.
+2. Delete the lines that begin with `<<<<<<<`, `=======` and `>>>>>>>`.
+3. Save the file as UTF-8. TABS reads it again within a minute.
+4. `git add` the file and commit.
+
+To take one side whole: `git checkout --ours <file>` or `git checkout --theirs <file>`, then add and commit. Two changes to neighbouring lines of one task (status and priority, say) conflict in git even though they don't contradict each other; keep both lines.
+
+## Encoding
+
+Save a file you edit by hand as UTF-8, the default of most editors. A file in another encoding is reported and not read, so that its accents are not lost.

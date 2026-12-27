@@ -1,6 +1,6 @@
 # Architecture
 
-As built (M6: the shell, the pages, the board, the calendar and the alerts). The intended design is in [PLAN.md](../PLAN.md).
+As built (M7: the shell, the pages, the board, the calendar, the alerts and the shared folder). The intended design is in [PLAN.md](../PLAN.md).
 
 A static page: HTML, CSS and classic scripts in the namespace `TABS`, no build step. A service worker (`sw.js`) keeps only the application's own files in a cache named `tabs-<fingerprint>` and drops only caches of that prefix, so that another application on the same address keeps its own.
 
@@ -44,6 +44,8 @@ A static page: HTML, CSS and classic scripts in the namespace `TABS`, no build s
 | `ui/dialog.js` (Gate B) | `conflict(text, false)` offers only to reload |
 | `model.js` (M3) | `remind_at_given`: the hour as the file gives it, so that a save of the lists does not write the default |
 | `repo.js` | walks `tasks/` and `tasks/items/`; a file where a folder should be is reported; no pictures; the lock is `tabs-save` |
+| `toml-io.js` (M7) | a file with git's merge marks is reported and blocked; a line of a text that looks like one is written with its first character escaped (SYN-0002) |
+| `main.js` (M7) | the folder is read again each minute, standing aside while the person is busy; an action waits for a reading under way; a failed reading is said once |
 | `domain/days.js` (M6) | `plain`, a day as people read it ("Fri 8 Jan 2027"), from `task-views.js`: the worker needs it too |
 | `ui/folders.js` (M6) | its IndexedDB code is now `idb.js`, shared with the alerts |
 | `repo.js` (M6) | `saveCalendar`; `_locked`, the wait for the other tabs, taken out of `save` |
