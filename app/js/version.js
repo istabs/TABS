@@ -5,5 +5,5 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   else (root.TABS = root.TABS || {}).version = api;
 })(typeof self !== 'undefined' ? self : globalThis, function () {
-  return '0.2.0';
+  return '0.3.0';
 });

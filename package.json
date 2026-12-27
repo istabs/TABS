@@ -1,6 +1,6 @@
 {
   "name": "tabs",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "license": "EUPL-1.2",
   "description": "Tasks kept as files in a folder, without a server or a database",
