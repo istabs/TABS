@@ -50,6 +50,18 @@ copy of the folder, can be merged line by line.
 <<<
 
 [REQUIREMENT]
+UID: TSK-0006
+TITLE: Overdue, due today and upcoming
+STATEMENT: >>>
+An open task (not done and not archived) with a due date shall be overdue once its due
+time has passed or, when it has no due time, from the next day on; due today on its due
+date until then; and upcoming before that date. The day and the due time are those of the
+organisation (STO-0016), whatever the time zone of the computer. A due time the clock
+jumps over shall be read as if the clock had not changed, and one that happens twice as
+the first.
+<<<
+
+[REQUIREMENT]
 UID: LST-0001
 TITLE: Lists of tasks
 STATEMENT: >>>
@@ -89,11 +101,34 @@ and the due date it had.
 <<<
 
 [REQUIREMENT]
+UID: REC-0003
+TITLE: The next date of a repeating task
+STATEMENT: >>>
+A repetition counted from the due date shall go to the first date of its pattern that is
+after both the due date and the day the task was completed, so that a task completed late
+does not come back already late, and the system shall know how many dates were passed over.
+In a month without the chosen day, the date shall be the last day of that month. A
+repetition counted from the completion shall go to the day of the completion plus its
+interval. When the next date would be after the last day of the repetition, there is none.
+<<<
+
+[REQUIREMENT]
+UID: REC-0004
+TITLE: What completing a task does
+STATEMENT: >>>
+Completing a repeating task shall, in the same file, give it its next date, set it to be
+done again, clear its checklist, and move its start date and its reminders at a fixed
+moment by as many days as its due date, at the same time of the day. Completing a task that
+does not repeat, or that has no next date, shall mark it done, with when and by whom.
+<<<
+
+[REQUIREMENT]
 UID: ALR-0001
 TITLE: The reminders of a task
 STATEMENT: >>>
 A task shall hold any number of reminders, each either a number of minutes before the due
-moment (0 to 525600) or a fixed moment. A reminder with neither or both, or that counts
+moment (0 to 525600) or a fixed moment. Whole days before shall be days of the calendar, at
+the same time of the day, also when the clock changes in between. A reminder with neither or both, or that counts
 from a due date the task does not have, shall be reported as a warning.
 <<<
 
@@ -104,6 +139,41 @@ STATEMENT: >>>
 The data folder shall give the time of the day at which a task with a due date and no time
 counts as due (09:00 when it gives none) and, if wanted, how many minutes before it a task
 without reminders of its own reminds.
+<<<
+
+[REQUIREMENT]
+UID: ALR-0003
+TITLE: Which alerts a person gets
+STATEMENT: >>>
+The system shall alert of each reminder of an open task that is the person's or nobody's
+(also one given to a person who does not exist); the person may choose, on each device, only
+their own tasks or those of everybody, and another default than the folder's for tasks
+without reminders. While nobody is chosen, every open task counts. Two reminders of a task
+at the same moment shall be one alert, and a reminder at a moment before the task was
+created none. The number of overdue tasks and of those due today shall count the same
+tasks.
+<<<
+
+[REQUIREMENT]
+UID: ALR-0004
+TITLE: An alert is shown once
+STATEMENT: >>>
+The system shall show an alert once on each device, at its moment or as soon after it as it
+runs, and once more at the moment it was put off to. Of several alerts of one task that
+passed while it was not running it shall show only the last, and none from before the device
+began to alert. A task whose date changes has new alerts. What was shown and put off shall
+stay on the device, never in the data folder.
+<<<
+
+[REQUIREMENT]
+UID: ALR-0005
+TITLE: The tasks as a calendar file
+STATEMENT: >>>
+The system shall give the open tasks with a due date as a calendar file (iCalendar, RFC
+5545) of events or of to-dos, with their title, notes, tags, priority and reminders, in the
+time zone of the organisation. As an event, a task that repeats from its due date shall have
+in the calendar the same dates as in the system. No text of a task shall be able to add a
+line of its own to the file.
 <<<
 
 [REQUIREMENT]

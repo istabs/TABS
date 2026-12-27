@@ -150,7 +150,7 @@ One task.
 | `list` | id | a list; absent, the task is in none |
 | `status` | choice | `todo` (the default), `doing`, `waiting`, `done` |
 | `priority` | choice | `none` (the default), `low`, `medium`, `high`, `urgent` |
-| `start` | day | not before this day; not after `due` |
+| `start` | day | not before this day; not after `due`. It moves with `due` when a repeating task is completed |
 | `due` | day | |
 | `due_time` | time | used only with `due` |
 | `repeat` | table | see below; absent, the task does not repeat |
@@ -173,7 +173,7 @@ One task.
 | `unit` | choice, required | `days`, `weeks`, `months`, `years` |
 | `weekdays` | texts | with weeks counted from the due date only: `mon`, `tue`, `wed`, `thu`, `fri`, `sat`, `sun`; absent, the weekday of `due` |
 | `day` | whole number, 1 to 31 | with months and years counted from the due date only: the day of the month aimed at. A shorter month uses its last day, and `day` is what brings the 31st back after February; absent, the day of `due` |
-| `from` | choice | `due` (the default): the next date is counted from the due date; `done`: the next date is the day it was completed plus the interval |
+| `from` | choice | `due` (the default): the next date is the first of the pattern after the due date and after the day it was completed; `done`: the next date is the day it was completed plus the interval |
 | `until` | day | the last day a date may fall on |
 
 Each `[[checklist]]`, in the order of the person:
@@ -189,8 +189,8 @@ Each `[[reminders]]` has one of `before` and `at`:
 | Field | Type | Meaning |
 |---|---|---|
 | `id` | id, required | unique in the task |
-| `before` | whole number, 0 to 525600 | minutes before the due moment |
-| `at` | moment | a fixed moment |
+| `before` | whole number, 0 to 525600 | minutes before the due moment. Whole days (1440) are days of the calendar: the same time of the day, also when the clock changes in between |
+| `at` | moment | a fixed moment. When a repeating task is completed it moves by as many days as `due`, at the same time of the day |
 
 Each `[[completions]]` is one time a repeating task was completed:
 

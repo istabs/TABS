@@ -125,10 +125,17 @@
   }
 
   // The wall clock of an instant (a Date or "…Z" text) in a time zone.
+  // One formatter is kept for each zone: making one takes far longer than using it, and the alerts of a folder ask for
+  // the clock thousands of times (M2).
+  var formatters = new Map();
+  function formatter(timeZone) {
+    if (!formatters.has(timeZone)) formatters.set(timeZone, new Intl.DateTimeFormat('en-US', { timeZone: timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    return formatters.get(timeZone);
+  }
   function parts(instant, timeZone) {
     var out = {};
-    new Intl.DateTimeFormat('en-US', { timeZone: timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
-      hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(instant)).forEach(function (p) { out[p.type] = p.value; });
+    formatter(timeZone).formatToParts(new Date(instant)).forEach(function (p) { out[p.type] = p.value; });
     return { date: String(out.year).padStart(4, '0') + '-' + out.month + '-' + out.day, time: out.hour + ':' + out.minute + ':' + out.second };
   }
 
