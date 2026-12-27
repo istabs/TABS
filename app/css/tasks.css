@@ -1,0 +1,25 @@
+/* The pages of tasks. Only the variables of app.css are used, so both themes apply (UI-0013). */
+.late { color: var(--danger); }
+tr.is-done td.row-link > a { text-decoration: line-through; color: var(--muted); }
+td.tick-cell, th:first-child .sr { width: 1.5rem; }
+.tick { width: 1.05rem; height: 1.05rem; vertical-align: middle; }
+.tag { font-size: .85rem; text-decoration: none; white-space: nowrap; }
+.dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .35rem; background: #8a93a6; }
+.colour-red { background: #d64541; } .colour-orange { background: #e67e22; } .colour-yellow { background: #d4a90b; }
+.colour-green { background: #2e9e5b; } .colour-teal { background: #1a9e9e; } .colour-blue { background: #2f6fd0; }
+.colour-purple { background: #8a55c9; } .colour-pink { background: #d65c9e; }
+.badge.priority-urgent, .badge.priority-high { color: var(--danger); border-color: var(--danger); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+ul.plain { list-style: none; margin: 0; padding: 0; }
+.notes { white-space: pre-wrap; max-width: 60rem; overflow-wrap: anywhere; }
+fieldset.group { border: 1px solid var(--line); border-radius: 6px; margin: .8rem 0; max-width: 40rem; }
+fieldset.group .line { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .35rem 0; }
+fieldset.group .line input[type=text] { flex: 1; min-width: 8rem; }
+fieldset.group .line input[type=number] { width: 6rem; }
+form.stack { max-width: 44rem; }
+.filters label { white-space: nowrap; }
+@media (max-width: 599px) { table.tasks th:nth-child(3), table.tasks td:nth-child(3), table.tasks th:nth-child(4), table.tasks td:nth-child(4) { display: none; } }
+.scroll-x { overflow-x: auto; }
+/* the tables of the groups line up, and the box of quick add shows its example */
+@media (min-width: 600px) { table.tasks th:nth-child(3) { width: 15rem; } table.tasks th:nth-child(4) { width: 16rem; } table.tasks th:nth-child(5) { width: 12rem; } }
+form[data-form="quick"] input[type="text"] { flex: 1 1 14rem; max-width: 42rem; }

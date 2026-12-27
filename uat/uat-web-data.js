@@ -21,16 +21,16 @@ window.UAT_DATA = {
           expected: "The page says editing needs Chrome or Edge, and a banner says the folder is open for reading only." },
         { id: "WEB-STO-004", title: "The demonstration",
           steps: ["On the start page, press Try it with the example data", "Press Leave the demonstration"],
-          expected: "A banner says it is a demonstration; Today says 10 tasks, 4 lists and 3 people and no problem shows in the header. Leaving returns to the start page or to your own folder." },
+          expected: "A banner says it is a demonstration; Today lists overdue tasks and tasks due today, and no problem shows in the header. Leaving returns to the start page or to your own folder." },
         { id: "WEB-STO-005", title: "A folder with files",
           steps: ["Copy the project's example folder to your computer", "Choose the copy as the data folder"],
-          expected: "Today says 10 tasks, 4 lists and 3 people; no file of the copy has changed." },
+          expected: "Tasks with Archived ticked lists 10 tasks, Lists and tags shows 4 lists and People 3; no file of the copy has changed." },
         { id: "WEB-STO-006", title: "A file with an error",
           steps: ["In that copy, write the line bogus = 1 after schema = 1 in tasks/items/1.toml", "Copy people.toml as people (1).toml", "Reload the page and press the problems link in the header"],
           expected: "The header says 2 problems. The list names both files, says that bogus is not a field, and that people (1).toml looks like a copy of people.toml." },
         { id: "WEB-STO-007", title: "A folder of ContractMgr2",
           steps: ["Copy the example folder of ContractMgr2 to your computer", "Choose the copy as the data folder in TABS"],
-          expected: "Today says 0 tasks, 0 lists and 3 people, and no problem shows in the header." },
+          expected: "Tasks says No tasks yet, People shows 3 and no problem shows in the header." },
         { id: "WEB-STO-008", title: "A file in another encoding",
           steps: ["In a copy of the example folder, open tasks/items/1.toml in a text editor, write ação in its title and save it with the encoding Windows 1252 or ISO 8859-1", "Choose that folder and press the problems link in the header", "Save the file again as UTF-8 and go back to the page"],
           expected: "The list says that tasks/items/1.toml is not UTF-8 text. After saving it as UTF-8 the problem is gone." },
@@ -51,7 +51,7 @@ window.UAT_DATA = {
           expected: "The version shows beside the name; the chosen theme applies at once and is kept after the reload." },
         { id: "WEB-UI-002", title: "Addresses",
           steps: ["With a folder open, open each entry of the menu, then type #/nothing"],
-          expected: "Each entry shows its placeholder with the milestone; #/nothing says Not found." },
+          expected: "Today, Upcoming, Tasks and Settings show their pages, Board and Calendar say which milestone brings them; #/nothing says Not found." },
         { id: "WEB-UI-003", title: "Install and open offline",
           steps: ["Served by npm start, install the app from the address bar", "Stop the server and open the installed app"],
           expected: "The app has the TABS icon and opens to its start page without the server." },
@@ -64,6 +64,48 @@ window.UAT_DATA = {
         { id: "WEB-UI-006", title: "A narrow window",
           steps: ["Open the demonstration and make the window as narrow as a phone"],
           expected: "The menu wraps onto more lines and nothing scrolls sideways." }
+      ]
+    },
+    {
+      id: "TSK",
+      title: "Tasks",
+      tests: [
+        { id: "WEB-TSK-001", title: "Add a task in one line",
+          steps: ["Open the demonstration", "In the box of Today type: Call them !high #legal ^nowhere due:today, and press Enter"],
+          expected: "The task shows under Today; the message says that ^nowhere was kept in the title, and why." },
+        { id: "WEB-TSK-002", title: "Complete, undo and reopen",
+          steps: ["In the demonstration, open Tasks and tick a repeating task (↻)", "Press Undo in the message", "Tick a task that does not repeat, then untick it"],
+          expected: "The message names the next date and Undo brings the old one back; the other task is done and then open again." },
+        { id: "WEB-TSK-003", title: "The form of a task",
+          steps: ["Press New task, give a title, a due date, two lines of checklist and a reminder 2 hours before", "Save, then Edit, clear one line and save"],
+          expected: "The task shows both lines and the reminder; after the second save one line is left." },
+        { id: "WEB-TSK-004", title: "A refused form keeps what was typed",
+          steps: ["Press New task, leave the title empty, write notes and add a reminder with no due date", "Press Save"],
+          expected: "The title and the reminders say what is wrong, and everything typed is still there." },
+        { id: "WEB-TSK-005", title: "Search, filter and group",
+          steps: ["On Tasks, search for a word, choose a list, group by status", "Copy the address into a new tab of the demonstration", "Press Clear"],
+          expected: "The new tab shows the same filters and result; Clear shows every task again." },
+        { id: "WEB-TSK-006", title: "The side panel",
+          steps: ["On Tasks choose Open as: Side panel and press a task", "Tick it in the panel"],
+          expected: "The task opens beside the list; the tick changes both and the panel stays open." },
+        { id: "WEB-TSK-007", title: "A viewer only reads",
+          steps: ["In the demonstration choose a viewer (RMS) in Who am I?", "Open Tasks, a task, and type #/tasks/new in the address"],
+          expected: "No box to add, no enabled tick and no Edit or Delete; the address of the form says it is not allowed." }
+      ]
+    },
+    {
+      id: "LST",
+      title: "Lists, people and settings",
+      tests: [
+        { id: "WEB-LST-001", title: "Lists",
+          steps: ["In the demonstration add a list, move it up with the arrow, then try to delete a list that has tasks"],
+          expected: "The order is kept; the list with tasks is not deleted and the message says what holds it." },
+        { id: "WEB-LST-002", title: "People and titles",
+          steps: ["In Settings open People, add a person with a title, then delete them"],
+          expected: "They appear in the table and in the assignees of a task while they exist." },
+        { id: "WEB-LST-003", title: "Settings",
+          steps: ["As CSA change the organisation's name and the reminder before, then give RMS the role Editor"],
+          expected: "The header shows the new name; choosing RMS in Who am I? now allows changing tasks." }
       ]
     }
   ]

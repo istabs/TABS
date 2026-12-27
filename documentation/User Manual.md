@@ -1,6 +1,6 @@
 # User Manual
 
-This version opens and reads a data folder, says how much there is to do now and reports what is wrong in the folder. The pages that show and change tasks are still placeholders.
+This version shows and changes tasks, lists, tags, people and settings in a data folder, and reports what is wrong in the folder. The board, the calendar and the alerts are still to come.
 
 ## Start
 
@@ -8,7 +8,40 @@ Open the application and press **Choose a folder…** (Chrome or Edge ask to all
 
 **Try it with the example data** opens a demonstration in memory: nothing is saved, and reloading starts again. Its dates are always around today, and it starts as an administrator of the example.
 
-Today says how many tasks, lists and people the folder holds. A folder of ContractMgr2 can be opened too: TABS uses its people and settings and leaves its other files alone.
+A folder of ContractMgr2 can be opened too: TABS uses its people and settings and leaves its other files alone.
+
+## Adding a task
+
+Type it in the box above any list of tasks and press Enter: `Send the minutes !high #meeting ^Work due:tomorrow 14:00` (the words are explained in [Tasks](Tasks.md)). What TABS does not understand stays in the title, and it says so. **New task…** opens the form with every field.
+
+## Today, Upcoming, Overdue, Tasks and Done
+
+Tick the box beside a task to complete it; untick it to reopen it. A repeating task moves to its next date, and the message that confirms it offers **Undo**.
+
+**Today** and **Upcoming** are grouped by date. **Show everyone's** adds the tasks of other people. **Tasks** lists every task with search, filters, sorting and groups.
+
+**Open as** chooses what happens when you press a task's title: a page of its own, or a panel beside the list. The choice is kept in this browser.
+
+## A task
+
+Its page shows everything about it. There you can tick the lines of its checklist, and **Edit**, **Archive** or **Delete** it.
+
+In the form:
+
+- **Repeats:** write how often in **Every** and choose days, weeks, months or years. Leave it empty for a task that happens once.
+- **Checklist:** one line each. **Add a line** gives another; a line left empty is removed.
+- **Reminders:** so long before the due moment (the task needs a due date), or at a moment you choose. A row left empty is ignored. Alerts that show these reminders arrive with a later milestone.
+- **Links:** `task:3 person:2 contract:12`. In **Notes**, `[[task:3]]` or `[[person:CSA|Carla]]` becomes a link.
+
+## Lists, tags and people
+
+**Tasks** → **Lists and tags** (also under **Settings**) shows the lists with their open tasks. The arrows change their order. A list with tasks in it cannot be deleted: archive it instead. The tags in use are listed below; a tag exists while a task has it.
+
+**Settings** → **People** and **Titles** hold who tasks can be given to.
+
+## Settings
+
+An administrator changes the organisation's name and time zone, when a task with only a due date counts as due, how long before it to be reminded, and the role of each person. Others can read them.
 
 ## Problems
 
@@ -40,10 +73,10 @@ The choice is kept in this browser, for this folder. It is not a sign-in: whoeve
 
 ## Another folder
 
-**Settings** has **Close this folder**, which goes back to the start page.
+**Settings** has **Close this folder**, at the bottom, which goes back to the start page.
 
 ## Install it
 
 Served by `npm start`, the browser's address bar offers to install TABS as an app with its own icon; after the first visit it opens without the server.
 
-Tasks, lists, the board, the calendar and the alerts arrive with the next milestones.
+The board, the calendar and the alerts arrive with the next milestones.

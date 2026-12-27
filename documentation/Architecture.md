@@ -1,6 +1,6 @@
 # Architecture
 
-As built (M4, first row: the shell). The intended design is in [PLAN.md](../PLAN.md).
+As built (M4: the shell and the pages). The intended design is in [PLAN.md](../PLAN.md).
 
 A static page: HTML, CSS and classic scripts in the namespace `TABS`, no build step. A service worker (`sw.js`) keeps only the application's own files in a cache named `tabs-<fingerprint>` and drops only caches of that prefix, so that another application on the same address keeps its own.
 
@@ -16,7 +16,11 @@ A static page: HTML, CSS and classic scripts in the namespace `TABS`, no build s
 | `ui/folders.js` | no WABS folders |
 | `ui/forms.js` (M4) | `changes(form)`: the fields changed since the form was drawn |
 | `ui/errors.js` | a conflict may be overwritten only when it says `overwrite: true` (without it ContractMgr2 allows it); `blocked` with `changed` draws the page again, as `busy` does, and both keep what was typed; the links are to tasks, lists and people |
-| `ui/pages/shell-pages.js` | TABS's titles and texts; Today and Settings until their pages exist; at most 500 problems on the page |
+| `ui/pages/shell-pages.js` | TABS's titles and texts; at most 500 problems on the page |
+| `ui/table.js` (M4) | only `paginate` and `pager`; sorting and searching are `domain/tasks/filters.js` |
+| `ui/pages/people.js` (M4) | without the grid that edits cells; the last column counts the open tasks of a person |
+| `ui/pages/settings.js` (M4) | the organisation and time zone, the reminder defaults, the roles and the folder |
+| `app/css/tasks.css` (M4) | new: the pages of tasks, with the colours of `app.css` |
 | `toast.js` | a toast may hold one button (Undo), and then stays ten seconds |
 | `main.js` | the frame is ContractMgr2's. Added: `ctx.seen`, `fill`, `errors` and `now`; `ctx.done` with a button; "Put back what I typed"; questions before what is typed is lost; the count beside Today; the entry of the menu marked; the "working" sign, and boxes that wait their turn; the focus and quick add kept when a view is drawn again. An action that ends after the person left its view does not take them back. Left out: pictures, `shell.invoke`, `shell.settled` |
 | `sw.js` | TABS's files; only `tabs-` caches are deleted |
@@ -125,6 +129,8 @@ forms: { task: async function (ctx, values) {
 - **Quick add** has `data-keep` on its form: it is not something to lose, and it survives the view being drawn again. Empty it with `form.reset()` once the task is added.
 - **Give an `id` to what may have the focus** when the view is drawn again (the button that completes a task), so that the keyboard stays there.
 - **Today** must list what the menubar counts: overdue or due today, `taskStatus.concerns(…, 'mine')` (UI-0031).
+
+The pages: `task-lists.js` (Today, Upcoming, Overdue, Done, Tasks), `task-form.js` (a task, new, edit), `task-views.js` (what they share: dates, rows, the tick and Undo), `lists.js` (with tags), `people.js` (with titles) and `settings.js`. The form of a task has flat values (`check_text_<id>`, `rem_n_<id>`, …; a new row is `n_<number>`), so that a refused form keeps what was typed. What was not changed is given back to the service as it is stored (STO-0040).
 
 ## From the folder to the page
 

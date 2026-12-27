@@ -1,6 +1,5 @@
 /*
- * The views of the shell itself: a page that arrives in a later milestone, Today until its page exists, an address that
- * is no page, a page the role may not open, and the problems of the data folder (STO-0014). Pure: render(ctx) gives
+ * The views of the shell itself: a page that arrives in a later milestone, an address that is no page, a page the role may not open, and the problems of the data folder (STO-0014). Pure: render(ctx) gives
  * markup. From ContractMgr2's pages/shell-pages.js.
  */
 // @relation(STO-0014, scope=file)
@@ -15,8 +14,6 @@
   else {
     var pages = (root.TABS = root.TABS || {}).pages = root.TABS.pages || {};
     pages.placeholder = api.placeholder;
-    pages.today = api.today;
-    pages.settings = api.settings;
     pages.notfound = api.notfound;
     pages.problems = api.problems;
     pages.forbidden = api.forbidden;
@@ -44,28 +41,6 @@
     title: function (ctx) { return titleOf(ctx.route.name); },
     render: function (ctx) { return html`<div class="page-head"><h1>${titleOf(ctx.route.name)}</h1></div>
 ${later(ctx)}`; }
-  };
-
-  // What the folder holds, until the page of Today exists.
-  var today = {
-    title: function () { return titleOf('today'); },
-    render: function (ctx) {
-      var m = ctx.model;
-      return html`<div class="page-head"><h1>Today</h1></div>
-<p>${ctx.demo ? 'The example' : 'This folder'} holds ${plural(m.tasks.length, 'task', 'tasks')}, ${plural(m.lists.length, 'list', 'lists')} and ${plural(m.people.length, 'person', 'people')}.</p>
-${later(ctx)}`;
-    }
-  };
-
-  // The way to another folder, until the page of Settings exists.
-  // @relation(STO-0001, scope=function)
-  var settings = {
-    title: function () { return titleOf('settings'); },
-    render: function (ctx) {
-      return html`<div class="page-head"><h1>Settings</h1></div>
-<p>Data folder: <strong>${ctx.folderName}</strong> <button type="button" data-action="close-folder">${ctx.demo ? 'Leave the demonstration' : 'Close this folder'}</button></p>
-${later(ctx)}`;
-    }
   };
 
   var notfound = {
@@ -129,6 +104,6 @@ ${list.length > SHOWN ? html`<p>and ${list.length - SHOWN} more, shown when thes
     }
   };
 
-  return { TITLES: TITLES, SHOWN: SHOWN, titleOf: titleOf, placeholder: placeholder, today: today, settings: settings, notfound: notfound,
+  return { TITLES: TITLES, SHOWN: SHOWN, titleOf: titleOf, placeholder: placeholder, notfound: notfound,
     forbidden: forbidden, problems: problems, counts: counts, sorted: sorted };
 });
