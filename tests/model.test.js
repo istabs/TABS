@@ -191,3 +191,11 @@ test('the warnings across records are at most 100 for one file, with how many mo
   assert.deepEqual(of('tasks/items/1.toml')[100], { level: 'warning', file: 'tasks/items/1.toml', where: '', message: 'has 150 more warnings, not listed' });
   assert.equal(of('tasks/items/2.toml').length, 1);
 });
+
+// @relation(ALR-0006, scope=function)
+test('the hour of the reminders is kept as the file gives it too, so that a save writes no default', () => {
+  assert.equal(model({}).remind_at_given, null);
+  assert.equal(model({ 'tasks/tasks.toml': '' }).remind_at_given, null);
+  const m = model({ 'tasks/tasks.toml': 'remind_at = "08:00"\n' });
+  assert.deepEqual([m.remind_at_given, m.defaults.remind_at], ['08:00', '08:00']);
+});

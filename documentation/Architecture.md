@@ -1,6 +1,6 @@
 # Architecture
 
-As built (M1). The intended design is in [PLAN.md](../PLAN.md).
+As built (M3). The intended design is in [PLAN.md](../PLAN.md).
 
 A static page: HTML, CSS and classic scripts in the namespace `TABS`, no build step. A service worker (`sw.js`) keeps only the application's own files in a cache named `tabs-<fingerprint>` and drops only caches of that prefix, so that another application on the same address keeps its own.
 
@@ -22,6 +22,11 @@ A static page: HTML, CSS and classic scripts in the namespace `TABS`, no build s
 | `toml-io.js` | the schemas: `settings` and `people` as ContractMgr2's, `lists` and `task` new. Two field types added, `time` and `strs` (a list of texts, with a fixed set of values, a pattern or a maximum length); `money`, `ids`, `imap`, `rows`, maps of fixed keys and pictures left out. An `inline` table reports what is wrong inside it, and is then left out whole. The writer also refuses a choice, a list of texts or a number the reader would refuse. `roleOf` ignores the files of ContractMgr2 and an unknown file at the top; `copyOf` also looks inside `tasks/`; a file named literally `<id>.toml` is not taken for a task |
 | `toml-io.js` (Gate A) | a table that is absent reads as nothing (`repeat` is null), not as a table of empty fields; the writer refuses a property that is not a field; the browser's `.crswap` file is ignored; completions have a full order; Windows line endings are not part of a text; an id that looks like a day is not taken for one where it is a key; the writer refuses a moment that does not exist, a key that is not valid, an id used twice and what is not text; at most 100 errors and 100 warnings a file |
 | `model.js` (Gate A) | a reference into a file read only in part is not reported |
+| `services/common.js` | messages in English, no money; the checks of a day, a time, a whole number, a checkbox and a choice. A text (and a name) sent back exactly as it is stored is kept even when it breaks a rule: ContractMgr2 keeps it only when the browser changed it |
+| `services/settings.js` | only the fields given are changed; an empty change of roles is refused |
+| `services/people.js` | from the people and titles of `lookups.js`. The titles stay as they are when a person is saved; deleting also looks at tasks and roles, and is refused in a folder ContractMgr2 uses |
+| `repo.js` (M3) | a save is refused while its folder has a problem of its own (`Tasks` for `tasks`, a file named `tasks`) |
+| `model.js` (M3) | `remind_at_given`: the hour as the file gives it, so that a save of the lists does not write the default |
 | `repo.js` | walks `tasks/` and `tasks/items/`; a file where a folder should be is reported; no pictures; the lock is `tabs-save` |
 | `domain/days.js` | one formatter is kept for each time zone: the alerts of 5 000 tasks ask for the clock thousands of times (M2) |
 | `domain/names.js` | only `lower`, `upper`, `name_key`, `compare_icu` and `compare_lower_icu`; `domain/case-data.js` holds the two tables of `collation-data.js` they need |
@@ -49,10 +54,26 @@ Pure: they are given the model, the moment and the person, and change neither th
 
 A moment is always compared as UTC text to the second; a day is always that of the organisation's time zone.
 
+### What a person does (`app/js/services/`, M3)
+
+The only code that writes. Each function is `(repo, actor, …)`, with `actor = {person, role}`, and returns what was saved. A field that is not given stays as it is. A refusal throws and writes nothing: a `ServiceError`, whose `name` says the kind (`FormError` with the messages of each field, `Forbidden`, `NotFound`, `InUse` with the records in `blockers`, `Unreadable` with the files in `paths`, `ReadFailed`, `TaskError`, `SettingsError`), or a `RepoError` (`conflict`, `blocked`, `stale`, `write`…). The one exception to "writes nothing" is `partial`: a move on the board that renumbers neighbours writes the moved task first, and says which files were saved if the disk fails after it.
+
+| File | Functions |
+|---|---|
+| `tasks.js` | `save_task`, `quick_add`, `complete_task`, `undo_complete`, `reopen_task`, `check_item`, `move_task`, `move_to_day`, `delete_task` |
+| `lists.js` | `save_list`, `move_list`, `delete_list`, `save_defaults` |
+| `people.js` | `save_person`, `save_title`, `delete_person`, `delete_title` |
+| `settings.js` | `save_settings`, `set_roles` |
+
+- **What changed meanwhile.** A save that chooses a link to another record, and every delete, reads the folder again first. The file being changed is still compared with the text its form was drawn from, so a change made elsewhere is asked about, never lost.
+- **Files not understood.** A list or a person is not deleted while a file that may name them can't be read whole. A task is: a link to a task that is gone is only a warning.
+- **Undoing a completion** needs what `complete_task` or `move_task` returned in `undo`; the page keeps it, so it ends when the page closes, and it is refused once the task has changed.
+- **`next.skipped`** says how many dates of a repetition were passed over; `quick_add` returns `unknown`, what it did not understand. The pages must show both.
+
 ## From the folder to the page
 
 1. `storage.js` lists, reads and writes files: a chosen folder, a read-only list of files, or memory (the demonstration and the tests).
 2. `repo.js` reads every file TABS uses, keeps the text it read, and is the only way to write: it refuses a file changed elsewhere, one with an error, one too large, and a save built from an old model.
 3. `toml-io.js` turns a text into a record and back, by the schemas declared in it ([Data Format](Data%20Format.md)). What it does not understand it reports, and the file is blocked.
 4. `model.js` indexes the records, derives the other side of each relation and the tags, and checks the rules between fields and between records. It changes no record; each load, refresh or save builds a new model.
-5. The pages read `repo.model`; from M3 the services build new data and call `repo.save`.
+5. The pages read `repo.model`; the services build new data and call `repo.save`.

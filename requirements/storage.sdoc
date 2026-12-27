@@ -185,6 +185,35 @@ A file whose text was written is saved, even when its time can't be read right a
 <<<
 
 [REQUIREMENT]
+UID: STO-0021
+TITLE: A person with a role is kept
+STATEMENT: >>>
+The system shall refuse to delete a person who holds a role in the data folder, and shall
+say to change the role in Settings first. While settings.toml is not fully known, the
+deletion shall wait for it as for the files of STO-0022.
+<<<
+
+[REQUIREMENT]
+UID: STO-0022
+TITLE: Nothing is deleted while a file that may use it is not fully known
+STATEMENT: >>>
+The system shall refuse to delete a list or a person while a file that could refer to it (a
+task; for a person also settings.toml) is not fully known: not understood, read with a part
+left out, or held by another program for now. The refusal shall name those files and say
+what to do with each: fix or remove it, fix it, or try again in a moment. A file that is no
+record shall not hold a deletion back.
+<<<
+
+[REQUIREMENT]
+UID: STO-0023
+TITLE: A link to a file that cannot be read is kept when saving
+STATEMENT: >>>
+When a record is changed and one it links to cannot be checked, because the file that would
+hold it is not fully known, the system shall keep the stored link when the form sends none
+or sends it back. Any other id that cannot be checked shall be refused.
+<<<
+
+[REQUIREMENT]
 UID: STO-0024
 TITLE: Reading the folder again either succeeds or changes nothing
 STATEMENT: >>>
@@ -261,6 +290,16 @@ more shall be reported as a warning, as it is probably a copy.
 <<<
 
 [REQUIREMENT]
+UID: STO-0030
+TITLE: A deletion is decided on the folder as it is now
+STATEMENT: >>>
+Before it deletes a task, a list, a person or a title the system shall read again what
+changed in the data folder and decide on what it finds whether anything uses it. If the
+folder cannot be read again, or a change is saved meanwhile, the deletion shall write
+nothing.
+<<<
+
+[REQUIREMENT]
 UID: STO-0031
 TITLE: Who am I in a folder without roles, and a person without a role
 STATEMENT: >>>
@@ -271,6 +310,17 @@ without one, and the page with nobody chosen, shall read everything and see no c
 changes a record, as a viewer. While settings.toml cannot be fully read, the roles that were
 read apply and nobody becomes an administrator for want of roles: a person it gives no role
 reads only, and the pages say that settings.toml is the reason (STO-0041).
+<<<
+
+[REQUIREMENT]
+UID: STO-0032
+TITLE: Roles always keep an administrator
+STATEMENT: >>>
+Only an administrator shall change the name of the organisation, its time zone and the
+roles of the people. A change of roles that would leave at least one role given and no
+administrator shall be refused, with a message that says to give that role to someone
+first. Taking every role away is allowed (STO-0031). A role shall be given only to a person
+of the folder, and only as administrator, editor or viewer.
 <<<
 
 [REQUIREMENT]
@@ -343,4 +393,13 @@ say that the roles cannot be known while settings.toml has a problem, give that 
 lead to the problems of the folder, rather than blame the person's role. In a folder open
 for reading only, that page shall say that the browser cannot write a folder, whatever the
 role.
+<<<
+
+[REQUIREMENT]
+UID: STO-0042
+TITLE: Nothing is written where it would not be read again
+STATEMENT: >>>
+While the data folder has a problem of its own (a folder of the application written with
+other capitals, a file where a folder should be, or a folder where a file should be), the
+system shall refuse every save to a file that problem concerns, and say what to correct.
 <<<
