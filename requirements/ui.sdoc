@@ -1,0 +1,194 @@
+[DOCUMENT]
+TITLE: User interface
+
+[REQUIREMENT]
+UID: UI-0003
+TITLE: Confirmation messages as self-dismissing toasts
+STATEMENT: >>>
+The system shall show a message that confirms what the person has just done, or informs
+them, as a toast: a small notice over the page that disappears by itself after a few
+seconds, the longer the longer the message, that stays while the pointer is over it or it
+has the keyboard focus, and that can be dismissed with a click. A message that reports a
+refusal or an error shall not disappear by itself, because it has to be read and understood;
+it shall stay in the page until the next action. Where scripts do not run, every message
+shall remain in the page.
+<<<
+
+[REQUIREMENT]
+UID: UI-0005
+TITLE: Open a detail as a page or in a side panel
+STATEMENT: >>>
+The lists of tasks shall offer a switch with which the person chooses how the detail of a
+task opens: replacing the list with the task's page (the default), or in a panel at the
+right of the list. The choice is remembered by the browser; under 900 px the task opens as a
+page.
+<<<
+
+[REQUIREMENT]
+UID: UI-0006
+TITLE: Collapse and expand markers that are easy to see
+STATEMENT: >>>
+The marker that shows a collapsible section as closed or open shall come right after the
+section's title, be a slim chevron, pointing right when closed and down when open, in the
+accent colour, and not a text glyph.
+<<<
+
+[REQUIREMENT]
+UID: UI-0007
+TITLE: The row under the cursor is highlighted
+STATEMENT: >>>
+In the tables of the application the row under the mouse cursor shall be highlighted with a
+light tint of the accent colour, in the light and the dark theme.
+<<<
+
+[REQUIREMENT]
+UID: UI-0009
+TITLE: The leftmost cell of a row opens the record
+STATEMENT: >>>
+In the tables whose rows are records the person can open or edit, a click anywhere in the
+leftmost cell of a row shall open that record. Clicks with a modifier key or a button other
+than the first, on the link itself, or that end a text selection keep the browser's
+behaviour.
+<<<
+
+[REQUIREMENT]
+UID: UI-0010
+TITLE: Delete from the edit form
+STATEMENT: >>>
+The edit form of an existing record shall show, beside Save, a Delete button for
+administrators, which asks for confirmation before anything is deleted.
+<<<
+
+[REQUIREMENT]
+UID: UI-0013
+TITLE: Day, night or system theme, chosen by the person
+STATEMENT: >>>
+The system shall let a person choose, with a selector in the header of every page, between a
+light theme, a dark theme and the system theme, which follows the light/dark setting of the
+operating system and is the default. The choice shall be kept in the browser and applied
+before the page is painted, so that a page never shows in the wrong theme first; where the
+browser cannot keep it, or the kept value is not one of the three, the system theme applies.
+Every colour of the application shall follow the chosen theme, not only the system setting.
+<<<
+
+[REQUIREMENT]
+UID: UI-0014
+TITLE: Return to the exact view one came from
+STATEMENT: >>>
+When a link leads from a page to another page of the application, the system shall remember
+in the browser, for that tab, the address of the page left, with its filters, sort and page
+number, and the scroll position; the "back" link leads there and arrives at the same
+position. Remembered addresses must be routes of the application.
+<<<
+
+[REQUIREMENT]
+UID: UI-0015
+TITLE: Installable as an app, with its own icon
+STATEMENT: >>>
+The system shall be installable as an app on a computer or a phone: it shall publish a web
+app manifest (name, id, relative start address and scope, standalone display, theme colours,
+icons of 192 and 512 pixels, one of them maskable, and shortcuts to New task and Today) and,
+when served over HTTP or HTTPS, a service worker. The worker keeps only the application's
+own files, never anything of the data folder, and drops only caches of TABS.
+<<<
+
+[REQUIREMENT]
+UID: UI-0017
+TITLE: The menubar is always visible
+STATEMENT: >>>
+The menubar at the top of every page shall stay fixed at the top of the window while the
+page scrolls.
+<<<
+
+[REQUIREMENT]
+UID: UI-0019
+TITLE: Addresses that work when the page is opened from a file
+STATEMENT: >>>
+Every page shall have an address of its own after "#", with its query, so that it can be
+kept, reloaded and opened with the browser's Back and Forward, also when the application is
+opened from a file. An address that is no page of the application, or names a record with an
+id that is not one, shall show a "Not found" page.
+<<<
+
+[REQUIREMENT]
+UID: UI-0020
+TITLE: The menubar of the original
+STATEMENT: >>>
+Once a data folder is open, the menubar shall show the name TABS (leading to Today), the
+name of the folder, the entries Today, Upcoming, Tasks, Board, Calendar and Settings, the
+choice of theme and "Who am I?". Before a folder is open the page shall offer to choose one,
+to reopen the last one, to open one for reading only in a browser that cannot write it, and
+show the version.
+<<<
+
+[REQUIREMENT]
+UID: UI-0021
+TITLE: A refused form keeps what was typed and says why per field
+STATEMENT: >>>
+When a form is refused, the system shall show it again with what the person typed and, under
+each field that is wrong, its message. Any other refusal or failure shall be a message that
+stays in the page until the next action.
+<<<
+
+[REQUIREMENT]
+UID: UI-0022
+TITLE: Questions in a dialog that the keyboard can answer
+STATEMENT: >>>
+A question the application asks before it acts shall be a dialog over the page that keeps
+the keyboard inside it, answers Cancel to Escape, and gives the focus back to where it was.
+<<<
+
+[REQUIREMENT]
+UID: UI-0026
+TITLE: A view drawn again where it stands keeps what the person was looking at
+STATEMENT: >>>
+When the page draws the same view again without the person leaving it, the side panel shall
+stay open on the same item and what the person was looking at shall be kept.
+<<<
+
+[REQUIREMENT]
+UID: UI-0027
+TITLE: Every page uses the width of the window
+STATEMENT: >>>
+The content of every page shall run to the width of the window, less its margin. Forms keep
+their own width.
+<<<
+
+[REQUIREMENT]
+UID: UI-0028
+TITLE: The installed application updates when its files change
+STATEMENT: >>>
+When the application is served over HTTP or HTTPS, a change to any of its own files shall
+bring a new version to the browsers that opened it, installed or not, without clearing a
+cache by hand. The service worker shall carry a fingerprint of the files it keeps, so that
+it changes whenever one of them does, and the tests shall fail while the fingerprint is
+stale. The service worker and the files it keeps shall be fetched from the server, not from
+the browser's HTTP cache. The page shall ask the browser to look for a new version when it
+becomes visible again and every hour. When a new version takes over an open page that runs
+another one, the page shall show that a new version is ready, with a Reload button. On the
+start view, where nothing is open, the page reloads at once. Elsewhere it does not reload by
+itself, and before reloading it asks for confirmation when a form has changes that are not
+saved or in the demonstration. A page opened by double click (file://) has no service worker
+and always runs the files as they are.
+<<<
+
+[REQUIREMENT]
+UID: UI-0029
+TITLE: The application starts without waiting for the network
+STATEMENT: >>>
+The page shall ask for all its scripts at once and run them in the order they are listed,
+instead of asking for each one only after the previous one has arrived; the script that sets
+the theme runs first, before the page is drawn. When served over HTTP or HTTPS, once the
+service worker has the files of a version, the page shall start from that worker's cache
+without any request to the server, also when the network is slow or down, and the service
+worker shall answer only with files of its own version. The network is asked only for a file
+the cache does not have. A new version is then announced as UI-0028 says.
+<<<
+
+[REQUIREMENT]
+UID: UI-0030
+TITLE: The version is shown in the menubar
+STATEMENT: >>>
+The menubar shall show the version of the application in small text beside its name, on
+every page, also before a data folder is open.
+<<<

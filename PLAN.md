@@ -1,0 +1,182 @@
+# Plan — TABS, a Tasks application on ContractMgr2's architecture
+
+## Context
+
+`/Users/abs/Projects/TABS` is empty (only the workspace file). It is to hold a complete Tasks application, **TABS**, that:
+
+- has the **architecture of ContractMgr2**: a static page, no application server, no database, no build step; classic scripts under one namespace; records as TOML files in a folder the person chooses; `ui → services → repo → model / toml-io / storage`, `domain/*` pure;
+- follows the **development lifecycle of Tertulias2's CLAUDE.md**: never work on `main`, requirements in StrictDoc with `@relation` traceability, technical, installation, user, training and presentation documents, tests of border conditions, a UAT suite, SAST and DAST;
+- can be **installed as a PWA**, **syncs through a shared file system** as WABS and ContractMgr2 do, and **raises every alert a page without a server can raise**;
+- can **later be plugged into ContractMgr2** without being rewritten.
+
+Decisions taken with you while planning:
+
+| # | Topic | Decision |
+|---|---|---|
+| D1 | Sync | As WABS and ContractMgr2: the page reads and writes the folder, refuses to overwrite a change made elsewhere, reads again on focus. **No git code in TABS.** The folder may be a git clone or sit in OneDrive or Dropbox; TABS documents it and reports what such tools leave behind |
+| D2 | Closed-app alerts | **No push**, no sender of any kind. Only what the browser gives a page and its worker |
+| D3 | First version | Lists, tags, priority, start and due date with time, reminders, recurrence, checklist, notes, search; Today, Upcoming, Overdue, Done; **and** people with assignees and roles, links to records, a board, a calendar |
+| D4 | Language | English, texts in the code, no translation layer (ContractMgr2's D8), so the pages fit when plugged in |
+| D5 | Namespace | `TABS` (ContractMgr2 uses `CM`); the service worker's cache is `tabs-<BUILD>` and it deletes only caches named `tabs-…` (ContractMgr2's worker deletes every other cache on its origin: the two must not share an address until plugged in) |
+
+Found while exploring: no sibling project has Git sync or notifications, so alerts are new work; Tertulias2's own todos have no reminders, recurrence, tags or sub-items, so the task model is designed here.
+
+`../ContractMgr2` and `../Tertulias2` are **read-only references**. Nothing is written there.
+
+## Architecture
+
+### Rule: copy before writing
+
+ContractMgr2's generic files are copied and changed only in the namespace (`CM` → `TABS`), names and texts. Each copy and each deliberate change is recorded in `documentation/Architecture.md`.
+
+| | Files (from `../ContractMgr2`) |
+|---|---|
+| Copy, namespace only | `app/js/storage.js`, `util.js`, `repo.js`, `theme.js`, `toast.js`, `row-link.js`, `return-to-core.js`, `sw-register.js`, `version.js`, `build.js`; `app/js/ui/html.js`, `router.js` (new route table), `table.js`, `forms.js`, `errors.js`, `dialog.js`, `who.js`, `folders.js`, `detail-panel.js`; `app/js/domain/days.js`, `formats.js`, `names.js` (the parts the lists need), `journal-links.js`; `app/js/services/common.js`, `settings.js`, the people and titles of `lookups.js`; `app/js/ui/pages/shell-pages.js`, `settings.js`, `people.js`; `app/css/app.css`, `shell.css`, `toast.css`; `serve.js`, `sw.js`, `tools/stamp.js`, `bump.js`, `gen-example.js`, `tools/zap/baseline.yaml`; `uat/uat-checklist.html`; `vendor/smol-toml/`; `strictdoc_config.py`; `.github/workflows/pages.yml`; `LICENSE` and the documentation licence; and the tests of each (`storage`, `util`, `repo`, `toml-io`, `ui-*`, `serve`, `pwa`, `shell`, `docs`, `uat`, `theme`, `toast`) |
+| Copy and adapt | `app/js/toml-io.js` (reader and canonical writer kept; `SCHEMAS` replaced; two field types added: `time` `HH:MM` and `strs`, a list of short texts), `app/js/main.js` (the shell: menubar, alerts, a refresh timer), `index.html`, `manifest.webmanifest`, `scope-dnd.js` → the pattern of the board's and the calendar's drag and drop |
+| New | `model.js`, everything under `domain/tasks/`, `services/tasks.js`, `services/lists.js`, `services/alerts.js`, the task pages, `alerts.js` (DOM), the worker's alert handlers, `app/css/tasks.css`, icons, example data |
+
+### Data folder
+
+```
+<data folder>/
+  settings.toml            organisation, time_zone, [roles]       ContractMgr2's file, same schema (its [counters] kept as read)
+  people.toml              titles, people                         ContractMgr2's file, same schema
+  tasks/
+    tasks.toml             the lists (id, name, colour, position, archived) and the folder's alert defaults
+    items/<id>.toml        one task per file
+    calendar.ics           written only when asked (D2)
+```
+
+- Everything TABS adds is under `tasks/`: ContractMgr2 does not read unknown sub-folders, and reports an unknown `.toml` at the top. So a standalone TABS can already open a ContractMgr2 data folder, with its people and roles, and ContractMgr2 ignores the tasks until plugged in. TABS reads only these paths and ignores ContractMgr2's other files.
+- A task: `title` (required, 300), `notes` (plain text with `[[kind:key|label]]` links, never HTML: no sanitiser is needed), `list`, `tags`, `priority` (`none low medium high urgent`), `status` (`todo doing waiting done`), `start`, `due`, `due_time`, `assignee`, `position`, `links` (`kind:id`), `created_at`, `created_by`, `updated_at`, `done_at`, `done_by`, `archived`; `repeat` (every *n* days, weeks, months or years, weekdays, counted from the due date or from completion, until a day); and the arrays `checklist` (id, text, done), `reminders` (id, minutes before the due moment, or an instant), `completions` (at, by, due).
+- **Every action writes one file.** Completing a repeating task rolls it forward in place (new due date, checklist cleared, a line in `completions`) instead of creating a second file. Reordering on the board changes one task's `position`.
+- `schema = 1`; ids as ContractMgr2 (`util.newId`); days as `YYYY-MM-DD`, moments in the organisation's time zone; the canonical writer gives stable diffs.
+
+### Layers and new modules
+
+```
+ui/pages/tasks.js      list, detail, form, quick add, Today, Upcoming, Overdue, Done   (side panel: detail-panel.js)
+ui/pages/board.js      columns by status; drag, and a "Move to" control for the keyboard
+ui/pages/calendar.js   month and week; drag to another day
+ui/pages/lists.js      lists and tags          ui/pages/alerts.js   the alerts centre and this device's choices
+alerts.js (DOM)        permission, timers, system notifications, badge, title, snapshot for the worker
+services/tasks.js      save, complete, reopen, move, reorder, snooze-free deletes; lists.js; alerts.js (reads only)
+domain/tasks/          status.js (open, overdue, due today), recurrence.js, alerts-plan.js, quick-add.js,
+                       filters.js (search, sort, group), board.js, calendar.js, ics.js, links.js      all pure
+model.js               indexes, back-references, rules across records, as ContractMgr2's shape (person, settings, problems, blocked, timeZone) plus task and list
+```
+
+Routes (hash, as ContractMgr2): `#/` Today, `#/upcoming`, `#/overdue`, `#/tasks` (filters, sort, search and page in the address), `#/tasks/new`, `#/tasks/:id`, `#/tasks/:id/edit`, `#/board`, `#/calendar`, `#/done`, `#/lists…`, `#/people…`, `#/alerts`, `#/settings`, `#/problems`.
+
+### Alerts (D2): what is built, by where the app is
+
+| State of the app | What TABS does |
+|---|---|
+| Open and visible | a bell with a count in the menubar, the alerts centre, a toast when a reminder comes due, `(n)` in the tab title |
+| Open in the background, or installed and running | a system notification through the worker (`registration.showNotification`, one `tag` per task and moment, **Open** and **Snooze**), and the icon badge (`navigator.setAppBadge`: overdue plus due today) |
+| Closed, installed in Chrome or Edge | Periodic Background Sync: the worker reads a snapshot of the coming alerts that the page keeps in IndexedDB (titles and moments, never the folder) and shows what came due. The browser decides how often (hours, not minutes); the manual says so |
+| Closed, anywhere | a calendar file with alarms (`.ics`, events or todos, repetition as `RRULE`) to import or subscribe to: downloaded, or kept as `tasks/calendar.ics` when asked |
+| Opened by double click (`file://`) | in-page alerts only: there is no worker |
+
+`domain/tasks/alerts-plan.js` is the one place that decides which alerts exist: from the model, "now", the person of *Who am I?* (my tasks and unassigned ones) and this device's choices, it returns the alert moments. What was already shown and what was snoozed are kept per device (IndexedDB), never in the folder. The page plans a timer to the next moment and again on every change, on focus and each minute. The Content-Security-Policy is ContractMgr2's, unchanged (`connect-src 'self'`).
+
+### Shared folder and git (D1)
+
+- ContractMgr2's mechanism unchanged: conflict check on save (reload or overwrite), refresh on focus; added, a refresh each minute while the page is visible and idle, so alerts follow changes made elsewhere.
+- Reported in *Problems*, with what to do: a sync client's "conflicted copy" of a file (as ContractMgr2), and a file with git's merge markers (`<<<<<<<`), which is blocked and never written.
+- `documentation/Shared Folder and Git.md`: a shared drive, a sync client, a git clone (what to commit, a suggested `.gitattributes`, what a pull looks like to the page, how to resolve a merge by hand). No script runs git.
+
+### The seam for ContractMgr2
+
+Kept by rule and by tests, and written in `documentation/Plugging into ContractMgr2.md`:
+
+1. A page is ContractMgr2's object (`title`, `render`, `actions`, `forms`, `mount`) and receives its `ctx`; a service is `(repo, actor, values)`; storage has its interface.
+2. Task code reaches helpers only through the namespace object, so in ContractMgr2 a short script aliases `TABS.html = CM.html`… and registers `TABS.pages` in `CM.pages`; the feature files are copied unchanged.
+3. `settings.toml` and `people.toml` are declared exactly as ContractMgr2 declares them; the task schemas and the task rules of `model.js` are separate blocks that move into ContractMgr2's `toml-io.js` and `model.js`.
+4. `tests/contractmgr2-compat.test.js` runs when `../ContractMgr2` is present (skipped otherwise): the two shared schemas are equal, ContractMgr2's `toml-io.roleOf` ignores `tasks/…`, and TABS opens `../ContractMgr2/example` with no problem.
+
+## Lifecycle (written into `CLAUDE.md` in M0)
+
+`CLAUDE.md` merges ContractMgr2's architecture rules and commands with Tertulias2's rules:
+
+- **Git:** `git init`; the initial commit is the only one on `main`. One branch per change (`feat/ fix/ docs/ refactor/ chore/`), all tests green before each commit, `git merge --no-ff` when verified. No remote is created and nothing is pushed unless asked.
+- **With every change:** requirements in `requirements/*.sdoc` (UID `<AREA>-<NNNN>`, never reused; areas `STO TSK LST REC ALR BRD CAL PPL LNK SYN PWA UI SEC`), `// @relation(UID, scope=…)` in code and tests, tests of all border conditions (a bug fix starts with a failing test), the affected documents, and `uat/uat-web-data.js` (ids stable, append-only).
+- **Documents** in `documentation/`, indexed in its `README.md`: Architecture, Data Format, Installation, User Manual, Training, Presentation, Tasks, Alerts, Shared Folder and Git, Plugging into ContractMgr2; `tests/docs.test.js` checks UIDs, links and the index.
+- **SAST and DAST whenever plan mode is used** (so in this work), reported as Tertulias2 does in `documentation/security/sast-report-<date>-<topic>.md` and `dast-report-…`: tools, scope, what was checked by UID, what stays open, and plainly what was not run.
+  - SAST: `tests/sast.test.js` (no `innerHTML`, `insertAdjacentHTML`, `eval`, `new Function`, `document.write` or inline handler outside `ui/html.js`; the exact CSP), `node --check` of every script, and a security review by a separate agent given the changed files without conclusions (semgrep is not installed here; the report says so).
+  - DAST: OWASP ZAP baseline (`/Applications/ZAP.app` is installed) against `NO_OPEN=1 node serve.js <free port>` with the copied plan, plus `tests/serve.test.js` (methods, Host header, traversal).
+- **Commands:** `npm start` (port **8438**, so its folders and worker never share ContractMgr2's address), `npm test`, `npm run stamp`, `npm run bump`, `npm run gen-example`, `npm run smoke`, `strictdoc export . --output-dir <outside>`.
+
+## Milestones
+
+Each is one branch, merged when its tests are green; requirements, code, tests, documents and UAT move together.
+
+| | Content | Done when |
+|---|---|---|
+| **M0** Skeleton | `git init`, `CLAUDE.md`, `PLAN.md` (this plan), `package.json`, the copied kernel and its tests, `index.html` with the CSP, `sw.js` and manifest (`id`, shortcuts *New task* and *Today*), icons from `tools/gen-icons.js` (Node's zlib, no dependency), document and requirement skeletons | `npm test` green; `npm start` shows the start page; installable |
+| **M1** Format, model, repository | `SCHEMAS`, the two field types, `model.js`, `example/` (every field and relation), `Data Format.md` kept equal to the schemas by a test | round trip of every file; hostile and broken files reported, never written |
+| **M2** Domain | recurrence, status, alert plan, quick add (`Call the supplier !high #legal @abs ^work due:2027-01-05 14:00`), filters and sorts, board, calendar grid, `.ics`, links | border tests: month ends, leap days, change of clock in the time zone, zero, one, many, maximum and over, duplicates by case and space |
+| **M3** Services | tasks, lists, people, titles, settings, roles; each role; a failed write; a change made elsewhere | every refusal has a test |
+| **M4** Shell and task pages | start page, menubar with counts, *Who am I?*, Today, Upcoming, Overdue, Done, the list with filters and side panel, detail, form, quick add, lists, tags, people, settings, problems | drawn in Node for no, one and many records, each role, read only, refused form, hostile values |
+| **M5** Board and calendar | drag and keyboard moves; month and week | the same, plus `npm run smoke` |
+| **M6** Alerts and PWA | `alerts.js`, the alerts centre, notifications, badge, timers, snapshot, the worker's `notificationclick` and `periodicsync`, `.ics` export | worker and planner tested in a VM as `pwa.test.js` does; in Chrome, a reminder set two minutes ahead is shown with the page hidden |
+| **M7** Shared folder and seam | the minute refresh, merge markers and conflicted copies in *Problems*, the two documents, the compatibility test | TABS opens ContractMgr2's example folder; ContractMgr2 opens a folder with `tasks/` with no problem |
+| **M8** Hardening and release | SAST and DAST with their reports, fixes, User Manual, Training (modules with exercises on the example), Presentation, Installation, the full UAT suite, version 1.0.0 | every requirement has code and a test in StrictDoc's traceability; reports written; UAT ids checked by `tests/uat.test.js` |
+
+## Models and effort
+
+As ContractMgr2's `plan_models.md`, with today's models. Copied into `plan_models.md` in M0; `CLAUDE.md` gains WABS's rule that every plan ends with this table.
+
+| Milestone | Model | Effort |
+|---|---|---|
+| M0 Skeleton: the copied kernel and its tests | Sonnet 5.6 | medium |
+| M1 Format, model, repository | Opus 5.6 | high |
+| Gate A: review of the data format, before anything is built on it | Fable 5.2 | high |
+| M2 Domain: recurrence, time zones, the alert plan, `.ics` | Opus 5.6 | high |
+| M2 Domain: quick add, filters and sorts, board order, calendar grid | Sonnet 5.6 | medium |
+| M3 Services | Opus 5.6 | high |
+| Gate B: review of the write side | Fable 5.2 | high |
+| M4 Shell | Opus 5.6 | medium |
+| M4 Task, list, people and settings pages | Sonnet 5.6 | medium |
+| M5 Board and calendar | Opus 5.6 | medium |
+| M6 Alerts and PWA: planner wiring, timers, the worker | Opus 5.6 | high |
+| M7 Shared folder and the seam for ContractMgr2 | Sonnet 5.6 | medium |
+| M8 Security review and audit (SAST, DAST, traceability) | Fable 5.2 | high |
+| M8 Fixes from the audit | Opus 5.6 | medium |
+| M8 User Manual, Training, Presentation, Installation, UAT | Sonnet 5.6 | medium |
+
+- Opus 5.6 is the default. It is at high effort where a mistake would be silent or hard to undo: the file format, dates across time zones and repetition, writes without transactions, and alerts (a reminder that never fires shows no error).
+- Sonnet 5.6 takes the work whose criteria are objective: copies checked by the original's tests, and pages that follow the pattern of "How a page is built".
+- Fable 5.2 is only for the two review gates and the final audit, where finding the problem is the hard part.
+- Escalation: a milestone that fails its criteria twice is repeated one model up before effort is raised. xhigh is for diagnosing a failure; max is not used.
+- Haiku 5.5 leads no milestone; it suits sub-agents that search ContractMgr2 for the file to copy.
+- Parallel work in separate worktrees: the two halves of M2; the pages of M4 with M5 once the shell is merged.
+
+## How it is executed: one milestone at a time
+
+- Auto mode applies **inside one milestone only**. At its end I stop: I report what was done and verified, name the next milestone with its model and effort, and wait. Nothing of the next one is started until you say so.
+- **Approving this plan starts nothing.** Switch first (`/model`, `/effort`: Sonnet 5.6, medium for M0), then say "start M0".
+- Where a milestone has two rows in the table (M2, M4, M8), and at Gates A and B, I also stop between them, so you can switch.
+- A new session finds its place in `PLAN.md`: each milestone records there its state, its branch and what is left open. `CLAUDE.md` carries these rules.
+
+## State
+
+| Milestone | State | Branch | Left open |
+|---|---|---|---|
+| M0 | done, waiting for M1 | `feat/m0-skeleton` | UAT WEB-STO-001 to WEB-UI-003 to be walked by hand |
+| M1 to M8 | not started | | |
+
+## Verification
+
+1. `npm test` (Node's runner, no dependency) after every change; `tests/pwa.test.js` fails on a stale fingerprint, `tests/shell.test.js` on a script missing from `index.html` or `sw.js`, `tests/docs.test.js` on an unknown UID or a broken link.
+2. `npm run smoke` (new, from the Chrome-driving code of `../ContractMgr2/tools/visual/run.js`): headless Chrome opens `?demo`, visits every route in light and dark, creates, completes and moves a task, and fails on a console error or a CSP refusal.
+3. By hand in Chrome against `npm start`: choose an empty folder, add tasks, edit a task's file in a text editor and see the conflict question; install the app; allow notifications and see a reminder with the window hidden; import the `.ics` into Calendar.
+4. `strictdoc export . --output-dir <outside the project>`: no requirement without a relation.
+5. ZAP baseline and the separate security review, written into the two reports.
+6. With `../ContractMgr2` present: the compatibility test, and ContractMgr2's own `npm test` still green there, untouched.
+
+## Limits, said plainly in the manual
+
+- Editing needs a browser that can write a folder (Chrome or Edge on a computer); others open it read only, as ContractMgr2.
+- With the app closed there is no alert on an iPhone, and on Chrome or Edge only when the browser grants a periodic check; the calendar file is the dependable way.
+- Roles decide what the pages show; they do not protect the files.

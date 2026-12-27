@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- @relation(SEC-0001, scope=file): no inline script, no eval. `file:` lets the page open by double click. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; style-src-attr 'unsafe-inline'; img-src 'self' blob: file:; connect-src 'self'; manifest-src 'self' file:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TABS</title>
+<link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/icons/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<meta name="theme-color" content="#2f5fd0">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TABS">
+<!-- the chevron of a fold and the row under the cursor are app.css's rules: @relation(UI-0006, scope=line)
+     @relation(UI-0007, scope=line) -->
+<link rel="stylesheet" href="app/css/app.css">
+<link rel="stylesheet" href="app/css/toast.css">
+<link rel="stylesheet" href="app/css/shell.css">
+<script src="app/js/theme.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#/">TABS</a>
+  <span class="version" id="version" title="Version"></span><!-- @relation(UI-0030, scope=line) -->
+  <span class="tenant" id="tenant" hidden></span>
+  <!-- @relation(UI-0020, scope=line) -->
+  <nav class="main-nav" id="main-nav" hidden>
+    <a href="#/">Today</a>
+    <a href="#/upcoming">Upcoming</a>
+    <a href="#/tasks">Tasks</a>
+    <a href="#/board">Board</a>
+    <a href="#/calendar">Calendar</a>
+    <a href="#/settings">Settings</a>
+  </nav>
+  <span class="spacer"></span>
+  <a class="problems-link" id="problems-link" href="#/problems" hidden></a>
+  <select class="theme-select" data-theme-select aria-label="Theme" title="Theme: follow the system, always light or always dark">
+    <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
+  </select>
+  <span class="who" id="who" hidden></span>
+</header>
+<main>
+  <div id="update"></div>
+  <div id="banner"></div>
+  <div id="messages"></div>
+  <div id="view"><p class="muted">Loading…</p></div>
+</main>
+
+<!-- `defer`: fetched all at once, run in this order once the page is read (UI-0029). theme.js, in the head, is not
+     deferred. -->
+<script src="app/js/version.js" defer></script>
+<script src="app/js/build.js" defer></script>
+<script src="app/js/util.js" defer></script>
+<script src="app/js/return-to-core.js" defer></script>
+<script src="app/js/domain/days.js" defer></script>
+<script src="app/js/storage.js" defer></script>
+<script src="app/js/toast.js" defer></script>
+<script src="app/js/row-link.js" defer></script>
+<script src="app/js/ui/html.js" defer></script>
+<script src="app/js/ui/router.js" defer></script>
+<script src="app/js/ui/who.js" defer></script>
+<script src="app/js/ui/forms.js" defer></script>
+<script src="app/js/ui/dialog.js" defer></script>
+<script src="app/js/ui/detail-panel.js" defer></script>
+<script src="app/js/ui/folders.js" defer></script>
+<script src="app/js/main.js" defer></script>
+<script src="app/js/sw-register.js" defer></script>
+</body>
+</html>
