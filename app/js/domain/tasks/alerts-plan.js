@@ -195,6 +195,17 @@
     return out;
   }
 
+  // The state while a restricted folder is away: what is missing may be of it, so nothing is known to be missing, and the
+  // 30 days begin again once every folder is back. A mark left from before would by then be 30 days old for a task that
+  // was here all along.
+  // @relation(ALR-0004, scope=function)
+  function unsure(state) {
+    if (!Object.keys(state.missing).length) return state;
+    var out = copy(state);
+    out.missing = {};
+    return out;
+  }
+
   // The state once the restricted folders `keys` are attached: from `now` on, for one not attached before.
   // @relation(ALR-0015, scope=function)
   function attached(state, keys, now) {
@@ -219,5 +230,5 @@
   // @relation(ALR-0008, scope=function)
   function dueText(a) { return a.due ? 'Due ' + D.plain(a.due) + (a.due_time ? ', ' + a.due_time : '') : 'Reminder'; }
 
-  return { plan: plan, ofPerson: ofPerson, check: check, waiting: waiting, coming: coming, dismissedAt: dismissedAt, dismiss: dismiss, dueText: dueText, momentOf: momentOf, newState: newState, shown: shown, snooze: snooze, attached: attached, prune: prune, counts: counts, remindersOf: remindersOf };
+  return { plan: plan, ofPerson: ofPerson, check: check, waiting: waiting, coming: coming, dismissedAt: dismissedAt, dismiss: dismiss, dueText: dueText, momentOf: momentOf, newState: newState, shown: shown, snooze: snooze, attached: attached, prune: prune, unsure: unsure, counts: counts, remindersOf: remindersOf };
 });

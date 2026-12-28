@@ -33,7 +33,7 @@ function open(ws, hash, opts = {}) {
     return {
       repo: ws, model: m, route, actor, can: W.permissions(actor, false), readOnly: false, demo: false, folderName: 'data', folderKey: 'f',
       folders, canEdit: (r) => W.canEdit(m, actor, false, folders, r), panel: false, redraw: false, now: NOW, today: () => '2027-01-05', form: null,
-      fill: (n, s) => s, errors: () => ({}),
+      fill: (n, s) => (opts.typed ? (opts.partial ? Object.assign({}, s, opts.typed) : opts.typed) : s), errors: () => ({}),
       seen: (kind, id) => { const k = kind + ':' + (id || ''); if (Object.hasOwn(texts, k)) return texts[k]; assert.ok(drawing, 'not asked when drawn: ' + k); return (texts[k] = ws.seen(kind, id)); },
       shown: (kind, id) => ws.seen(kind, id, over),
       alerts: opts.alerts, href: R.href, withQuery: (c, keep) => R.withQuery(route, c, keep), back: (h) => h, backTo: (h) => h,
@@ -240,9 +240,114 @@ test('alerts: those of a restricted task are marked, waiting and coming', async 
   assert.equal((html.match(/class="badge folder"/g) || []).length, 2);
 });
 
-test('Problems: a field that one of the two does not have shows as a dash, and a long one is cut', async () => {
-  const b = base({ [T('x')]: task('X', 'list = "1"\nnotes = "' + 'n'.repeat(400) + '"\n') }), x = boardFolder({ [T('x')]: task('X', 'list = "b1"\ndue = 2027-01-08\n') });
+test('Problems: a field that one of the two does not have shows as a dash; a long one is whole, with where the two part', async () => {
+  const long = 'n'.repeat(400), b = base({ [T('x')]: task('X', 'list = "1"\nnotes = "' + long + ' of the base"\n') });
+  const x = boardFolder({ [T('x')]: task('X', 'list = "b1"\ndue = 2027-01-08\nnotes = "' + long + ' of the board"\n') });
   const html = open(await joined(b, x), '#/problems').html;
   assert.match(html, /<th scope="row">Due<\/th><td>2027-01-08<\/td><td>—<\/td>/);
-  assert.match(html, /n{300}…<\/td>/);
+  assert.match(html, /n{400} of the board<\/div>/); assert.match(html, /n{400} of the base<\/div>/);
+  assert.match(html, /<th scope="row">Notes[^<]*<span class="muted">The two part at character 410\.<\/span>/);
+  // one is the beginning of the other
+  const c = base({ [T('x')]: task('X', 'list = "1"\nnotes = "' + long + '"\n') }), y = boardFolder({ [T('x')]: task('X', 'list = "b1"\nnotes = "' + long + '+"\n') });
+  assert.match(open(await joined(c, y), '#/problems').html, /The two part at character 401\./);
+});
+
+// ---- the M9 audit (documentation/M9 Audit.md), by number
+
+const chosen = (html, name = 'list') => { // what the browser would send of a select: the choice marked, else the first
+  const sel = html.match(new RegExp('<select name="' + name + '"[\\s\\S]*?</select>'))[0];
+  return (sel.match(/<option value="([^"]*)" selected/) || sel.match(/<option value="([^"]*)"/))[1];
+};
+const typed = (more) => Object.assign({ title: 'Secret', list: 'in:board', status: 'todo', priority: 'none', assignee: '', notes: 'secret' }, more);
+
+// @relation(SEC-0008, scope=function)
+test('audit 1: a form drawn again keeps the folder typed when it can\'t be used now, and nothing goes to the base', async () => {
+  const states = {
+    gone: async () => { const w = await world(); w.x.down = Object.assign(new Error('gone'), { code: 'gone' }); await w.ws.refresh(); return w; },
+    'never read': async () => { const b = base(), x = boardFolder(); x.down = new Error('no'); return { b, x, ws: await joined(b, x) }; },
+    'read-only': () => world({ readOnly: true }),
+    detached: async () => { const w = await world(); await w.ws.detach('board'); return w; },
+    'a plain folder': async () => { const b = base(); return { b, ws: (await joined(b)).base }; }
+  };
+  for (const [state, make] of Object.entries(states)) for (const list of ['in:board', 'b1']) {
+    const { b, ws } = await make(), label = state + ' ' + list;
+    const view = open(ws, '#/tasks/new', { typed: typed({ list }) });
+    assert.equal(chosen(view.html), list, label);
+    assert.doesNotMatch(view.html, /Kept in the data folder|undefined/, label);
+    if (list === 'in:board' || (ws.model.folders.length > 0)) assert.match(view.html, /data-kept>[^<]*can't be (written|saved)|data-kept>[^<]*can&#39;t be (written|saved)|data-kept>That list/, label);
+    if (state === 'read-only') assert.match(view.html, /To be kept in the restricted folder “Board”/, label);
+    await view.send('task', typed({ list: chosen(view.html) }));
+    assert.ok(view.refused, label); assert.deepEqual(b.writes, [], label);
+    // a move with other changes
+    const edit = open(ws, '#/tasks/a/edit', { typed: typed({ list }) });
+    assert.equal(chosen(edit.html), list, label);
+    await edit.send('task', typed({ list: chosen(edit.html) }));
+    assert.ok(edit.refused, label); assert.deepEqual(b.writes, [], label);
+  }
+});
+
+// @relation(SEC-0008, scope=function)
+test('audit 1: the form of a new list keeps the folder typed too', async () => {
+  for (const make of [() => world({ readOnly: true }), async () => { const w = await world(); await w.ws.detach('board'); return w; }, async () => { const b = base(); return { b, ws: (await joined(b)).base }; }]) {
+    const { b, ws } = await make(), values = { name: 'Secret', colour: 'grey', folder: 'board' };
+    const view = open(ws, '#/lists/new', { typed: values });
+    assert.equal(chosen(view.html, 'folder'), 'board');
+    assert.doesNotMatch(view.html, /undefined/);
+    await view.send('list', values).catch((e) => { throw e; });
+    assert.ok(['NotFound', 'RepoError'].includes(view.refused.name), String(view.refused)); assert.deepEqual(b.writes, []);
+  }
+});
+
+test('audit 1: a form typed before the first folder was attached, or after the last one was detached, still means the data folder', async () => {
+  const { ws } = await world();
+  assert.equal(chosen(open(ws, '#/tasks/new', { typed: typed({ list: '' }) }).html), 'in:');
+  assert.equal(chosen(open(await joined(base()), '#/tasks/new', { typed: typed({ list: 'in:' }) }).html), '');
+});
+
+test('audit 4: a copy that is only partly understood is said, and is not removed', async () => {
+  const b = base({ [T('x')]: task('X', 'list = "1"\nsurprise = "only here"\n') }), x = boardFolder({ [T('x')]: task('X', 'list = "b1"\n') });
+  const ws = await joined(b, x), html = open(ws, '#/problems').html;
+  assert.doesNotMatch(html, /say the same|data-action="remove-copy"/);
+  assert.match(html, /not all of <code>tasks\/items\/x\.toml<\/code> is understood/i);
+  const p = open(ws, '#/problems');
+  await p.act('remove-copy', { 'data-id': 'x', 'data-folder': '', 'data-print': '' });
+  assert.ok(p.refused); assert.ok(b.text(T('x')));
+});
+
+test('audit 5: a task whose list is of another folder: its own folder is said, and a save without a change keeps all', async () => {
+  for (const readOnly of [false, true]) {
+    const b = base({ [T('q')]: task('Q', 'list = "b1"\n') }), x = boardFolder({ [T('z')]: task('Z', 'list = "1"\n') }), ws = await joined(b, x);
+    if (readOnly) { x.fail = () => Object.assign(new Error('no'), { name: 'NotAllowedError' }); await ws.save([{ kind: 'task', id: 'x', data: Object.assign({}, ws.model.task.get('x'), { title: 'n' }) }], {}).catch(() => {}); x.fail = null; }
+    for (const [id, words, list] of [['q', 'Kept in the data folder.', 'b1']].concat(readOnly ? [] : [['z', 'Kept in the restricted folder “Board”.', '1']])) {
+      const view = open(ws, '#/tasks/' + id + '/edit'), before = [b.text(T('q')), x.text(T('z'))];
+      assert.match(view.html, new RegExp(words)); assert.equal(chosen(view.html), list);
+      const own = view.html.match(id === 'q' ? /<optgroup label="Data folder">[\s\S]*?<\/optgroup>/ : /<optgroup label="Restricted: Board">[\s\S]*?<\/optgroup>/)[0];
+      assert.match(own, / selected>[^<]* \(of another folder\)</);
+      await view.send('task', Object.assign(forms.valuesOf(ws.model, ws.model.task.get(id)), { list: chosen(view.html) }));
+      assert.equal(view.refused, undefined); assert.deepEqual([b.text(T('q')), x.text(T('z'))], before);
+    }
+  }
+});
+
+test('audit 6: an address that asks for a list that is not offered starts with none', async () => {
+  const { ws } = await world();
+  for (const q of ['in:nope', 'nope', 'in:__proto__', '%3Cb%3E']) {
+    const html = open(ws, '#/tasks/new?list=' + q).html;
+    assert.equal(chosen(html), 'in:', q); assert.match(html, /Kept in the data folder\./, q); assert.doesNotMatch(html, /undefined/, q);
+  }
+  assert.equal(chosen(open(await joined(base()), '#/tasks/new?list=nope').html), '');
+});
+
+test('audit 7: Problems names the file that is not understood, also when it is that of the task shown', async () => {
+  const b = base({ [T('x')]: task('X') }), x = boardFolder({ [T('x')]: 'title = \n' });
+  const html = open(await joined(b, x), '#/problems').html;
+  assert.match(html, /<code>Board: tasks\/items\/x\.toml<\/code> is not understood/);
+  assert.doesNotMatch(html, /<code>tasks\/items\/x\.toml<\/code> is not understood/);
+});
+
+test('audit 27: no button to remove a copy while the folder of the task shown can\'t be read', async () => {
+  const b = base({ [T('x')]: task('X') }), x = boardFolder({ [T('x')]: task('X') }), ws = await joined(b, x);
+  assert.match(open(ws, '#/problems').html, /data-action="remove-copy"/);
+  x.down = new Error('no'); await ws.refresh();
+  assert.doesNotMatch(open(ws, '#/problems').html, /data-action="remove-copy"/);
 });

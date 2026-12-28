@@ -47,7 +47,7 @@
   // `visit` counts the views reached by navigation: an action that ends after the person left its view knows it.
   var shell = {
     repo: null, storage: null, folder: null, demo: false, readOnly: false, who: null, route: null, page: null, visit: 0, day: null,
-    reading: null, drawn: null, formState: null, refused: null, submitted: null, busy: false, idle: null, dirty: false, chosen: false, panel: null, remembered: null, title: 'TABS', waiting: 0, alertsShown: '', foldersShown: '', stale: false
+    reading: null, drawn: null, formState: null, refused: null, submitted: null, busy: false, idle: null, dirty: false, chosen: false, panel: null, remembered: null, title: 'TABS', waiting: 0, alertsShown: '', foldersShown: '', stale: false, apart: false, following: null
   };
   TABS.shell = shell; // for the console and the tests in a browser
 
@@ -128,7 +128,7 @@
   }
 
   var ALERTS = TABS.alerts.create({ root: window, now: function () { return shell.repo ? now() : new Date().toISOString(); }, say: say, open: openAlert,
-    changed: alertsChanged, minute: paintCounts });
+    changed: alertsChanged, minute: paintCounts, follow: followSoon });
 
   // @relation(STO-0007, scope=function)
   // @relation(STO-0034, scope=function)
@@ -232,6 +232,50 @@ Chrome or Edge.</p>`);
     rerender();
   }
 
+  // Another tab of this browser may have attached or detached a folder: what the browser remembers is read again at each
+  // look and before anything is written, and this tab does the same. Without it a tab left behind would keep for the
+  // worker the titles of a folder detached, and write in the base what names a list of a folder it does not know.
+  // Only called where nothing else reads or writes. A form being typed in stays: its save is checked as any other.
+  // `quiet`: an action is about to run, and the view is drawn after it.
+  // @relation(STO-0056, scope=function)
+  // @relation(SEC-0008, scope=function)
+  async function follow(quiet) {
+    var e = remembered(), was = shell.repo, now, gone, fresh, names = [];
+    if (!e || shell.apart || Date.now() < unanswered) return false;
+    try { now = await FOLDERS.attached(e.key); unanswered = 0; } catch (x) { unanswered = Date.now() + 60000; return false; } // it is not known: as it was
+    if (!now || shell.repo !== was || remembered() !== e) return false;
+    gone = folders().filter(function (f) { return !now.some(function (r) { return r.key === f.key; }); });
+    fresh = now.filter(function (r) { return !folders().some(function (f) { return f.key === r.key; }); });
+    if (!gone.length && !fresh.length) return false;
+    var ws = was;
+    if (!was.attach) {
+      ws = new TABS.workspace.Workspace(shell.storage);
+      try { await ws.load(); } catch (x) { return false; } // the reading that follows says it
+    }
+    for (var i = 0; i < gone.length; i++) { await ws.detach(gone[i].key); await ALERTS.forget(gone[i].key); names.push('“' + gone[i].label + '” was detached'); }
+    for (var j = 0; j < fresh.length; j++) names.push('“' + (await ws.attach(restrictedOf({ restricted: [fresh[j]] })[0])).label + '” was attached');
+    if (shell.repo !== was) return false; // another folder was opened meanwhile
+    e.restricted = now;
+    ws = ws.folders().length ? ws : ws.base;
+    if (quiet || shell.dirty || handling() || document.querySelector('dialog[open]')) {
+      offers.clear();
+      shell.repo = ws;
+      ALERTS.use(ws);
+      shell.stale = true; // drawn at a later look
+      paintFolders();
+    } else use(ws);
+    say('The restricted folder ' + names.join('; ') + ' in another tab.', 'info');
+    return true;
+  }
+  var unanswered = 0; // the browser's storage did not answer: not asked again before this moment
+  // The same from a look at the alerts, which may come at any time: when something is under way, that does it.
+  async function followSoon() {
+    if (!shell.repo || shell.busy || shell.reading || shell.following) return;
+    var done;
+    shell.following = new Promise(function (resolve) { done = resolve; });
+    try { await follow(); } finally { shell.following = null; done(); }
+  }
+
   // @relation(STO-0053, scope=function)
   async function attachFolder() {
     if (shell.busy || !mayAttach()) return;
@@ -248,6 +292,7 @@ Chrome or Edge.</p>`);
   // @relation(STO-0051, scope=function)
   // @relation(STO-0053, scope=function)
   async function attach(handle) {
+    await follow(true); // another tab may have attached this very folder
     var e = remembered(), name = '“' + TABS.workspace.labelFor(handle.name, []) + '”', was = shell.repo, at = await FOLDERS.place(e.handle, FOLDERS.restrictedOf(e), handle);
     if (at.what === 'base') { say(name + ' is the data folder that is open, so it can\'t be attached to itself.', 'error'); return; }
     if (at.what === 'attached') { say('That folder is already attached, as “' + at.name + '”.', 'error'); return; }
@@ -274,6 +319,7 @@ Chrome or Edge.</p>`);
     var entry = { key: key, name: handle.name, handle: handle, had: f.files > 0 }, add = function (list) { return list.concat(entry); };
     e.restricted = add(FOLDERS.restrictedOf(e));
     var kept = await FOLDERS.change(e.key, add);
+    if (!kept) shell.apart = true; // what the browser remembers is not what is attached here
     use(ws);
     say('Attached the restricted folder “' + f.label + '”' + (f.files ? '.' : ', which has no list and no task yet.') +
       (kept ? '' : ' This browser did not keep it: attach it again the next time.'), kept ? 'success' : 'warning');
@@ -287,10 +333,13 @@ Chrome or Edge.</p>`);
     if (!(await mayLose('detaching a folder')) || shell.repo !== repo) return;
     await exclusively(async function () {
       var e = remembered(), without = function (list) { return list.filter(function (r) { return r.key !== key; }); }, kept = true;
+      var forgot = await ALERTS.forget(key);
       await repo.detach(key);
       if (e) { e.restricted = without(FOLDERS.restrictedOf(e)); kept = await FOLDERS.change(e.key, without); }
+      if (!kept) shell.apart = true;
       use(repo.folders().length ? repo : repo.base); // without any, everything is as with one folder
-      say('Detached the restricted folder “' + f.label + '”.' + (kept ? '' : ' This browser could not note it, so it may be attached again when the data folder is opened.'), kept ? 'success' : 'warning');
+      say('Detached the restricted folder “' + f.label + '”.' + (kept ? '' : ' This browser could not note it, so it may be attached again when the data folder is opened.') +
+        (forgot ? '' : ' The titles of its coming reminders could not be taken from this browser yet: keep this page open for a few minutes, or a notification may still show them.'), kept && forgot ? 'success' : 'warning');
     });
   }
 
@@ -566,7 +615,7 @@ Chrome or Edge.</p>`);
   // Returns the service's result (true when it gives none), or false when it was refused.
   // @relation(STO-0006, scope=function)
   // @relation(UI-0003, scope=function)
-  function run(fn, opts, at) { return exclusively(function () { return attempt(fn, shell.repo, opts || {}, at); }); }
+  function run(fn, opts, at) { return exclusively(async function () { await follow(true); return attempt(fn, shell.repo, opts || {}, at); }); }
 
   // One thing at a time, after a reading under way.
   async function exclusively(fn) {
@@ -577,6 +626,7 @@ Chrome or Edge.</p>`);
     working(true);
     clearMessages();
     try {
+      if (shell.following) await shell.following;
       if (shell.reading) await shell.reading; // or the save would find the folder read again under it
       return await fn();
     } finally {
@@ -672,13 +722,15 @@ Chrome or Edge.</p>`);
   // @relation(STO-0035, scope=function)
   async function refreshNow() {
     if (!shell.repo || shell.reading || shell.busy || document.querySelector('dialog[open]')) return;
+    if (shell.following) { await shell.following; return await refreshNow(); }
     paintCounts(); // a due time, or midnight, may have passed
-    ALERTS.look();
     // a form being typed in keeps the page as it is: its save finds a change made elsewhere and asks
-    if (shell.dirty) return;
+    if (shell.dirty) { ALERTS.look(); return; }
     var repo = shell.repo, before = repo.model, done;
     shell.reading = new Promise(function (resolve) { done = resolve; });
     try {
+      ALERTS.look(); // it leaves to this reading what another tab attached or detached
+      if (await follow()) { repo = shell.repo; before = repo.model; }
       var out = await repo.refresh();
       if (shell.repo !== repo) return; // another folder was opened meanwhile
       if (out && out.folders) shell.stale = true; // a restricted folder went away or came back
@@ -812,7 +864,7 @@ ${TABS.storage.canPick
       return;
     }
     forget();
-    shell.repo = repo; shell.storage = storage; shell.folder = folderKey; shell.demo = !!(opts && opts.demo); shell.readOnly = !!storage.readOnly;
+    shell.repo = repo; shell.storage = storage; shell.folder = folderKey; shell.apart = false; shell.demo = !!(opts && opts.demo); shell.readOnly = !!storage.readOnly;
     try { shell.who = localStorage.getItem(W.key(folderKey)); } catch (e) { shell.who = null; }
     // the demonstration starts as someone who may change everything (STO-0005); the person can choose another
     if (shell.demo && !W.chosen(repo.model, shell.who)) shell.who = Object.keys(repo.model.settings.roles).filter(function (id) { return W.roleOf(repo.model, id) === 'admin'; })[0] || null;

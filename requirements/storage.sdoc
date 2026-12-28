@@ -505,7 +505,8 @@ that who can open them sees and changes all as one. The people, the settings, th
 the reminder defaults shall be those of the base. Each change shall be written in the folder
 of its record, a new task in that of its list, with every check a single folder has. The files
 of a restricted folder shall be named with the name of that folder, told apart from another of
-the same name, also when the two names differ only in what nobody sees. Without a restricted
+the same name, also when the two names differ only in what nobody sees, and from the data
+folder. Without a restricted
 folder nothing shall be different. What is asked of an object made from the joined folders is
 done by them, and known to them.
 <<<
@@ -516,7 +517,7 @@ TITLE: A restricted folder that cannot be used
 STATEMENT: >>>
 A restricted folder that cannot be read, or that has no file when it had some, shall be said
 to be unavailable, with the reason, and never be shown as empty; one the system itself left
-with no file is an empty folder, and stays open; the base and the other
+with no file, also by taking back a move, is an empty folder, and stays open; the base and the other
 folders shall go on as if it were not there, and it shall be tried again when the folders are
 read again. One lost after it was read shall keep showing what was read. Nothing shall be
 written in a folder that is unavailable. A folder in which a write was not allowed shall be
@@ -531,14 +532,17 @@ When the same task is in more than one folder, as a move that did not finish lea
 system shall show only the one of the restricted folder, even while its file cannot be read,
 report the other as a problem that names both files, and not write that other file as if it
 were the task. Of two restricted folders it shall show the one of the folder whose lists have
-the lowest id, or without lists the first by its name, so that every device shows the same
-one whatever the order its folders were attached in. A file that holds nothing is the task of
+the lowest id, or without lists the one whose tasks have the lowest ids (the first by its name
+only when the two hold the same tasks), so that every device shows the same one whatever the
+order its folders were attached in. A file that holds nothing is the task of
 nobody. The other copy shall be removed when asked, if the two say the same but for the
 list and the place on the board; else the refusal shall name the fields that differ, and it
-shall be removed only once the person was shown the two values of each of those fields and
-asked for it, and only while the two are still as shown. It shall
+shall be removed only once the person was shown the two values of each of those fields, whole,
+and asked for it, and only while the two are still as shown. It shall
 be removed only after the task itself was read again, at that moment, where it is kept, and
-found as it was. The task shall not be deleted while there are two. While nothing was read of the restricted folder
+found as it was. A copy whose file is not understood whole, or that tasks of its folder link to
+while the task is in a restricted folder, shall not be removed, and the reason said. The task shall
+not be deleted while there are two. While nothing was read of the restricted folder
 because it is unavailable, the copy in the base is shown and can be changed as any task.
 <<<
 
@@ -594,4 +598,16 @@ STATEMENT: >>>
 The demonstration opened with the address ?demo&restricted shall have a restricted folder
 attached, with example data of its own, in memory and with its dates moved as those of the
 rest.
+<<<
+
+[REQUIREMENT]
+UID: STO-0056
+TITLE: What another tab attached or detached
+STATEMENT: >>>
+When a restricted folder is attached to the data folder, or detached from it, in one tab of the
+browser, every other tab that has the data folder open shall do the same, and say so, at its next
+look at the folder or at the alerts, and in any case before it writes anything. A form being typed
+in shall stay as it is, and be checked when it is saved. While the browser does not say what is
+remembered, or could not keep what this tab did, the tab shall go on as it is. A list of folders
+that could not be read shall never be written over.
 <<<

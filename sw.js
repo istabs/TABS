@@ -9,7 +9,7 @@
  * BUILD is the fingerprint of those files (npm run stamp, tools/stamp.js; tests/pwa.test.js fails while it is stale):
  * a change to any file changes this file, so the browser installs the new worker, which replaces the old cache.
  * It also answers the buttons of a notification, and shows what came due when the browser wakes it while no page is open. */
-var BUILD = '24d5a9dd78a24ff6';
+var BUILD = '706f0c1cbdf4e5f0';
 var CACHE = 'tabs-' + BUILD;
 var FILES = [
   './',
@@ -189,7 +189,7 @@ async function openFrom(data) {
 async function snoozeFrom(data) {
   var V = TABS.alertsDevice, now = new Date(), until = new Date(now.getTime() + V.SNOOZE * 60000);
   var page = (await pagesFor(data)).first('here');
-  if (page) page.postMessage({ tabs: 'snooze', key: data.key });
+  if (page) page.postMessage({ tabs: 'snooze', key: data.key, alert: data.alert });
   else if (!data.demo) {
     await V.change(TABS.idb, data.folder, now, function (r) { return V.putOff(r, data.key, until, now); });
     await TABS.idb.update(V.SNAPSHOT, function (kept) { return V.withAlert(kept, data.folder, data.alert); });

@@ -319,3 +319,4 @@ figure.sp figcaption { font-weight: 600; margin-bottom: .3rem; }
 .badge.folder { color: var(--muted); }
 .copies-list > li { margin-bottom: 1rem; }
 .data.copies td { overflow-wrap: anywhere; }
+.data.copies .long { max-height: 16rem; overflow: auto; white-space: pre-wrap; }

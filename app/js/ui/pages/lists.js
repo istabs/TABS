@@ -92,7 +92,14 @@ ${tags.length ? html`<p>${H.join(tags.map(function (t) { return html`<a class="t
       ctx.seen('lists');
       writable(ctx).forEach(function (f) { ctx.seen('lists', f.key); });
       // @relation(UI-0039, scope=line)
-      if (writable(ctx).length) fields = [{ name: 'folder', label: 'Kept in', type: 'select', blank: 'Data folder', options: writable(ctx).map(function (f) { return { value: f.key, label: 'Restricted: ' + f.label }; }) }].concat(FIELDS);
+      var choices = writable(ctx).map(function (f) { return { value: f.key, label: 'Restricted: ' + f.label }; });
+      // the folder typed stays the choice when it can't be written any more: the browser would send the data folder
+      // @relation(SEC-0008, scope=line)
+      if (values.folder && !choices.some(function (o) { return o.value === values.folder; })) {
+        if (m.labels.has(values.folder)) ctx.seen('lists', values.folder);
+        choices.push({ value: values.folder, label: m.labels.has(values.folder) ? 'Restricted: ' + m.labels.get(values.folder) + ' (can\'t be written now)' : 'A restricted folder that is not open' });
+      }
+      if (choices.length) fields = [{ name: 'folder', label: 'Kept in', type: 'select', blank: 'Data folder', options: choices }].concat(FIELDS);
       if (!values.folder) values = Object.assign({ folder: '' }, values);
     }
     return html`<p><a data-back href="${ctx.href('lists:list')}">‹ Back</a></p><h1>${l ? 'Edit ' + l.name : 'New list'}</h1>
@@ -106,7 +113,8 @@ ${F.actions({ canDelete: !!l && ctx.can.admin, deleteMessage: 'Delete this list?
     var fields = { name: values.name, colour: values.colour, archived: !!values.archived };
     var folder = id ? folderKey(ctx.model, id) : values.folder || '';
     if (!id && folder) fields.folder = folder;
-    var saved = await ctx.run(function (repo) { return L.save_list(repo, ctx.actor, id, fields, ctx.seen('lists', folder)); },
+    // a folder that is no longer attached is refused by the service, whatever its file said
+    var saved = await ctx.run(function (repo) { return L.save_list(repo, ctx.actor, id, fields, !folder || repo.model.labels.has(folder) ? ctx.seen('lists', folder) : undefined); },
       { form: 'list', values: values, fields: F.names(FIELDS).concat(['folder']) });
     if (saved) ctx.done("Saved '" + saved.name + "'.", ctx.backTo(ctx.href('lists:list')));
   }

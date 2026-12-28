@@ -61,7 +61,7 @@ The reminders and the number on the icon are of the data folder and of the [rest
 
 - **Attached now:** its reminders come from that moment on. Those that had already passed are not shown.
 - **Not available:** its reminders do not show in the page, but nothing is forgotten. When it is back, what you had dismissed or put off is still so. With TABS closed, its reminders can still come, as they were when it was last read.
-- **Detached:** the titles of its coming reminders are removed from this browser at once, and its notifications close.
+- **Detached:** the titles of its coming reminders are removed from this browser at once, and its notifications close. If the browser could not remove them, TABS says so: keep the page open for a few minutes.
 - **Its calendar file is its own.** An editor chooses, beside **Save in that folder**, which folder the file is made for; it has the tasks of that folder only. **Download** has the tasks of every folder that is open: keep that file where only you can open it.
 - **A task that moves to another folder** is taken out of the calendar file of the folder it leaves. A calendar program that already read the file may keep it until it reads it again. It is not added to the calendar of the folder it goes to: save that one again.
 

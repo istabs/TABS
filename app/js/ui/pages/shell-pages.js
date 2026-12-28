@@ -12,7 +12,7 @@
   var node = typeof module === 'object' && module.exports;
   // services/tasks.js is asked for when the page is drawn: it is loaded after this file
   var api = factory(node ? require('../html.js') : root.TABS.html, node ? require('../router.js') : root.TABS.router, node ? require('../who.js') : root.TABS.who,
-    function () { return node ? require('../../services/tasks.js') : root.TABS.services.tasks; });
+    function () { return node ? require('../../services/tasks.js') : root.TABS.services.tasks; }, function () { return node ? require('../../model.js') : root.TABS.model; });
   if (node) module.exports = api;
   else {
     var pages = (root.TABS = root.TABS || {}).pages = root.TABS.pages || {};
@@ -21,7 +21,7 @@
     pages.problems = api.problems;
     pages.forbidden = api.forbidden;
   }
-})(typeof self !== 'undefined' ? self : globalThis, function (H, R, W, tasks) {
+})(typeof self !== 'undefined' ? self : globalThis, function (H, R, W, tasks, model) {
   'use strict';
 
   var html = H.html;
@@ -90,10 +90,14 @@ ${why === 'read-only' ? html`<p class="muted">This browser can't write a folder,
 
   var FIELD = { title: 'Title', notes: 'Notes', status: 'Status', priority: 'Priority', assignee: 'Assignee', start: 'Start', due: 'Due',
     due_time: 'Due time', repeat: 'Repeats', tags: 'Tags', links: 'Links', checklist: 'Checklist', reminders: 'Reminders', archived: 'Archived' };
-  var SAID = 300; // of one value
-  function said(v) {
-    var t = v === null || v === undefined || v === '' ? '—' : typeof v === 'string' ? v : JSON.stringify(v);
-    return t.length > SAID ? t.slice(0, SAID) + '…' : t;
+  var LONG = 300; // characters: a longer value scrolls in a box of its own (app.css), and where the two part is said
+  function said(v) { return v === null || v === undefined || v === '' ? '—' : typeof v === 'string' ? v : JSON.stringify(v); }
+  // One row: whole, whatever the length, for what is not shown is lost without a word.
+  function differs(d) {
+    var a = said(d.shown), b = said(d.other), long = a.length > LONG || b.length > LONG, i = 0;
+    while (i < a.length && a[i] === b[i]) i++;
+    var cell = function (t) { return long ? html`<td><div class="long" tabindex="0">${t}</div></td>` : html`<td>${t}</td>`; };
+    return html`<tr><th scope="row">${FIELD[d.field] || d.field}${long ? html` <span class="muted">The two part at character ${i + 1}.</span>` : ''}</th>${cell(a)}${cell(b)}</tr>`;
   }
 
   // Each task that is in two folders: what differs, and the button that removes the copy that is not shown.
@@ -107,12 +111,14 @@ ${why === 'read-only' ? html`<p class="muted">This browser can't write a folder,
       var t = m.task.get(id), own = (m.folderOf.task.get(id)) || '';
       list.forEach(function (x) {
         var c = t && tasks().compare_copy(m, id, x.folder);
-        var may = ctx.can.edit && (x.folder === '' || (ctx.folders || []).some(function (f) { return f.key === x.folder && f.state === 'open'; }));
+        var is = function (key, states) { return key === '' || (ctx.folders || []).some(function (f) { return f.key === key && states.indexOf(f.state) >= 0; }); };
+        var may = ctx.can.edit && is(x.folder, ['open']) && is(own, ['open', 'read-only']);
         out.push(html`<li><h3>${t ? t.title : id}</h3>
 <p>Shown: the task in ${name(own)}. Another copy of it is in ${name(x.folder)}, <code>${x.path}</code>.</p>
-${!c ? html`<p class="muted">That file is not understood: compare the two by hand.</p>`
+${!c ? html`<p class="muted"><code>${t ? x.path : model().pathOf(m, 'task', id)}</code> is not understood: compare the two by hand.</p>`
+    : !c.whole ? html`<p class="muted">Not all of <code>${x.path}</code> is understood, and what is not would be lost with it: compare the two by hand, or fix that file first.</p>`
     : html`${c.differs.length ? html`<table class="data copies"><thead><tr><th scope="col">Field</th><th scope="col">Shown, kept</th><th scope="col">In the other copy, to be removed</th></tr></thead>
-<tbody>${c.differs.map(function (d) { return html`<tr><th scope="row">${FIELD[d.field] || d.field}</th><td>${said(d.shown)}</td><td>${said(d.other)}</td></tr>`; })}</tbody></table>` : html`<p class="muted">The two say the same.</p>`}
+<tbody>${c.differs.map(differs)}</tbody></table>` : html`<p class="muted">The two say the same.</p>`}
 ${may ? html`<p><button type="button" class="danger" data-action="remove-copy" data-id="${id}" data-folder="${x.folder}" data-print="${c.print}" data-confirm="${c.differs.length
     ? 'Remove the copy that differs? What only it says is lost. The task shown stays.' : 'Remove the other copy? The task shown stays.'}">Remove the other copy</button></p>` : ''}`}</li>`);
       });

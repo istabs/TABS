@@ -234,8 +234,20 @@ test('without: the entries of one task go, folded or two of them, and the rest i
     assert.equal(C.without(all.replace(/\r\n/g, '\n'), 'a'), C.without(all, 'a').replace(/\r\n/g, '\n'));
   }
   const one = text([{ id: 'a', due: '2027-01-08' }]);
-  assert.equal(C.without(one.slice(0, one.indexOf('END:VEVENT')), 'a'), null, 'cut: not touched');
+  assert.throws(() => C.without(one.slice(0, one.indexOf('END:VEVENT')), 'a'), /cut short/, 'cut: not touched, and said (M9 audit, 12)');
   const both = text([{ id: 'a', due: '2027-01-08' }, { id: 'b', due: '2027-01-08' }]);
-  assert.equal(C.without(both.slice(0, both.lastIndexOf('END:VEVENT')), 'a'), null, 'cut in the entry of another task');
+  assert.throws(() => C.without(both.slice(0, both.lastIndexOf('END:VEVENT')), 'a'), /cut short/, 'cut in the entry of another task');
+  assert.equal(C.without(both.slice(0, both.lastIndexOf('END:VEVENT')), 'zz'), null, 'cut, and the task is not in it');
+  assert.throws(() => C.without(one.slice(0, one.indexOf('UID:') + 4), 'zz'), /cut short/, 'cut before it says whose the entry is');
   assert.equal(C.without('', 'a'), null);
+});
+
+// @relation(ALR-0014, scope=function)
+test('M9 audit 13: a task is taken out of a large calendar in one pass', () => {
+  const entry = (i) => 'BEGIN:VEVENT\r\nUID:t' + i + '@tabs\r\nSUMMARY:x\r\nEND:VEVENT\r\n';
+  let all = 'BEGIN:VCALENDAR\r\n'; for (let i = 0; i < 60000; i++) all += entry(i);
+  all += 'END:VCALENDAR\r\n';
+  const from = Date.now(), out = C.without(all, 't5');
+  assert.equal(out.length, all.length - entry(5).length);
+  assert.ok(Date.now() - from < 3000, 'took ' + (Date.now() - from) + ' ms');
 });

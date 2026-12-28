@@ -156,7 +156,16 @@ ${opts.canDelete ? html`<form id="record-delete-form" method="post" data-form="d
       if (el.type === 'checkbox') el.checked = v !== false;
       else if (el.type === 'radio') el.checked = el.value === v;
       else if (el.tagName === 'SELECT' && el.multiple) Array.prototype.forEach.call(el.options, function (o) { o.selected = list(v).indexOf(o.value) >= 0; });
-      else el.value = str(v);
+      else {
+        el.value = str(v);
+        // a choice that is no longer offered stays the choice: none at all would be sent as another (SEC-0008)
+        if (el.tagName === 'SELECT' && el.value !== str(v)) {
+          var o = el.ownerDocument.createElement('option');
+          o.value = str(v); o.textContent = str(v) + ' (not offered now)';
+          el.appendChild(o);
+          el.value = str(v);
+        }
+      }
     });
   }
   // A select whose markup selects nothing shows its first choice: that is what it was.

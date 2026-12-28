@@ -5,6 +5,7 @@
 // @relation(STO-0051, scope=file)
 // @relation(STO-0053, scope=file)
 // @relation(STO-0054, scope=file)
+// @relation(STO-0056, scope=file)
 // @relation(STO-0055, scope=file)
 // @relation(UI-0037, scope=file)
 // @relation(UI-0038, scope=file)
@@ -38,6 +39,7 @@ async function opened(b, kept = [], opts = {}) {
     allow: F.allow, newKey: () => 'n' + picked.length,
     reopen: async (e) => e,
     pickRestricted: async () => { const h = s.next; picked.push(h); if (!h) throw Object.assign(new Error('closed'), { name: 'AbortError' }); if (h instanceof Error) throw h; return h; },
+    attached: async (key) => { if (db.broken) throw new Error('no answer'); const e = (db.list || []).find((x) => x.key === key); return e ? F.restrictedOf(e) : null; },
     change: async (key, fn) => { if (!db.list) return false; db.list = db.list.map((e) => (e.key === key ? Object.assign({}, e, { restricted: fn(F.restrictedOf(e)) }) : e)); return true; }
   } }, opts));
   await s.click({ 'data-action': 'reopen-folder' });
@@ -360,4 +362,125 @@ test('?demo&restricted: the example with its restricted folder, which can be det
   s.answers.push(true); await s.click({ 'data-action': 'detach-folder', 'data-key': 'example' });
   assert.equal(repo().attach, undefined);
   assert.equal((await shell(texts(), { restricted })).w.TABS.shell.repo.attach, undefined);
+});
+
+// ---- another tab of the browser attaches and detaches (M9 audit, finding 2)
+
+const other = (h, key = 'o') => ({ key, name: h.name, handle: h, had: true });
+
+test('attached in another tab: joined here at the next look, and before anything is written', async () => {
+  for (const how of ['focus', 'minute', 'action']) {
+    const b = base(), one = board(), s = await opened(b);
+    s.w.TABS.shell.who = '1';
+    s.db.list[0].restricted = [other(handle(one))];
+    if (how !== 'action') { await s[how](); assert.deepEqual(s.titles(), ['A', 'X'], how); }
+    s.behaviour.action = async (ctx) => { await ctx.run((repo) => V.quick_add(repo, ctx.actor, 'Dismiss Ana ^Board')); };
+    await s.click({ 'data-action': 'act' });
+    assert.deepEqual(b.writes, [], how); assert.equal(one.writes.length, 1, how);
+    assert.deepEqual(s.w.TABS.shell.remembered.restricted.map((r) => r.key), ['o']);
+  }
+});
+
+// @relation(SEC-0006, scope=function)
+test('detached in another tab: gone here at the next look and before anything is written, with what was offered', async () => {
+  const b = base(), one = board(), two = hr(), s = await opened(b, [handle(one), handle(two)]);
+  s.db.list[0].restricted = s.db.list[0].restricted.slice(1);
+  await s.focus();
+  assert.deepEqual(s.titles(), ['A', 'Y']);
+  assert.match(s.messages().join(''), /Board.*another tab/);
+  s.db.list[0].restricted = [];
+  s.behaviour.action = async (ctx) => { await ctx.run((repo) => { s.ran = repo; }); };
+  await s.click({ 'data-action': 'act' });
+  assert.equal(s.ran.attach, undefined, 'a plain repository again'); assert.deepEqual(s.titles(), ['A']);
+  assert.deepEqual([b.writes, one.writes, two.writes], [[], [], []]);
+});
+
+test('a form being typed in stays when another tab detaches the folder; the browser\'s storage failing changes nothing', async () => {
+  const f = await opened(base(), [handle(board())]);
+  f.db.broken = true; f.db.list = [{ key: 'k', restricted: [] }]; await f.focus(); assert.deepEqual(f.titles(), ['A', 'X']);
+  const s = await opened(base(), [handle(board())]), drawn = s.pageCalls.length;
+  s.db.list = []; await s.focus(); assert.deepEqual(s.titles(), ['A', 'X'], 'the data folder itself is no longer remembered: nothing is known');
+  s.db.list = [{ key: 'k', name: 'data', restricted: [] }];
+  await s.input(formEl('f', { title: 'typed' }));
+  await s.focus();
+  assert.deepEqual(s.titles(), ['A']); assert.equal(s.w.TABS.shell.dirty, true); assert.equal(s.pageCalls.length, drawn);
+});
+
+test('attached here but not kept by the browser: it stays; the same folder is not attached a second time from another tab', async () => {
+  const s = await opened(base()), change = s.TABS.folders.change;
+  s.TABS.folders.change = async () => false;
+  await s.attach(handle(board())); await s.focus();
+  assert.deepEqual(s.titles(), ['A', 'X']);
+  s.TABS.folders.change = change;
+  const one = board(), t = await opened(base());
+  t.db.list[0].restricted = [other(handle(one))];
+  assert.match(await t.attach(handle(one)), /already attached/);
+  assert.equal(t.db.list[0].restricted.length, 1); assert.deepEqual(t.titles(), ['A', 'X']);
+});
+
+test('what another tab did is known before an action, which then runs over the view as it is; an offer of before is forgotten', async () => {
+  const one = board(), s = await opened(base(), [handle(one)]);
+  s.w.TABS.shell.who = '1';
+  let undone = 0;
+  s.behaviour.action = async (ctx) => { if (await ctx.run((repo) => V.complete_task(repo, ctx.actor, 'x'))) ctx.done('Done.', null, null, { label: 'Undo', run: () => { undone++; } }); };
+  await s.click({ 'data-action': 'act' });
+  const n = s.messages().join('').match(/data-offer="(\d+)"/)[1];
+  s.db.list[0].restricted = [];
+  const drawn = s.pageCalls.length; let during;
+  s.behaviour.action = async (ctx) => { await ctx.run(() => { during = s.pageCalls.length; }); };
+  await s.click({ 'data-action': 'act' });
+  assert.equal(during, drawn, 'not drawn under the form being sent');
+  await s.click({ 'data-action': 'offer', 'data-offer': n }); assert.equal(undone, 0);
+  await s.focus(); assert.ok(s.pageCalls.length > drawn, 'drawn at the next look');
+});
+
+test('detached here and not noted by the browser: it stays detached; opening the data folder again goes by the browser', async () => {
+  const s = await opened(base(), [handle(board())]), change = s.TABS.folders.change;
+  s.TABS.folders.change = async () => false;
+  s.answers.push(true); await s.press('detach-folder', 'r0'); await s.focus();
+  assert.deepEqual(s.titles(), ['A']);
+  s.TABS.folders.change = change;
+  s.w.TABS.shell.remembered = s.db.list[0];
+  await s.click({ 'data-action': 'reopen-folder' }); assert.deepEqual(s.titles(), ['A', 'X']);
+  s.db.list[0] = Object.assign({}, s.db.list[0], { restricted: [] }); await s.focus();
+  assert.deepEqual(s.titles(), ['A']);
+});
+
+test('the browser slow to say what is attached: a look, a reading and an action wait for it, and one that does not answer is not asked again at once', async () => {
+  for (const what of ['focus', 'action']) {
+    const s = await opened(base(), [handle(board())]), real = s.TABS.folders.attached;
+    let free, asked = 0;
+    s.TABS.folders.attached = async (k) => { asked++; await new Promise((r) => { free = r; }); return real(k); };
+    s.db.list[0].restricted = [];
+    const look = s.last().ctx.alerts.look(); await new Promise((r) => setTimeout(r, 5));
+    assert.equal(asked, 1);
+    let ran = null;
+    s.behaviour.action = async (ctx) => { await ctx.run((repo) => { ran = repo; }); };
+    const next = what === 'focus' ? s.focus() : s.click({ 'data-action': 'act' });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual([asked, ran], [1, null], 'one at a time');
+    s.TABS.folders.attached = real; free(); await look; await next;
+    assert.deepEqual(s.titles(), ['A'], what); if (what === 'action') assert.equal(ran.attach, undefined);
+  }
+  const s = await opened(base()); let asked = 0;
+  s.TABS.folders.attached = async () => { asked++; throw new Error('no answer'); };
+  await s.focus(); await s.focus(); assert.equal(asked, 1);
+});
+
+// @relation(SEC-0006, scope=function)
+test('detached, here or in another tab: its titles are taken from the browser at once; when they can\'t be, it is said', async () => {
+  const { fakeIndexedDB } = require('./fake-idb.js');
+  const kept = () => ({ folder: 'folder:k', alerts: [{ key: 'x@1', task: 'x', title: 'Secret', folder: 'r0', at: '2030-01-01T00:00:00Z' }] });
+  try {
+    for (const how of ['here', 'other', 'fails']) {
+      const db = fakeIndexedDB(); globalThis.indexedDB = db.indexedDB;
+      const s = await opened(base(), [handle(board())]);
+      db.data.set('alerts', kept());
+      if (how === 'fails') db.fail = 'write';
+      if (how === 'other') { s.db.list[0].restricted = []; await s.focus(); } else { s.answers.push(true); await s.press('detach-folder', 'r0'); }
+      const said = s.messages().join('');
+      assert.equal(db.data.get('alerts').alerts.length, how === 'fails' ? 1 : 0, how);
+      if (how === 'fails') assert.match(said, /msg warning.*could not be taken from this browser/); else assert.doesNotMatch(said, /could not be taken/);
+    }
+  } finally { delete globalThis.indexedDB; }
 });

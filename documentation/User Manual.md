@@ -155,7 +155,10 @@ Its tasks then show together with the others. Nothing in the data folder says th
 - **To put a task in it,** choose one of its lists, or its **No list**, in the task's form: the lists are under the folder each keeps the task in, and the form says **Kept in…** below them. TABS says who will be able to open the task and asks before moving it. What was once in the data folder stays in the old versions the share keeps.
 - **Adding a task in one line** says where it was kept. If `^list` is unknown, or names lists of two folders, nothing is added.
 - **A folder that can only be read** shows its tasks but nothing of them can be changed, and it is not offered for new ones.
-- **A task in two folders** (a move that did not finish) is listed in **Problems**, with what differs between the two copies. Look at it, then press **Remove the other copy**: the one shown stays.
+- **A task in two folders** (a move that did not finish) is listed in **Problems**, with what differs between the two copies. Look at it, then press **Remove the other copy**: the one shown stays. A long text is shown whole, with the place where the two part. The button is not there while one of the two can't be read or is not understood whole, and a copy that other tasks of its folder link to stays until those links are removed.
+- **Two tabs:** what you attach or detach in one tab is done in the others when you go to them, and before they save anything.
+- **A form whose folder went away** keeps the folder you chose and can't be saved until the folder is back or you choose another.
+- **A share that does not answer at all** (a network drive that hangs, without an error) holds the whole page until it answers. Disconnect it, or reconnect the network, and reload.
 - **When it can't be used,** a notice above every page says why: the browser has to be asked again, the drive is not connected, the folder was moved. Press **Try again**. Meanwhile the page does not show its reminders, and forgets nothing you did with them. If the folder was moved, detach it and attach it where it is now.
 - **When it has no file any more,** TABS does not take it for empty. Press **It is empty** only if you know that its tasks were deleted.
 - **Its reminders** come with the others, from when you attached it. Its calendar file is its own ([Alerts](Alerts.md#restricted-folders)).

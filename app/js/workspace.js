@@ -81,9 +81,10 @@
   // @relation(STO-0048, scope=function)
   function labelFor(name, others) {
     // composed, and without the marks nobody sees: two names that look the same are the same
-    var shown = String(name === null || name === undefined ? '' : name).normalize('NFC').replace(/[\u200b-\u200f\u061c\ufeff]/g, '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ');
+    var shown = String(name === null || name === undefined ? '' : name).normalize('NFC').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069\u2800\u115f\u1160\u3164\uffa0]/g, ' ').replace(/[\p{Default_Ignorable_Code_Point}\p{Cf}]/gu, '');
     var base = Array.from(U.collapse(shown)).slice(0, MAX_LABEL).join('').trim() || 'folder';
-    var taken = new Set(others.map(function (f) { return f.label.toLowerCase(); })), label = base, n = 2;
+    // nor of the base, which the pages call the data folder
+    var taken = new Set(['data folder'].concat(others.map(function (f) { return f.label.toLowerCase(); }))), label = base, n = 2;
     while (taken.has(label.toLowerCase())) label = base + ' (' + n++ + ')';
     return label;
   }
@@ -441,7 +442,8 @@
       if (extra.failed) extra.failed = named(extra.failed);
       if (code === 'gone') { code = 'unavailable'; f.failed = message = lossOf(e); f.emptied = wasEmptied(e); message += '. Nothing was saved.'; }
       // The browser can't say beforehand that a shared folder is only to be read: the first write refused tells it
-      if (e.cause && e.cause.name === 'NotAllowedError' && (code === 'write' || code === 'partial') && !/ could not be read to check it /.test(e.message)) f.refused = true;
+      // (which of the two names it gives depends on the browser and on the share)
+      if (e.cause && ['NotAllowedError', 'NoModificationAllowedError'].indexOf(e.cause.name) >= 0 && (code === 'write' || code === 'partial') && !/ could not be read to check it /.test(e.message)) f.refused = true;
       message = f.label + ': ' + message;
     }
     if (written.length) {
@@ -509,6 +511,7 @@
       there = await from.storage.read(path, IO.MAX_FILE);
       if (there) {
         await to.save([before ? { kind: 'task', id: c.id, data: before.parsed.data } : { kind: 'task', id: c.id, remove: true }]);
+        this._wrote(c.to); // left as it was, also with no file
       } else {
         // a folder that is no longer there reads as a file that is not (storage.js): only one that can still be listed,
         // and is not another, empty, put in its place, has lost the file

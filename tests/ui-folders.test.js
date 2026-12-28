@@ -4,6 +4,7 @@
 // @relation(STO-0033, scope=file)
 // @relation(STO-0053, scope=file)
 // @relation(STO-0054, scope=file)
+// @relation(STO-0056, scope=file)
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const F = require('../app/js/ui/folders.js');
@@ -103,4 +104,30 @@ test('kept with the base in one step, for that base only; reopening keeps what a
     db.fail = 'write';
     assert.equal(await F.change('k', add('c')), false, 'the browser refused');
   } finally { delete globalThis.indexedDB; }
+});
+
+// ---- the M9 audit: findings 2 and 21
+
+test('audit 21: a list of folders that can\'t be read is not written over', async () => {
+  const db = fakeIndexedDB(); globalThis.indexedDB = db.indexedDB;
+  const I = require('../app/js/idb.js'), get = I.get;
+  const handle = (name) => ({ name, isSameEntry: async (o) => o.name === name, requestPermission: async () => 'granted' });
+  // what the stand-in keeps is a copy, without functions: the list is put in as it is read
+  const list = () => [{ key: 'k', name: 'data', handle: handle('data'), restricted: [{ key: 'r', name: 'Board', handle: handle('Board') }] }, { key: 'other', name: 'other', handle: handle('other') }];
+  let fails = 0, written = [];
+  const put = I.put;
+  I.get = async () => { if (fails-- > 0) throw new Error('no answer'); return list(); };
+  I.put = async (k, v) => { written.push(v.map((e) => [e.key, (e.restricted || []).length])); };
+  globalThis.showDirectoryPicker = async () => handle('data');
+  try {
+    assert.equal((await F.pick()).key, 'k'); assert.deepEqual(written.pop(), [['k', 1], ['other', 0]]);
+    fails = 1; assert.equal((await F.pick()).key, 'k', 'asked once more'); assert.deepEqual(written.pop(), [['k', 1], ['other', 0]]);
+    fails = 9; assert.ok((await F.pick()).key); assert.deepEqual(written, []);
+    fails = 9; assert.equal((await F.reopen(list()[0])).restricted.length, 1); assert.deepEqual(written, []);
+    fails = 0; await F.reopen(list()[1]); assert.deepEqual(written.pop(), [['other', 0], ['k', 1]]);
+    // attached(): what is remembered now; null when it is not known
+    assert.deepEqual((await F.attached('k')).map((r) => r.key), ['r']); assert.deepEqual(await F.attached('other'), []);
+    assert.equal(await F.attached('nobody'), null);
+    fails = 9; await assert.rejects(F.attached('k'));
+  } finally { I.get = get; I.put = put; delete globalThis.showDirectoryPicker; }
 });

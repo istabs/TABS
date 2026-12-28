@@ -285,7 +285,9 @@ While a restricted folder is attached, the pages shall say beside a task of one,
 the board, the calendar, the alerts and its own page, which folder it is kept in, and shall let
 the person choose the tasks of one folder or of the data folder. The form of a task shall offer
 its lists under the folder each keeps it in, with a choice of no list for each, say where the
-task will be kept, and offer only folders that can be written. The lists
+task will be kept, and offer only folders that can be written. A form shown again with what was
+typed shall keep the folder chosen, and say that the task can't be saved there, when that folder
+can no longer be written; it shall never show or send another in its place. The lists
 shall be shown and ordered by folder, and a new one kept in the folder chosen. A task added from
 one line shall be said with its folder. Without restricted folders nothing of this shows.
 <<<
