@@ -123,6 +123,7 @@ Each is one branch, merged when its tests are green; requirements, code, tests, 
 | **M7** Shared folder and seam | the minute refresh, merge markers and conflicted copies in *Problems*, the two documents, the compatibility test | TABS opens ContractMgr2's example folder; ContractMgr2 opens a folder with `tasks/` with no problem |
 | **M8** Hardening and release | SAST and DAST with their reports, fixes, User Manual, Training (modules with exercises on the example), Presentation, Installation, the full UAT suite, version 1.0.0 | every requirement has code and a test in StrictDoc's traceability; reports written; UAT ids checked by `tests/uat.test.js` |
 | **M9** Restricted folders | lists in folders that only some people can open, in one joint view: [M9](#m9-restricted-folders-lists-that-only-some-people-can-open), in seven rows and Gate C | version 1.2.0; nothing restricted is ever written in the base folder |
+| **M10** The owner's decisions | what the audits of M8 and M9 left to decide: [M10](#m10-the-owners-decisions-on-the-open-findings-of-the-two-audits), in three rows | version 1.4.0; no finding of either audit is left "to decide" |
 
 ## Models and effort
 
@@ -190,6 +191,10 @@ As ContractMgr2's `plan_models.md`, with today's models. Copied into `plan_model
 | M9, row 6, second part (fixes from the audit) | done | `fix/m9-audit` | [What was done](documentation/M9%20Audit.md), by number: no high or medium finding is open; of the low ones, 19 (a share that does not answer) is the owner's to decide and 18 is fixed in part. New: STO-0056, a tab follows what another attached or detached. UAT WEB-STO-023 and WEB-STO-024 to be walked by hand, with those of rows 3 to 5; the error of a real read-only share (note 22) is still to be tried. **For row 7:** the manual and Alerts say what changed here; Installation, Training and Presentation say nothing yet of restricted folders |
 | M9, row 7 (documents, UAT, release 1.2.0) | done | `docs/m9-release` | Version 1.2.0. The documents say restricted folders; Training module 8; UAT WEB-SYN-006 and WEB-SYN-007. Left open: the acceptance tests of M9 are still to be walked by hand, first WEB-STO-012 and WEB-STO-015 (the permission question, a share that is read only) and WEB-SYN-006 (real shares); finding 19 of the audit is the owner's to decide. Pushed and published on 2026-12-28 |
 | TB (ContractMgr2's plan, "Tasks") | done | `feat/contractmgr2-links` | A stored link to a contract, tender, supplier or scope is what `taskLinks.target` says (LNK-0006); `#/tasks/new` takes `title` and `link` (TSK-0015); the plugging guide is up to date. No version bump: not published. WEB-LNK-003 to be walked by hand. |
+| M10, plan | done | `docs/m10-plan` | Nothing in the application was changed. The owner decided on 2026-12-28: TABS stays published where it is (M8 4); a hidden page reads the folder each minute (M8 11); a task added inside the lead time reminds at its due moment (M8 12); a restricted folder has 30 seconds to answer (M9 19); the workspace file leaves the repository and the example names an invented company (M8 34); the copyright holder is ABS, and the licence is published and shown in Settings (M8 35). The owner's uncommitted change in `TABS.code-workspace` is left alone |
+| M10, row 1 (alerts: findings 12 and 11) | not started | `fix/remind-inside-lead-time`, `feat/hidden-page-reads` | |
+| M10, row 2 (a restricted folder that does not answer: finding 19) | not started | `feat/folder-time-limit` | |
+| M10, row 3 (public repository, licence, documents, release 1.4.0: findings 34, 35 and 4) | not started | `chore/public-repository`, `feat/licence-notice`, `docs/m10-release`, `chore/bump-1.4.0` | The correction of ContractMgr's worker is made in that project, in another session |
 
 ## Verification
 
@@ -326,3 +331,115 @@ New requirements continue the areas STO, TSK, LST, LNK, ALR, UI and SEC with the
 | 7 Documents, UAT, release | Sonnet 5.6 | medium |
 
 Approving this plan only writes it into `PLAN.md`. Row 1 starts when you say so.
+
+## M10: the owner's decisions on the open findings of the two audits
+
+### Context
+
+TABS is at version 1.3.1: `main` equals `origin/main`, 833 tests pass, no branch is unmerged. What the audits of M8 and M9 left open were six questions that only the owner could answer. They were answered on 2026-12-28:
+
+| Finding | Question | Decision |
+|---|---|---|
+| M8 4 | Where TABS is published | It stays at `istabs.github.io/TABS/`. The applications of that account trust each other; ContractMgr's worker is corrected in its own project |
+| M8 11 | Reminders from a hidden page | A hidden page reads the folder each minute, as a visible one does |
+| M8 12 | A task added inside the lead time | When every reminder of a task falls before its creation, it reminds once, at the due moment |
+| M9 19 | A restricted share that does not answer | A limit of 30 seconds for each reading of a restricted folder; it becomes unavailable ("did not answer"), with **Try again** |
+| M8 34 | The workspace file and the path in `PLAN.md` | The file leaves the repository (the local copy stays); the path leaves line 5 of `PLAN.md`. History is not rewritten |
+| M8 34 | The real company named in the example | An invented name |
+| M8 35 | The copyright holder | ABS |
+| M8 35 | The licence on the published site | `LICENSE` is published, and Settings shows the licence and a link to the repository |
+
+The outcome: no finding of either audit is left "to decide", and version 1.4.0.
+
+### First step after approval
+
+Branch `docs/m10-plan`: this plan into `PLAN.md` (a section "M10" and its rows in State, which says the decisions), the rows below into `plan_models.md`. Nothing in the application changes. Merge with `--no-ff`.
+
+Auto mode covers one row; stop after each row, report, name the next with its model and effort, and wait.
+
+### Row 1: alerts (findings 12 and 11)
+
+Two branches, each with its requirement, code, tests, documents and UAT.
+
+#### `fix/remind-inside-lead-time` (finding 12)
+
+- [app/js/domain/tasks/alerts-plan.js](app/js/domain/tasks/alerts-plan.js), `plan` (line 68 drops a reminder whose moment is before `created_at`). New rule: when a task has reminders and **none** survives that test, and it has a due date, one alert at its due moment (`moment(t.due, clock, 0)`, the `due_at` already computed there), unless that moment is itself before `created_at`. A task of which one reminder survives is as today. The key stays `task@moment`, so it merges with a reminder of zero minutes.
+- Starts with a failing test in `tests/alerts-plan.test.js` (the case of the audit: "1 day before", added at 10:00, due tomorrow 09:00). Borders: no due date; no due time (the folder's `remind_at`); only fixed moments (`at`) in the past; one reminder before and one after creation; no `created_at`; `created_at` after the due moment (a clock that is ahead); the folder's default against the task's own reminders; default "none"; a repeating task; a task of a restricted folder (`folder` kept on the alert); two reminders that fall on the due moment.
+- `ALR-0003` is amended (the sentence "a reminder at a moment before the task was created none").
+- The calendar file needs no change: [app/js/domain/tasks/ics.js](app/js/domain/tasks/ics.js) writes every reminder and never had this rule. Confirm with a test that it stays so.
+- Documents: `documentation/Alerts.md`, `documentation/User Manual.md` (line 131), `documentation/Training.md` where it speaks of reminders. UAT: a new `WEB-ALR` case.
+
+#### `feat/hidden-page-reads` (finding 11)
+
+- [app/js/main.js](app/js/main.js), lines 772 to 778: the clock of each minute calls `refreshNow` also when the page is hidden. Everything that makes `refreshNow` stand aside stays (`shell.dirty`, `handling()`, an open dialog, a reading or an action under way).
+- To check while doing it: `refreshNow` says a toast when the folder changed or can't be read. On a hidden page that toast must not pile up minute after minute (the failure is already said once while it lasts; the "changed" one is to be said once when the page is seen again, or not at all).
+- Tests in `tests/main-shell.test.js` (it already has a stand-in `visibilityState`): hidden and nothing changed; hidden and a task completed elsewhere (no notification for it); hidden and a task added elsewhere (it notifies); hidden with a form not saved (no drawing, the save still asks); hidden while dragging; hidden and the folder gone (said once); two tabs, one hidden (the hidden one closes only what it knew, `tidy` as today); a restricted folder that changed.
+- `SYN-0001` is amended ("While the page is visible" goes); `ALR-0008` if its wording depends on it.
+- Limits to say plainly in `documentation/Alerts.md` ("How punctual it is") and the manual: what the page knows is up to a minute old; a browser slows the clocks of a hidden page and may freeze or discard a tab, which then reads nothing; with TABS closed the worker still reminds from what the device last noted.
+- Copy rule: ContractMgr2's `main.js` (line 873) has the same condition and no hidden reading, so there is nothing to copy; record the difference in `documentation/Architecture.md`.
+- UAT: a new `WEB-ALR` case (two computers or two browsers on one folder, the window hidden).
+
+### Row 2: a restricted folder that does not answer (finding 19)
+
+Branch `feat/folder-time-limit`.
+
+- [app/js/workspace.js](app/js/workspace.js), `readFolder` (line 185), which `_load`, `_refresh`, `_attach` and `retry` all use: the reading races a clock of 30 seconds (`opts.limit`, so that tests use a few milliseconds; the timer is cleared when the reading wins). When the clock wins: `f.failed = 'it did not answer in 30 seconds'`, and the folder is unavailable with the reason `failed`, which Settings and the bar already show with **Try again** ([app/js/main.js](app/js/main.js) line 203, [app/js/ui/pages/settings.js](app/js/ui/pages/settings.js) line 66). `messageOf` and `lossOf` gain the text.
+- **The reading that answers late is the hard part.** `Repo.refresh` builds its state aside and commits at the end ([app/js/repo.js](app/js/repo.js) line 252), and `Repo._serial` queues every call behind the one that hangs. So: the pending reading is kept (`f.waiting`); while it has not settled, `readFolder` starts no other on that repository and the folder stays unavailable; once it has settled, its outcome (read, or failed) is taken at the next reading of the folders, inside the workspace's own `_serial`, never at the moment it arrives. Writes into the folder are already refused while `f.failed` is set (lines 335 and 378). `retry` reads aside with a new `Repo`, so **Try again** does not wait behind the hung call.
+- The base has no limit: without it nothing can be shown. Writes have none either. Both are said in the manual.
+- Starts with a failing test in `tests/workspace.test.js`, with a storage whose promises never settle. Borders: hangs at load, at refresh, at attach, at retry; answers just before and just after the limit; answers late with success, late with failure; several refreshes while it hangs (one reading only); a save into it meanwhile (refused, nothing written); a save into the base meanwhile (works); a move into or out of it; two folders, one hangs; it hangs after it was read (the page keeps what was read); detach while it hangs (a late answer changes nothing); the folder's alerts (the worker keeps its last reminders, as for any unavailable folder). `tests/folders-random.test.js` gains a storage that sometimes hangs.
+- A new STO requirement (a restricted folder that does not answer); `STO-0049` refers to it.
+- Documents: `documentation/User Manual.md` (line 165, which today says to disconnect and reload), `documentation/Installation.md` (slow shares: a share that fetches its files when read may need **Try again**), `documentation/Architecture.md`, `documentation/M9 Audit.md` (19: fixed). UAT: a new `WEB-STO` case.
+
+### Row 3: the public repository, the licence, the documents and the release (findings 34, 35 and 4)
+
+#### `chore/public-repository` (34, and the holder of 35)
+
+- `git rm --cached TABS.code-workspace` and `*.code-workspace` in `.gitignore`. The owner's local file, with its uncommitted change, is not touched.
+- `PLAN.md` line 5: "The project folder" in place of `/Users/abs/Projects/TABS`. Search the tracked files once more for `/Users/`.
+- `example/tasks/items/1.toml`: "o contrato da Adobe" becomes an invented supplier; then `npm run gen-example` (it writes `app/js/example-data.js`) and `npm run stamp`. A test in `tests/audit-m8.test.js` that no tracked file has an absolute path of a person's computer.
+- The holder: "Copyright © 2026 ABS" in `README.md` beside the licences, in `documentation/README.md` for the documents (CC BY 4.0 asks for the name to credit), and `"author": "ABS"` in `package.json`. The text of `LICENSE` itself is not changed.
+
+#### `feat/licence-notice` (the rest of 35)
+
+- Published as `LICENSE.txt`, so that the hosting serves it as text: `.github/workflows/pages.yml` copies `LICENSE` to `_site/LICENSE.txt`, and [serve.js](serve.js) answers `/LICENSE.txt` with the same file (its `PUBLIC` set and `tests/pages-workflow.test.js`, which compares the two, change together; `tests/serve.test.js` for the new path and for what it must still refuse).
+- Not added to the worker's files: `tools/stamp.js` fingerprints files by name and there is no `LICENSE.txt` on disk. Check that `sw.js` passes the request on to the network, and say in the manual that the licence needs a connection.
+- [app/js/ui/pages/settings.js](app/js/ui/pages/settings.js), beside "Version" (line 109): the holder, "EUPL-1.2" linking to `LICENSE.txt`, and "Source" linking to `https://github.com/istabs/TABS`, built with `html` (`https:` is an accepted `href`), `target="_blank" rel="noopener noreferrer"`. Tests in `tests/ui-pages.test.js` for each role and for the folder open read only.
+- A new UI requirement. ContractMgr2 has no such notice to copy; record it in `documentation/Architecture.md`. Documents: `documentation/Installation.md` (what is published), `documentation/User Manual.md` (Settings). UAT: a new `WEB-UI` case.
+
+#### `docs/m10-release` (finding 4, the audits, the State)
+
+- `documentation/M8 Audit.md`: 4 decided (it stays, and why), 11 and 12 fixed, 34 and 35 done, in "What was done about it". `documentation/Plugging into ContractMgr2.md` and `documentation/Installation.md`: the applications of one address trust each other, and what ContractMgr's worker must change (delete only the caches with its own prefix). That correction is made in ContractMgr's project, in another session: nothing is written there from here.
+- `documentation/Presentation.md` and `documentation/Training.md` where they speak of what changed; `PLAN.md` State.
+- Then `chore/bump-1.4.0`: `npm run bump -- minor`.
+- Push only when asked.
+
+### Security reports
+
+Each row writes `documentation/security/sast-report-<date>-m10-<topic>.md` and `dast-report-…`, saying plainly what was not run. Known beforehand as not runnable in headless Chrome: a real hidden window with the browser's own slowing of clocks, a real share that hangs, the published site with `LICENSE.txt`.
+
+### Verification
+
+1. `npm test` before every commit; no red tree. `tests/docs.test.js` covers the new UIDs, `tests/pwa.test.js` the fingerprint after `npm run stamp`.
+2. `npm run smoke` at the end of each row: every route, light and dark, no console error and no refusal by the policy.
+3. `strictdoc export . --output-dir <outside the project>`: no requirement without a relation.
+4. By hand against `npm start`, at the end:
+   - a task added now, due tomorrow morning, with "1 day before": it shows under Coming, at its due moment;
+   - two browsers on one folder, one hidden: complete a task in the other, and the hidden one does not notify of it;
+   - Settings: the licence opens, the link to the repository opens in another tab;
+   - `git ls-files | grep code-workspace` gives nothing, and the local file is still there.
+5. With `../ContractMgr2` present: `tests/contractmgr2-compat.test.js` green; nothing written there.
+
+Not verifiable here: a share that really hangs (its acceptance case is walked by hand), and the published site until the owner asks for a push.
+
+### Models and effort
+
+| Phase | Model | Effort |
+|---|---|---|
+| M10 plan into `PLAN.md` and `plan_models.md` | Sonnet 5.6 | medium |
+| M10 row 1 Alerts: inside the lead time, the hidden page | Opus 5.6 | high |
+| M10 row 2 A restricted folder that does not answer | Opus 5.6 | high |
+| M10 row 3 Public repository, licence, documents, release 1.4.0 | Sonnet 5.6 | medium |
+
+Rows 1 and 2 are at high effort by the rule of `plan_models.md`: a reminder that never fires, or a late reading taken at the wrong moment, shows no error.
+
+Approving this plan only wrote it into `PLAN.md`. Row 1 starts when you say so.
