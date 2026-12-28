@@ -119,7 +119,7 @@ Each fix began with a test that failed. All are on the branch `fix/m9-audit`; th
 | 12, 13 | fixed | a cut file that may have the task is said; one pass (4 MB in about 0.1 s) |
 | 16, 17 | fixed | the folder stays open; refused, with the tasks that link to it |
 | 18 | in part | chosen: by the ids of the tasks each folder holds, the same on every device. Two folders without lists that hold exactly the same tasks still go by the name, which is each device's own |
-| 19 | **open, to decide** | nothing was changed: a time limit short enough to help would also call unavailable a slow share, or one that fetches its files when they are read. The User Manual says what to do |
+| 19 | fixed (M10 row 2) | the owner chose a limit of 30 seconds for each reading of a restricted folder (STO-0057). A share that is only slow, or that fetches its files when they are read, can be left out for a while: **Try again** gives it its time again |
 | 20 | fixed | the marks that show nothing are taken out before names are compared |
 | 21 | fixed | the list is asked for twice, and not written over when it is not known |
 | 22 | in part | `NoModificationAllowedError` marks the folder too. What Chrome gives for a real share is **still to be tried by hand** |

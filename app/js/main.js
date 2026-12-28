@@ -253,7 +253,7 @@ Chrome or Edge.</p>`);
       try { await ws.load(); } catch (x) { return false; } // the reading that follows says it
     }
     for (var i = 0; i < gone.length; i++) { await ws.detach(gone[i].key); await ALERTS.forget(gone[i].key); names.push('“' + gone[i].label + '” was detached'); }
-    for (var j = 0; j < fresh.length; j++) names.push('“' + (await ws.attach(restrictedOf({ restricted: [fresh[j]] })[0])).label + '” was attached');
+    (await ws.attachAll(restrictedOf({ restricted: fresh }))).forEach(function (f) { names.push('“' + f.label + '” was attached'); });
     if (shell.repo !== was) return false; // another folder was opened meanwhile
     e.restricted = now;
     ws = ws.folders().length ? ws : ws.base;
@@ -879,13 +879,18 @@ ${TABS.storage.canPick
   // @relation(STO-0001, scope=function)
   async function open(storage, folderKey, opts) {
     var restricted = (opts && opts.restricted) || [], repo = restricted.length ? new TABS.workspace.Workspace(storage) : new TABS.repo.Repo(storage);
+    // @relation(STO-0057, scope=line)
+    var slow = null, late = function () { say('Waiting for the restricted folders. One that does not answer in half a minute is left out for now.', 'info'); };
     try {
       await repo.load();
-      for (var i = 0; i < restricted.length; i++) await repo.attach(restricted[i]);
+      if (restricted.length) {
+        slow = setTimeout(late, 3000);
+        await repo.attachAll(restricted);
+      }
     } catch (e) {
       showStart(E.readFailed(e, storage.name, 'load').text); // a folder gone is said so, with Reopen and Choose (STO-0037)
       return;
-    }
+    } finally { clearTimeout(slow); }
     forget();
     shell.repo = repo; shell.storage = storage; shell.folder = folderKey; shell.apart = false; shell.demo = !!(opts && opts.demo); shell.readOnly = !!storage.readOnly;
     try { shell.who = localStorage.getItem(W.key(folderKey)); } catch (e) { shell.who = null; }

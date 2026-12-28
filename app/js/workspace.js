@@ -2,9 +2,11 @@
  * The base folder and the restricted folders of a person as one repository: what repo.js is for one folder, with the
  * same members, so that the services and the pages use either (M9). Without a restricted folder the shell uses a Repo.
  *
- *   new Workspace(storage, opts)    the base folder; opts as for Repo
+ *   new Workspace(storage, opts)    the base folder; opts as for Repo, and `limit`: milliseconds a restricted folder has
+ *                                   to answer when it is read (30 000)
  *   ws.attach({key, name, storage, had})   adds a restricted folder and reads it: its state, as in folders(). `had`: it
  *                                   held files when it was last used, so that finding none is a loss and not a new folder
+ *   ws.attachAll([folder])          the same for several, read at the same time: their states
  *   ws.detach(key)                  forgets a folder: nothing of it stays in the model
  *   ws.retry(key, {storage, empty}) reads again a folder that could not be used; `empty`: the person knows it is empty
  *   ws.folders()                    [{key, name, label, state, reason, message, files, shown, emptied}], in the order attached:
@@ -19,6 +21,11 @@
  * restricted folder that fails never makes a load or a refresh fail, and the base failing is what it was: the RepoError
  * of the base. A folder lost after it was read keeps what was read, as the base does (STO-0035).
  *
+ * A share can neither answer nor fail, and a call to it can't be taken back. A restricted folder is therefore read into
+ * a copy of its repository, which takes its place only once it was read, in a turn of the queue: what comes after the
+ * limit waits for the next reading, and never changes what a page was drawn from under it (STO-0057). The base has no
+ * limit, as without it there is nothing to show, and neither has a write, which may have been done.
+ *
  * ws.model is that of the files of every folder that can be used (model.js). A file of a restricted folder is named
  * "<label>: <path>" wherever a path is given or taken: model, problems, files, opts.hold, opts.seen, errors.
  *
@@ -29,6 +36,7 @@
 // @relation(STO-0048, scope=file)
 // @relation(STO-0049, scope=file)
 // @relation(STO-0051, scope=file)
+// @relation(STO-0057, scope=file)
 // @relation(SEC-0008, scope=file)
 (function (root, factory) {
   var node = typeof module === 'object' && module.exports;
@@ -41,13 +49,16 @@
 
   var MAX_LABEL = 60; // characters of a folder's name shown before each of its files
   var OWN = ['settings', 'people']; // the files that make a folder a data folder of its own
+  var LIMIT = 30000; // how long a restricted folder is waited for: shorter would leave out a share that is only slow
 
   function Workspace(storage, opts) {
     this.opts = opts || {};
     this.base = new R.Repo(storage, this.opts);
     this.storage = storage;
     this.readOnly = this.base.readOnly;
-    // {key, name, label, repo, had, loaded, failed: message or null, refused: a write was refused, reason: 'own', 'empty', 'clash' or null}
+    this.limit = this.opts.limit || LIMIT;
+    // {key, name, label, repo, had, loaded, failed: message or null, refused: a write was refused, reason: 'own', 'empty', 'clash' or null,
+    // silent: it did not answer in time, and was not read since, waiting: the reading not taken yet, see read()}
     this.restricted = [];
     this.queue = Promise.resolve();
     // the workspace itself, also for an object made from it: the page runs a service again on Object.create(repo) with
@@ -180,20 +191,66 @@
 
   /* ---------- reading ---------- */
 
-  // Reads a restricted folder, or what changed in it. It never throws: what fails is the state of that folder.
+  function nothing() { return { changed: [], added: [], removed: [] }; }
+
+  // Begins to read a restricted folder into `repo`: what changed since it was read, or (`whole`) all of it. `had`: it is
+  // expected to have files. Nothing of the folder is changed until take().
+  // @relation(STO-0057, scope=function)
+  function read(repo, whole, had, hold) {
+    var w = { repo: repo, whole: whole, had: had, over: false, out: nothing(), error: null };
+    w.done = (whole ? repo.load().then(function () { w.out.added = Array.from(repo.files.keys()); }) : repo.refresh({ hold: hold }).then(function (out) { w.out = out; }))
+      .catch(function (e) { w.error = e || new Error('unknown'); }).then(function () { w.over = true; });
+    return w;
+  }
+  // The same files and model, for a reading that may end when nobody waits for it: a Repo replaces both, and never
+  // changes them in place.
+  function copyOf(repo) { return Object.assign(Object.create(R.Repo.prototype), repo); }
+  function again(f, hold) { return read(f.loaded ? copyOf(f.repo) : new R.Repo(f.repo.storage, f.opts), !f.loaded, f.had, hold); }
+
+  // What was read becomes the folder, or why it could not be read its state.
   // @relation(STO-0049, scope=function)
-  async function readFolder(f, hold) {
-    var out = { changed: [], added: [], removed: [] };
-    try {
-      if (f.loaded) out = await f.repo.refresh({ hold: hold });
-      else {
-        await f.repo.load();
-        f.loaded = true;
-        out.added = Array.from(f.repo.files.keys());
-      }
-      if (f.repo.files.size) f.had = true;
-      f.failed = null;
-    } catch (e) { f.failed = lossOf(e); f.emptied = wasEmptied(e); }
+  function take(f, w) {
+    f.waiting = null;
+    // one that was read and is asked for whole (retry) keeps what was read when it has nothing now
+    var lost = !w.error && w.whole && f.loaded && w.had && !w.repo.files.size ? { code: 'gone' } : w.error;
+    if (lost) { f.failed = lossOf(lost); f.emptied = wasEmptied(lost); return nothing(); }
+    f.repo = w.repo;
+    f.had = w.had || w.repo.files.size > 0;
+    f.loaded = true;
+    f.failed = null;
+    f.silent = false;
+    return w.out;
+  }
+
+  // Waits for a reading as long as the limit, and takes it; one that is not over by then is taken by a later reading.
+  // @relation(STO-0057, scope=function)
+  async function inTime(f, w, limit) {
+    var timer;
+    await Promise.race([w.done, new Promise(function (r) { timer = setTimeout(r, limit); })]);
+    clearTimeout(timer);
+    if (w.over) return take(f, w);
+    var n = Math.max(1, Math.round(limit / 1000));
+    f.waiting = w;
+    f.silent = true;
+    f.emptied = false;
+    f.failed = 'it did not answer in ' + n + (n === 1 ? ' second' : ' seconds') + '. The drive or share that holds it is slow or not connected. Once it answers it is used within a minute or two; Try again asks it anew';
+    return nothing();
+  }
+
+  // Reads a restricted folder, or what changed in it. It never throws: what fails is the state of that folder. One that
+  // did not answer in time is waited for no more until it was read, or each minute would hold the page again: it is
+  // asked, once, and the next reading takes what came. What came late is as old as the answer: it is read once more, and
+  // is back only when that is in time, as a service that reads the folders before it decides takes them for what they are.
+  // @relation(STO-0049, scope=function)
+  // @relation(STO-0057, scope=function)
+  async function readFolder(f, hold, limit) {
+    if (!f.silent) return await inTime(f, again(f, hold), limit);
+    // a save is under way, over the text its form was drawn from: it finds the folder unavailable, not another text
+    if (hold.length || (f.waiting && !f.waiting.over)) return nothing();
+    var out = f.waiting ? take(f, f.waiting) : nothing();
+    if (f.silent) { f.waiting = again(f, []); return out; }
+    var more = await inTime(f, again(f, []), limit);
+    ['changed', 'added', 'removed'].forEach(function (k) { more[k].forEach(function (p) { if (out[k].indexOf(p) < 0) out[k].push(p); }); });
     return out;
   }
 
@@ -202,8 +259,9 @@
   // @relation(STO-0049, scope=function)
   Workspace.prototype.load = function () { var ws = this.own; return ws._serial(ws._load.bind(ws)); };
   Workspace.prototype._load = async function () {
+    var limit = this.limit;
     await this.base.load();
-    await Promise.all(this.restricted.map(function (f) { return readFolder(f, []); }));
+    await Promise.all(this.restricted.map(function (f) { return readFolder(f, [], limit); }));
     return this._join();
   };
 
@@ -215,7 +273,7 @@
   Workspace.prototype._refresh = async function (opts) {
     var self = this, m = this.model, hold = (opts && opts.hold) || [], states = JSON.stringify(this.folders());
     var out = await this.base.refresh({ hold: hold });
-    var each = await Promise.all(this.restricted.map(function (f) { return readFolder(f, within(m, f.key, hold)); }));
+    var each = await Promise.all(this.restricted.map(function (f) { return readFolder(f, within(m, f.key, hold), self.limit); }));
     this._join();
     each.forEach(function (r, i) {
       var f = self.restricted[i];
@@ -236,16 +294,22 @@
   }
 
   // @relation(STO-0048, scope=function)
-  Workspace.prototype.attach = function (folder) { var ws = this.own; return ws._serial(ws._attach.bind(ws, folder)); };
-  Workspace.prototype._attach = async function (folder) {
-    if (!folder || typeof folder.key !== 'string' || !folder.key) throw new Error('A restricted folder needs a key');
-    if (this.restricted.some(function (f) { return f.key === folder.key; })) throw new Error('That folder is already attached: ' + folder.key);
-    var f = { key: folder.key, name: folder.name, label: labelFor(folder.name, this.restricted), repo: new R.Repo(folder.storage, this.opts),
-      had: !!folder.had, loaded: false, failed: null, refused: false, reason: null };
-    await readFolder(f, []);
-    this.restricted = this.restricted.concat(f);
+  Workspace.prototype.attach = async function (folder) { return (await this.attachAll([folder]))[0]; };
+  // @relation(STO-0048, scope=function)
+  Workspace.prototype.attachAll = function (list) { var ws = this.own; return ws._serial(ws._attach.bind(ws, list)); };
+  Workspace.prototype._attach = async function (list) {
+    var self = this, all = this.restricted.slice(), limit = this.limit, fresh = list.map(function (folder) {
+      if (!folder || typeof folder.key !== 'string' || !folder.key) throw new Error('A restricted folder needs a key');
+      if (all.some(function (f) { return f.key === folder.key; })) throw new Error('That folder is already attached: ' + folder.key);
+      var f = { key: folder.key, name: folder.name, label: labelFor(folder.name, all), repo: new R.Repo(folder.storage, self.opts), opts: self.opts,
+        had: !!folder.had, loaded: false, failed: null, refused: false, reason: null, silent: false, waiting: null };
+      all.push(f);
+      return f;
+    });
+    await Promise.all(fresh.map(function (f) { return readFolder(f, [], limit); }));
+    this.restricted = all;
     this._join();
-    return this.folders().filter(function (x) { return x.key === f.key; })[0];
+    return this.folders().filter(function (x) { return fresh.some(function (f) { return f.key === x.key; }); });
   };
 
   Workspace.prototype.detach = function (key) { var ws = this.own; return ws._serial(async function () {
@@ -257,12 +321,9 @@
   // @relation(STO-0049, scope=function)
   Workspace.prototype.retry = function (key, opts) { return this.own._serial(async function () {
     var f = this._folder(key), empty = !!(opts && opts.empty), storage = (opts && opts.storage) || f.repo.storage;
-    // read whole and aside, so that a folder still out of reach keeps what was read of it
-    var again = { repo: new R.Repo(storage, this.opts), had: f.had && !empty, loaded: false, failed: null };
-    await readFolder(again, []);
-    f.failed = again.failed; f.emptied = false; f.refused = false;
-    if (again.loaded && (again.repo.files.size || !again.had || !f.loaded)) { f.repo = again.repo; f.loaded = true; f.had = again.had; }
-    else if (again.loaded) { f.failed = lossOf({ code: 'gone' }); f.emptied = true; }
+    f.refused = false;
+    // whole, so that a folder still out of reach keeps what was read of it; a call that hangs is given up for this one
+    await inTime(f, read(new R.Repo(storage, this.opts), true, f.had && !empty, []), this.limit);
     this._join();
     return this.folders().filter(function (x) { return x.key === key; })[0];
   }.bind(this.own)); };

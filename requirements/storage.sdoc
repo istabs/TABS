@@ -522,7 +522,7 @@ to be unavailable, with the reason, and never be shown as empty; one the system 
 with no file, also by taking back a move, is an empty folder, and stays open; the base and the other
 folders shall go on as if it were not there, and it shall be tried again when the folders are
 read again. One lost after it was read shall keep showing what was read. Nothing shall be
-written in a folder that is unavailable. A folder in which a write was not allowed shall be
+written in a folder that is unavailable. One that does not answer is as STO-0057 says. A folder in which a write was not allowed shall be
 taken as open for reading only until it is opened again.
 <<<
 
@@ -612,4 +612,18 @@ look at the folder or at the alerts, and in any case before it writes anything. 
 in shall stay as it is, and be checked when it is saved. While the browser does not say what is
 remembered, or could not keep what this tab did, the tab shall go on as it is. A list of folders
 that could not be read shall never be written over.
+<<<
+
+[REQUIREMENT]
+UID: STO-0057
+TITLE: A restricted folder that does not answer
+STATEMENT: >>>
+A restricted folder shall have 30 seconds to answer each time it is read; one that neither
+answers nor fails by then shall be unavailable, saying so, and the base and the other folders
+shall go on. Several shall be waited for at the same time, and when the data folder is opened
+the wait shall be said after three seconds. Until it was read again the folder shall be asked
+without being waited for, one request at a time; what it answers late shall be used only at the
+next reading, never change what a page was drawn from, and be read once more before the folder is
+available. Trying it again shall ask it anew and give it its time, without waiting for a request
+not answered. The base and what is written shall have no limit.
 <<<
