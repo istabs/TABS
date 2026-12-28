@@ -62,6 +62,16 @@ test('who may see which control', async () => {
   for (const hash of ['#/lists/zz/edit', '#/people/zz/edit', '#/titles/zz/edit']) assert.match(p.open(hash).html, /Not found/);
 });
 
+// @relation(UI-0040, scope=function)
+test('Settings says who holds the rights, and links the licence and the source, for every role and read only', async () => {
+  const p = await open();
+  const want = /<dt>Licence<\/dt><dd>© 2026 ABS · <a href="LICENSE\.txt" target="_blank" rel="noopener noreferrer">EUPL-1\.2<\/a> · <a href="https:\/\/github\.com\/istabs\/TABS" target="_blank" rel="noopener noreferrer">Source<\/a><\/dd>/;
+  for (const how of [{ person: '1' }, { person: '2' }, { person: '3' }, { person: null }, { readOnly: true }]) assert.match(p.open('#/settings', how).html, want);
+  // opened as a file of the computer there is no LICENSE.txt, only LICENSE
+  globalThis.location = { protocol: 'file:' };
+  try { assert.match(p.open('#/settings').html, /<a href="LICENSE" target="_blank"/); } finally { delete globalThis.location; }
+});
+
 test('hostile values stay text on every page', async () => {
   const h = JSON.stringify(HOSTILE);
   const p = await open({

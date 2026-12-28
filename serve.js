@@ -10,8 +10,11 @@ const http = require('node:http'), fs = require('node:fs'), path = require('node
 
 const ROOT = __dirname;
 const PUBLIC = new Set(['index.html', 'manifest.webmanifest', 'sw.js', 'app', 'vendor', 'assets']);
+// Served under another name, so that a host gives it as text: the licence (UI-0040).
+// @relation(UI-0040, scope=line)
+const ALIAS = new Map([['LICENSE.txt', 'LICENSE']]);
 const TYPES = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.html': 'text/html; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png',
   '.jpg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.toml': 'text/plain; charset=utf-8', '.ics': 'text/calendar; charset=utf-8'
 };
@@ -39,9 +42,11 @@ function handle(req, res) {
   const file = path.join(ROOT, p);
   if (!file.startsWith(ROOT + path.sep)) return answer(res, 403);
   // only the application itself: not tests/, tools/, .git, documentation or package.json
-  const parts = path.relative(ROOT, file).split(path.sep);
-  if (!PUBLIC.has(parts[0]) || parts.some((s) => s.startsWith('.'))) return answer(res, 403);
-  fs.realpath(file, (gone, real) => {
+  let parts = path.relative(ROOT, file).split(path.sep);
+  const alias = parts.length === 1 ? ALIAS.get(parts[0]) : undefined;
+  if (alias) parts = [alias];
+  else if (!PUBLIC.has(parts[0]) || parts.some((s) => s.startsWith('.'))) return answer(res, 403);
+  fs.realpath(path.join(ROOT, ...parts), (gone, real) => {
     if (gone) return answer(res, 404);
     // a link inside a served folder is not followed: it could lead to any file of the computer
     if (real !== path.join(fs.realpathSync(ROOT), ...parts)) return answer(res, 403);

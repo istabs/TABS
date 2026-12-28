@@ -15,8 +15,10 @@ const job = (name) => { const at = lines.indexOf('  ' + name + ':'), rest = line
 test('the workflow copies exactly the public set of serve.js', () => {
   const served = /const PUBLIC = new Set\(\[(.*?)\]\)/.exec(read('serve.js'))[1].split(',').map((s) => s.trim().replace(/'/g, '')).sort();
   const copies = lines.filter((l) => /_site/.test(l)).map((l) => l.trim());
-  assert.equal(copies.length, 4);
-  assert.deepEqual([copies[0], copies[2], copies[3]], ['mkdir _site', 'touch _site/.nojekyll', 'path: _site']);
+  assert.equal(copies.length, 5);
+  assert.deepEqual([copies[0], copies[2], copies[3], copies[4]], ['mkdir _site', 'cp LICENSE _site/LICENSE.txt', 'touch _site/.nojekyll', 'path: _site']);
+  // and the licence, under the name serve.js gives it (UI-0040)
+  assert.match(read('serve.js'), /const ALIAS = new Map\(\[\['LICENSE\.txt', 'LICENSE'\]\]\);/);
   assert.deepEqual(/^cp -R (.*?) _site\/$/.exec(copies[1])[1].split(/\s+/).sort(), served);
   for (const f of served) assert.ok(fs.existsSync(path.join(ROOT, f)), f);
 });
