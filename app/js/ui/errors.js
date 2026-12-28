@@ -79,8 +79,8 @@
     if (e && e.name && Array.isArray(e.blockers) && Object.prototype.hasOwnProperty.call(e, 'errors')) {
       // a ServiceError: Forbidden, NotFound, InUse, Unreadable (its message names the files and what to do)
       var links = e.blockers.map(function (b) { return blockerLink(m, b); }).filter(Boolean);
-      // Changed: the page showed an older record, so it is drawn again (STO-0047)
-      return { show: 'message', text: text, links: links, reload: e.name === 'Changed' };
+      // CalendarLeft: the task was moved (ALR-0014); Changed: the page showed an older record, so it is drawn again (STO-0047)
+      return { show: 'message', text: text, links: links, reload: e.name === 'Changed' || e.name === 'CalendarLeft' };
     }
     return { show: 'message', text: text, links: [], reload: false, unexpected: true };
   }

@@ -13,6 +13,7 @@
 // @relation(ALR-0007, scope=file)
 // @relation(ALR-0008, scope=file)
 // @relation(ALR-0009, scope=file)
+// @relation(ALR-0015, scope=file)
 (function (root, factory) {
   var node = typeof module === 'object' && module.exports;
   var api = factory(node ? require('./domain/tasks/alerts-plan.js') : root.TABS.alertsPlan, node ? require('./alerts-device.js') : root.TABS.alertsDevice,
@@ -103,10 +104,19 @@
       env.changed(0);
     }
 
+    // The restricted folders attached (workspace.js), by their keys, and those of them of which nothing can be shown.
+    // @relation(ALR-0015, scope=function)
+    function folders(me) {
+      var all = me.repo.folders ? me.repo.folders() : [], keys = function (l) { return l.map(function (f) { return f.key; }); };
+      return { all: keys(all), away: keys(all.filter(function (f) { return !f.shown; })) };
+    }
+
     // The alerts of the person and of everybody; planned again only when the tasks, the person or the choices changed.
     function planned(me) {
       var m = me.repo.model, person = me.person(), r = me.record, p = me.planned;
       if (p && p.model === m && p.person === person && p.whose === r.whose && p.before === r.before) return p;
+      // chosen anew: whose the alerts kept of a folder that is away are is no longer known
+      if (p && (p.person !== person || p.whose !== r.whose || p.before !== r.before)) me.rechosen = true;
       var all = p && p.model === m && p.before === r.before ? p.all : P.plan(m, { whose: 'all', before: r.before });
       me.planned = { model: m, person: person, whose: r.whose, before: r.before, all: all, mine: P.ofPerson(m, all, person, r.whose) };
       return me.planned;
@@ -125,7 +135,8 @@
     async function once() {
       var me = cur;
       if (!me) return;
-      var p = planned(me), now = env.now(), how = way(), out = await V.claim(me.store, me.key, p.mine, now, { can: !!how, all: p.all });
+      var p = planned(me), now = env.now(), how = way(), f = folders(me);
+      var out = await V.claim(me.store, me.key, p.mine, now, { can: !!how, all: f.away.length ? undefined : p.all, folders: f.all });
       if (cur !== me) return; // what was counted as shown still waits under the bell
       me.record = out.record;
       if (planned(me) !== p) { // another tab changed the choices, or the tasks changed
@@ -143,7 +154,7 @@
       var n = P.counts(me.repo.model, { now: now, person: p.person, whose: me.record.whose });
       if (!me.demo) badge(me, n.overdue + n.today);
       await tidy(me);
-      await keepSnapshot(me, p.mine);
+      await keepSnapshot(me, p);
     }
 
     function wait(next, now) {
@@ -183,10 +194,13 @@
     // @relation(ALR-0008, scope=function)
     async function tidy(me) {
       if (permission() === 'none') return;
-      var hidden = doc.visibilityState !== 'visible';
+      var hidden = doc.visibilityState !== 'visible', away = folders(me).away, regroup = me.regroup;
+      me.regroup = false;
       try {
         (await reg.getNotifications()).forEach(function (n) {
           if (!n.data || n.data.folder !== me.key || n.data.test) return;
+          if (n.data.alert && away.indexOf(n.data.alert.folder) >= 0) return; // whether it still waits is not known
+          if (regroup && !n.data.key) { n.close(); return; } // it may name tasks of a folder that was detached
           if (hidden && (n.data.key ? !me.waited.has(n.data.key) : !me.waited.size)) return;
           if (n.data.key ? !me.waiting.some(function (x) { return x.alert.key === n.data.key; }) : !me.waiting.length) n.close();
         });
@@ -198,12 +212,19 @@
     // Kept only where the worker may show something, and not of the demonstration.
     // @relation(ALR-0010, scope=function)
     // @relation(SEC-0006, scope=function)
-    async function keepSnapshot(me, alerts) {
+    // @relation(ALR-0015, scope=function)
+    async function keepSnapshot(me, p) {
       if (me.demo || permission() === 'none') return;
-      var may = permission() === 'granted', now = may ? V.snapshot(me.key, alerts, me.record.state) : null, text = JSON.stringify(now);
-      if (me.snapshot === text) return;
+      var may = permission() === 'granted', kept = null;
+      if (may && !me.rechosen && folders(me).away.length) {
+        try { kept = await me.store.get(V.SNAPSHOT); } catch (e) { return; } // tried again at the next look
+      }
+      // a look that began before a folder was detached must not write its titles again after the one that took them out
+      if (cur !== me || planned(me) !== p) return;
+      var now = may ? V.snapshot(me.key, p.mine, me.record.state, kept, folders(me).away) : null, text = JSON.stringify(now);
+      if (me.snapshot === text) { me.rechosen = false; return; }
       me.snapshot = text;
-      try { await me.store.put(V.SNAPSHOT, now); } catch (e) { me.snapshot = null; }
+      try { await me.store.put(V.SNAPSHOT, now); me.rechosen = false; } catch (e) { me.snapshot = null; }
     }
 
     // @relation(ALR-0010, scope=function)
@@ -245,7 +266,7 @@
       // The same data folder through another repository: a restricted folder was attached to it, or the last one
       // detached. What this device keeps about its alerts is under the same key.
       // @relation(STO-0053, scope=function)
-      use: function (repo) { if (cur) cur.repo = repo; },
+      use: function (repo) { if (cur) { cur.repo = repo; cur.regroup = true; } },
       // {waiting, coming: [{alert, at}], whose, before, permission, periodic}
       view: function () {
         return { waiting: cur ? cur.waiting : [], coming: cur ? cur.coming : [], whose: cur ? cur.record.whose : 'mine', before: cur ? cur.record.before : undefined,

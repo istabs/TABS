@@ -6,6 +6,7 @@
 // @relation(ALR-0003, scope=file)
 // @relation(ALR-0007, scope=file)
 // @relation(ALR-0011, scope=file)
+// @relation(ALR-0013, scope=file)
 // @relation(SEC-0004, scope=file)
 (function (root, factory) {
   var node = typeof module === 'object' && module.exports;
@@ -96,14 +97,23 @@ ${list.length > 1 ? html`<p><button type="button" data-action="dismiss-all">Dism
 <p class="muted">Kept in this browser, for this folder. ${ctx.actor.person ? '' : 'While “Who am I?” has no answer, the reminders of every task come. '}The number on the icon of the installed application counts the same tasks: overdue, and due today.</p>`;
   }
 
+  // The folders whose calendar the person may save: [[key, name]]. Each has the tasks of that folder only.
+  // @relation(ALR-0013, scope=function)
+  function keepers(ctx) {
+    var may = ctx.actor.role === 'admin' || ctx.actor.role === 'editor';
+    return (ctx.can.edit ? [['', 'the data folder']] : []).concat((ctx.folders || []).filter(function (f) { return may && f.state === 'open'; })
+      .map(function (f) { return [f.key, f.label]; }));
+  }
   function calendar(ctx) {
+    var into = keepers(ctx), several = (ctx.folders || []).length > 0;
     return html`<form class="filters" data-form="calendar" data-keep>
   <label>As ${TV.select('kind', 'Kind of entry', 'events', [['events', 'events'], ['todos', 'to-dos']])}</label>
   <button type="submit" name="to" value="file">Download</button>
-  ${ctx.can.edit ? html`<button type="submit" name="to" value="folder">Save in the data folder</button>` : ''}
+  ${!into.length ? '' : several ? html`<label>Folder ${TV.select('folder', 'Folder of the calendar', into[0][0], into)}</label>
+  <button type="submit" name="to" value="folder">Save in that folder</button>` : html`<button type="submit" name="to" value="folder">Save in the data folder</button>`}
 </form>
 <p class="muted">The open tasks with a due date, with alarms, for a calendar program: it reminds with TABS closed, on a phone too. The download has
-the tasks chosen above; the one in the data folder (${IO.CALENDAR}) has everybody's. Neither changes by itself: make it again after the tasks change.</p>`;
+the tasks chosen above${several ? ', those of the restricted folders too: keep it where only you can open it' : ''}; the one in ${several ? 'a folder' : 'the data folder'} (${IO.CALENDAR}) has everybody's${several ? ', of that folder only' : ''}. Neither changes by itself${several ? ', but for a task moved to another folder, which is taken out of it' : ''}: make it again after the tasks change.</p>`;
   }
 
   function render(ctx) {
@@ -158,8 +168,9 @@ ${calendar(ctx)}`;
       // @relation(ALR-0011, scope=function)
       calendar: async function (ctx, values) {
         if (values.to === 'folder') {
-          var r = await ctx.run(function (repo) { return C.save_calendar(repo, ctx.actor, values.kind); });
-          if (r) ctx.done(r.written ? 'Saved ' + IO.CALENDAR + ' in the data folder.' : IO.CALENDAR + ' already says the same.', null, r.written ? 'success' : 'info');
+          var r = await ctx.run(function (repo) { return C.save_calendar(repo, ctx.actor, values.kind, values.folder); });
+          var f = (ctx.folders || []).filter(function (x) { return x.key === values.folder; })[0];
+          if (r) ctx.done(r.written ? 'Saved ' + IO.CALENDAR + ' in ' + (f ? 'the restricted folder “' + f.label + '”' : 'the data folder') + '.' : IO.CALENDAR + ' already says the same.', null, r.written ? 'success' : 'info');
           return;
         }
         var v = ctx.alerts.view();

@@ -201,7 +201,22 @@ window.UAT_DATA = {
           expected: "The notification may come some hours late, or only when the application is opened again; it does not come twice." },
         { id: "WEB-ALR-009", title: "The calendar and a file with a problem",
           steps: ["In a copy of the example folder, change schema = 1 to schema = 9 in one file of tasks/items", "In Alerts press Save in the data folder", "Undo the change and press it again"],
-          expected: "The first time nothing is saved and the message names the file; the second time tasks/calendar.ics is saved." }
+          expected: "The first time nothing is saved and the message names the file; the second time tasks/calendar.ics is saved." },
+        { id: "WEB-ALR-010", title: "Reminders of a restricted folder",
+          steps: ["With notifications allowed, attach a restricted folder whose tasks have reminders already past", "Give one of its tasks a reminder two minutes ahead and put another window over TABS"],
+          expected: "Nothing shows for the past ones. The new one comes at its moment, with the title of the task." },
+        { id: "WEB-ALR-011", title: "A restricted folder that is not available keeps what was done",
+          steps: ["Dismiss a reminder of a restricted task and put off another until Tomorrow", "Disconnect the drive of that folder, or rename the folder, and go back to TABS", "Connect it again, or give it its name back, and press Try again"],
+          expected: "While it is away its reminders are not in Alerts. Once it is back the dismissed one does not return, and the other is under Coming, for tomorrow." },
+        { id: "WEB-ALR-012", title: "Detaching removes the titles",
+          steps: ["Give a restricted task a reminder in one hour, with notifications allowed", "In Settings, detach the folder", "In the browser's developer tools, open Application, IndexedDB, tabs, kv, and look at alerts"],
+          expected: "The title of the task is not in alerts, and no notification of that folder stays on the screen." },
+        { id: "WEB-ALR-013", title: "The calendar of each folder",
+          steps: ["With a restricted folder attached, in Alerts choose it beside the calendar and press Save in that folder", "Choose the data folder and press it again", "Open both tasks/calendar.ics in a text editor"],
+          expected: "Each file has only the tasks of its own folder." },
+        { id: "WEB-ALR-014", title: "A task that moves leaves the calendar",
+          steps: ["Save the calendar of the data folder, with a task that has a due date", "Move that task to a list of the restricted folder", "Open tasks/calendar.ics of the data folder in a text editor"],
+          expected: "The task is no longer in it; the others are as they were." }
       ]
     },
     {

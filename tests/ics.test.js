@@ -218,3 +218,24 @@ test('5 000 tasks make a calendar in a few seconds at most', () => {
   assert.ok(out.length > 1e6);
   assert.ok(Date.now() - start < 3000, String(Date.now() - start));
 });
+
+// @relation(ALR-0014, scope=function)
+test('without: the entries of one task go, folded or two of them, and the rest is as it was; none, or a broken file, is null', () => {
+  const long = 'n'.repeat(100), tricky = { id: 'b', due: '2027-01-08', title: 'END:VEVENT', notes: 'x\nEND:VEVENT\nUID:a@tabs\nBEGIN:VEVENT', reminders: [{ id: '1', before: 10, at: null }] };
+  // from a Wednesday, each Friday: an entry of its own and the repetition (.next)
+  const moved = { id: 'a', due: '2027-01-06', repeat: { unit: 'weeks', weekdays: ['fri'] } };
+  for (const kind of ['events', 'todos']) {
+    const all = text([moved, tricky, { id: long, due: '2027-01-08' }], {}, { kind });
+    assert.equal(C.without(all, 'a'), text([tricky, { id: long, due: '2027-01-08' }], {}, { kind }), kind);
+    assert.equal(C.without(all, long), text([moved, tricky], {}, { kind }), 'a UID on two lines');
+    assert.equal(C.without(C.without(C.without(all, 'a'), 'b'), long), text([], {}, { kind }));
+    for (const no of ['c', '', 'B']) assert.equal(C.without(all, no), null, no);
+    // as another program or git may leave it: other line ends
+    assert.equal(C.without(all.replace(/\r\n/g, '\n'), 'a'), C.without(all, 'a').replace(/\r\n/g, '\n'));
+  }
+  const one = text([{ id: 'a', due: '2027-01-08' }]);
+  assert.equal(C.without(one.slice(0, one.indexOf('END:VEVENT')), 'a'), null, 'cut: not touched');
+  const both = text([{ id: 'a', due: '2027-01-08' }, { id: 'b', due: '2027-01-08' }]);
+  assert.equal(C.without(both.slice(0, both.lastIndexOf('END:VEVENT')), 'a'), null, 'cut in the entry of another task');
+  assert.equal(C.without('', 'a'), null);
+});

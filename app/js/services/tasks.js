@@ -10,6 +10,7 @@
 // @relation(TSK-0010, scope=file)
 // @relation(TSK-0011, scope=file)
 // @relation(LNK-0004, scope=file)
+// @relation(ALR-0014, scope=file)
 (function (root, factory) {
   var node = typeof module === 'object' && module.exports;
   var api = factory(node ? require('../util.js') : root.TABS.util, node ? require('../toml-io.js') : root.TABS.tomlIo,
@@ -17,10 +18,10 @@
     node ? require('../domain/names.js') : root.TABS.names, node ? require('../domain/tasks/recurrence.js') : root.TABS.recurrence,
     node ? require('../domain/tasks/status.js') : root.TABS.taskStatus, node ? require('../domain/tasks/board.js') : root.TABS.taskBoard,
     node ? require('../domain/tasks/calendar.js') : root.TABS.taskCalendar, node ? require('../domain/tasks/quick-add.js') : root.TABS.quickAdd,
-    node ? require('./common.js') : root.TABS.services.common);
+    node ? require('./common.js') : root.TABS.services.common, node ? require('../domain/tasks/ics.js') : root.TABS.ics);
   if (node) module.exports = api;
   else ((root.TABS = root.TABS || {}).services = root.TABS.services || {}).tasks = api;
-})(typeof self !== 'undefined' ? self : globalThis, function (U, IO, M, D, N, R, S, B, K, Q, C) {
+})(typeof self !== 'undefined' ? self : globalThis, function (U, IO, M, D, N, R, S, B, K, Q, C, I) {
   'use strict';
 
   var MINUTES = 525600;
@@ -328,12 +329,24 @@
     }
     if (agreed !== to) {
       throw C.ServiceError("'" + self.title + "' would go from " + C.folderLabel(m, from) + ' to ' + C.folderLabel(m, to) + ': from then on ' +
-        (to ? 'only who has that folder can open it' : 'everybody who has the data folder can open it') + '. The copies and old versions that the shared folder or other people keep of its file stay where they are, and the calendar file kept in ' +
-        C.folderLabel(m, from) + ', if there is one, has it until it is saved again.',
+        (to ? 'only who has that folder can open it' : 'everybody who has the data folder can open it') + '. The copies and old versions that the shared folder or other people keep of its file stay where they are. It is taken out of the calendar file kept in ' +
+        C.folderLabel(m, from) + ', if there is one.',
         { name: 'Moving', move: { from: from, to: to } });
     }
     await repo.move({ id: self.id, from: from, to: to, data: t }, { seen: seen });
+    await outOfCalendar(repo, m, from, self, 'was moved');
     return repo.model.task.get(self.id);
+  }
+
+  // Takes the task `self`, which is no longer in the folder `from`, out of the calendar file kept there: who reads it may
+  // not be able to open the folder the task is in. Only its entries: made again, the file would need every task of the
+  // folder to be understood, and what else it says is no business of this change. The task has moved whatever happens here.
+  // @relation(ALR-0014, scope=function)
+  async function outOfCalendar(repo, m, from, self, done) {
+    try { await repo.saveCalendar(function (text) { return I.without(text, self.id); }, null, from); } catch (e) {
+      throw C.ServiceError("'" + self.title + "' " + done + ', but the calendar file kept in ' + C.folderLabel(m, from) + ' still has it: ' + (e && e.message ? e.message : String(e)) +
+        ' Save that calendar again in Alerts, or delete the file.', { name: 'CalendarLeft' });
+    }
   }
 
   // Moves a task to another folder, into a list of it or into none. `agreed`: the folder, once the person was asked.
@@ -360,6 +373,7 @@
         '. Copy what is missing into the task shown, then remove that file.', { name: 'TaskError' });
     }
     await repo.save([{ kind: 'task', id: self.id, folder: folder, remove: true }]);
+    await outOfCalendar(repo, m, folder, self, 'has no other copy now');
     return repo.model.task.get(self.id);
   }
 

@@ -152,9 +152,10 @@ A restricted folder keeps lists and tasks that only some people can open. It is 
 Its tasks then show together with the others. Nothing in the data folder says that it exists: someone without it sees no trace. A folder inside the data folder can be attached too, but whoever opens the data folder can open it, unless it has permissions of its own.
 
 - **To put a task in it,** choose one of its lists in the task's form. TABS says who will be able to open the task and asks before moving it. What was once in the data folder stays in the old versions the share keeps.
-- **When it can't be used,** a notice above every page says why: the browser has to be asked again, the drive is not connected, the folder was moved. Press **Try again**. Meanwhile its reminders do not come. If the folder was moved, detach it and attach it where it is now.
+- **When it can't be used,** a notice above every page says why: the browser has to be asked again, the drive is not connected, the folder was moved. Press **Try again**. Meanwhile the page does not show its reminders, and forgets nothing you did with them. If the folder was moved, detach it and attach it where it is now.
 - **When it has no file any more,** TABS does not take it for empty. Press **It is empty** only if you know that its tasks were deleted.
-- **Detach…**, in Settings, stops showing it on this computer. No file is changed.
+- **Its reminders** come with the others, from when you attached it. Its calendar file is its own ([Alerts](Alerts.md#restricted-folders)).
+- **Detach…**, in Settings, stops showing it on this computer, and removes its coming reminders from it. No file is changed.
 
 ## Problems
 

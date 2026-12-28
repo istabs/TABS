@@ -2,7 +2,8 @@
  * The one place that decides which alerts exist and which are shown now. Pure: it shows nothing and keeps nothing.
  *
  *   plan(m, opts)              every alert of the folder for this person and device, in order: [{key, task, title, at,
- *                              due, due_time, due_at}], plain data that the page can hand to its worker
+ *                              due, due_time, due_at}], plain data that the page can hand to its worker; that of a task
+ *                              of a restricted folder also has `folder`, its key
  *   ofPerson(m, alerts, person, whose)  those of a plan of everybody's that are the person's
  *   check(alerts, state, now)  {show, passed, next}: what to show now, what to count as shown without showing it, and
  *                              the moment of the next one (null when there is none)
@@ -15,12 +16,14 @@
  * opts: {now, person, whose, before}. `person` is the one of "Who am I?" or null; `whose` as status.concerns; `before`
  * replaces the folder's remind_before on this device (null: none; absent: the folder's).
  * state: {since, shown: {key: moment}, snoozed: {key: moment}, dismissed: {task: moment}, missing: {key or task:
- * moment}}, kept by the device, never in the folder. `since` is when this device began to alert: what came before is not
- * shown, or a first visit would show years of reminders. `dismissed`: when the person last dealt with a reminder of the
+ * moment}, folders: {folder: moment}}, kept by the device, never in the folder. `since` is when this device began to alert: what came before is not
+ * shown, or a first visit would show years of reminders; `folders` says the same of each restricted folder, attached
+ * later (ALR-0015). `dismissed`: when the person last dealt with a reminder of the
  * task, which covers all that came until then. `missing`: since when what the state remembers is of no alert.
  * Moments are texts in UTC to the second, so they compare as texts.
  */
 // @relation(ALR-0003, scope=file)
+// @relation(ALR-0015, scope=file)
 (function (root, factory) {
   var node = typeof module === 'object' && module.exports;
   var api = factory(node ? require('../../util.js') : root.TABS.util, node ? require('../days.js') : root.TABS.days, node ? require('./status.js') : root.TABS.taskStatus);
@@ -64,15 +67,24 @@
         var clock = t.due_time || m.defaults.remind_at, at = x.at || moment(t.due, clock, x.before);
         if (!at || (t.created_at && at < t.created_at)) return;
         var key = t.id + '@' + at;
-        out.set(key, { key: key, task: t.id, title: t.title, at: at, due: t.due, due_time: t.due_time, due_at: t.due ? moment(t.due, clock, 0) : null });
+        var a = { key: key, task: t.id, title: t.title, at: at, due: t.due, due_time: t.due_time, due_at: t.due ? moment(t.due, clock, 0) : null };
+        var folder = m.folderOf && m.folderOf.task.get(t.id);
+        if (folder) a.folder = folder;
+        out.set(key, a);
       });
     });
     return Array.from(out.values()).sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : U.compareIds(a.task, b.task); });
   }
 
   // The moment an alert is for on this device: its own, or the one it was put off to; null for one from before this
-  // device began to alert.
-  function momentOf(a, state) { return state.snoozed[a.key] || (state.since && a.at < state.since ? null : a.at); }
+  // device began to alert, or its restricted folder was attached. One already shown stays: its task was moved there.
+  // @relation(ALR-0015, scope=function)
+  function momentOf(a, state) {
+    if (state.snoozed[a.key]) return state.snoozed[a.key];
+    if (state.since && a.at < state.since) return null;
+    var attached = a.folder && state.folders ? state.folders[a.folder] : null;
+    return attached && a.at < attached && !state.shown[a.key] ? null : a.at;
+  }
 
   // When the person last dealt with the task, '' for never. The state is a plain object, as IndexedDB gives it back, and a
   // task may be called `constructor`.
@@ -132,10 +144,10 @@
     return list.sort(function (x, y) { return x.at < y.at ? -1 : x.at > y.at ? 1 : U.compareIds(x.alert.task, y.alert.task); });
   }
 
-  function newState(now) { return { since: U.instantOf(new Date(now)), shown: {}, snoozed: {}, dismissed: {}, missing: {} }; }
+  function newState(now) { return { since: U.instantOf(new Date(now)), shown: {}, snoozed: {}, dismissed: {}, missing: {}, folders: {} }; }
   function copy(state) {
     var out = { since: state.since };
-    ['shown', 'snoozed', 'dismissed', 'missing'].forEach(function (k) { out[k] = Object.assign({}, state[k]); });
+    ['shown', 'snoozed', 'dismissed', 'missing', 'folders'].forEach(function (k) { out[k] = Object.assign({}, state[k]); });
     return out;
   }
 
@@ -164,20 +176,32 @@
   }
   // The state without what is no longer needed. An alert can be missing for a while (a file being synchronised, another
   // person chosen), so it is forgotten only once it has been missing for 30 days, however long ago it was shown:
-  // forgotten too soon, it would be shown again. `alerts`: every alert of the folder, not only this person's.
+  // forgotten too soon, it would be shown again. `alerts`: every alert of the folder, not only this person's; `folders`:
+  // the keys of the restricted folders attached (another page may have one that this one has not).
   // @relation(ALR-0004, scope=function)
-  function prune(state, alerts, now) {
+  function prune(state, alerts, now, folders) {
     var there = new Set(), out = copy(state), at = U.instantOf(new Date(now));
     var limit = U.instantOf(new Date(new Date(now).getTime() - KEEP_DAYS * 86400000));
     alerts.forEach(function (a) { there.add(a.key); there.add(a.task); });
+    (folders || []).forEach(function (k) { there.add(k); });
     out.missing = {};
-    ['shown', 'snoozed', 'dismissed'].forEach(function (map) {
+    ['shown', 'snoozed', 'dismissed', 'folders'].forEach(function (map) {
       Object.keys(out[map]).forEach(function (k) {
         if (there.has(k)) return;
         var since = state.missing[k] || at;
         if (since < limit) delete out[map][k]; else out.missing[k] = since;
       });
     });
+    return out;
+  }
+
+  // The state once the restricted folders `keys` are attached: from `now` on, for one not attached before.
+  // @relation(ALR-0015, scope=function)
+  function attached(state, keys, now) {
+    var fresh = keys.filter(function (k) { return !Object.prototype.hasOwnProperty.call(state.folders, k); });
+    if (!fresh.length) return state;
+    var out = copy(state);
+    fresh.forEach(function (k) { out.folders[k] = U.instantOf(new Date(now)); });
     return out;
   }
 
@@ -195,5 +219,5 @@
   // @relation(ALR-0008, scope=function)
   function dueText(a) { return a.due ? 'Due ' + D.plain(a.due) + (a.due_time ? ', ' + a.due_time : '') : 'Reminder'; }
 
-  return { plan: plan, ofPerson: ofPerson, check: check, waiting: waiting, coming: coming, dismissedAt: dismissedAt, dismiss: dismiss, dueText: dueText, momentOf: momentOf, newState: newState, shown: shown, snooze: snooze, prune: prune, counts: counts, remindersOf: remindersOf };
+  return { plan: plan, ofPerson: ofPerson, check: check, waiting: waiting, coming: coming, dismissedAt: dismissedAt, dismiss: dismiss, dueText: dueText, momentOf: momentOf, newState: newState, shown: shown, snooze: snooze, attached: attached, prune: prune, counts: counts, remindersOf: remindersOf };
 });

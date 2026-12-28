@@ -48,7 +48,7 @@ test('not of a task done, archived or of another person; two at one moment are o
 
 const NOW = '2027-01-08T10:00:00Z';
 const alert = (task, when) => ({ key: task + '@' + when, task, at: when });
-const state = (x = {}) => Object.assign({ since: '2027-01-01T00:00:00Z', shown: {}, snoozed: {}, dismissed: {}, missing: {} }, x);
+const state = (x = {}) => Object.assign({ since: '2027-01-01T00:00:00Z', shown: {}, snoozed: {}, dismissed: {}, missing: {}, folders: {} }, x);
 const tasks = (r) => r.show.map((a) => a.key);
 
 test('check: shown at its moment and once; the next one is said; nothing from before this device began', () => {
@@ -173,4 +173,21 @@ test('the alerts of a person taken from the plan of everybody\'s are those plann
   assert.equal(all.length, 10);
   for (const person of [null, '7', '99']) for (const whose of [undefined, 'mine', 'assigned', 'all']) assert.deepEqual(A.ofPerson(m, all, person, whose), A.plan(m, { person, whose }), person + ' ' + whose);
   assert.deepEqual(A.ofPerson(m, [], '7', 'mine'), []);
+});
+
+// @relation(ALR-0015, scope=function)
+test('a restricted folder: its alerts say so, and those from before it was attached are not shown, unless they were already', () => {
+  const m = model([{ id: 'r', due: '2027-01-07', reminders: before(0) }, { id: 'b', due: '2027-01-07', reminders: before(0) }]);
+  m.folderOf.task.set('r', 'k');
+  const list = A.plan(m, {}), [r] = list.filter((a) => a.task === 'r');
+  assert.deepEqual(list.map((a) => [a.task, a.folder, 'folder' in a]).sort(), [['b', undefined, false], ['r', 'k', true]]);
+  delete m.folderOf;
+  assert.equal(A.plan(m, {}).some((a) => 'folder' in a), false, 'a model without folders, as that of ContractMgr2');
+  const s = A.attached(A.newState('2027-01-01T00:00:00Z'), ['k'], NOW), names = (l) => l.map((x) => (x.alert || x).task).sort();
+  assert.equal(A.attached(s, ['k'], '2027-02-01T00:00:00Z'), s, 'attached once');
+  assert.deepEqual([names(A.check(list, s, NOW).show), names(A.waiting(list, s, NOW))], [['b'], ['b']]);
+  const moved = A.shown(s, [r.key], '2027-01-07T09:00:00Z');
+  assert.deepEqual(names(A.waiting(list, moved, NOW)), ['b', 'r'], 'shown while its task was in the base: it still waits');
+  assert.deepEqual(names(A.check(list, A.snooze(s, r.key, NOW), NOW).show), ['b', 'r'], 'put off');
+  assert.deepEqual(names(A.check(list, A.newState('2027-01-01T00:00:00Z'), NOW).show), ['b', 'r'], 'a state kept before there were folders');
 });

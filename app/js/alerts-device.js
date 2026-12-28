@@ -5,11 +5,12 @@
  * Kept by the browser (idb.js), never in the data folder:
  *   alerts:<folder>   {whose, before, state} of each folder: this device's choices, and what was shown and put off
  *   alerts            {folder, alerts}: the alerts not shown yet of the folder last open, for the worker while no page is
- *                     open. Titles, days and moments; nothing else of the folder
+ *                     open. Titles, days and moments, and the key of the restricted folder of each; nothing else
  */
 // @relation(ALR-0004, scope=file)
 // @relation(ALR-0008, scope=file)
 // @relation(SEC-0006, scope=file)
+// @relation(ALR-0015, scope=file)
 (function (root, factory) {
   var node = typeof module === 'object' && module.exports;
   var api = factory(node ? require('./domain/tasks/alerts-plan.js') : root.TABS.alertsPlan);
@@ -35,7 +36,7 @@
       // noted while the clock was ahead, it would cover every reminder until that moment: it is brought back to now
       var at = P.newState(now).since, back = function (v) { return typeof v === 'string' && v > at ? at : v; };
       r.state.since = back(r.state.since);
-      ['shown', 'dismissed', 'missing'].forEach(function (k) {
+      ['shown', 'dismissed', 'missing', 'folders'].forEach(function (k) {
         var map = {};
         Object.keys(r.state[k]).forEach(function (x) { map[x] = back(r.state[k][x]); });
         r.state[k] = map;
@@ -56,6 +57,9 @@
       state[k] = Object.assign({}, r.state[k]);
       Object.keys(mine.state[k]).forEach(function (x) { if (!Object.prototype.hasOwnProperty.call(state[k], x) || state[k][x] < mine.state[k][x]) state[k][x] = mine.state[k][x]; });
     });
+    // a folder attached: since the earlier of the two
+    state.folders = Object.assign({}, mine.state.folders);
+    Object.keys(r.state.folders).forEach(function (x) { if (!(state.folders[x] < r.state.folders[x])) state.folders[x] = r.state.folders[x]; });
     r.state = state;
     return r;
   }
@@ -72,16 +76,18 @@
 
   // What to show now, counted as shown in the same step: {show, next, record}. opts.can: something can be shown now
   // (else nothing is counted, and it is shown later); opts.all: every alert of the folder, to forget what is no longer
-  // needed (absent in the worker, which does not know them).
+  // needed (absent in the worker, which does not know them, and while a restricted folder is unavailable: its alerts are
+  // not gone); opts.folders: the keys of the restricted folders attached.
   // @relation(ALR-0004, scope=function)
   async function claim(store, folder, alerts, now, opts) {
     var out = {};
     out.record = await change(store, folder, now, function (r) {
+      if (opts.folders) r.state = P.attached(r.state, opts.folders, now);
       var c = P.check(alerts, r.state, now), keys = c.show.map(function (a) { return a.key; }).concat(c.passed);
       out.show = opts.can ? c.show : [];
       out.next = c.next;
       if (opts.can && keys.length) r.state = P.shown(r.state, keys, now);
-      if (opts.all) r.state = P.prune(r.state, opts.all, now);
+      if (opts.all) r.state = P.prune(r.state, opts.all, now, opts.folders);
       return r;
     });
     return out;
@@ -94,9 +100,17 @@
     return r;
   }
 
-  // The alerts not shown yet, the first 1 000: what the worker needs.
+  // The alerts not shown yet, the first 1 000: what the worker needs. `kept`: the snapshot before this one, and `away`:
+  // the keys of the restricted folders attached that can't be read now, whose alerts it goes on having. Those of a
+  // folder that is no longer attached are not in it.
   // @relation(SEC-0006, scope=function)
-  function snapshot(folder, alerts, state) {
+  // @relation(ALR-0015, scope=function)
+  function snapshot(folder, alerts, state, kept, away) {
+    if (kept && kept.folder === folder && Array.isArray(kept.alerts) && away && away.length) {
+      var known = new Set(alerts.map(function (a) { return a.task; })); // a copy in the base that is shown meanwhile
+      alerts = alerts.concat(kept.alerts.filter(function (a) { return a && away.indexOf(a.folder) >= 0 && !known.has(a.task); }))
+        .sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; });
+    }
     return { folder: folder, alerts: alerts.filter(function (a) {
       var at = P.momentOf(a, state);
       return at && !(state.shown[a.key] >= at) && !(P.dismissedAt(state, a.task) >= at);

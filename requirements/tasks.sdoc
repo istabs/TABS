@@ -461,7 +461,7 @@ the default reminder chosen on this device. An editor or an administrator shall 
 save it in the data folder as tasks/calendar.ics, with the tasks of everybody. It shall not
 be written again when it says the same, nor over a file that is not a calendar of the
 application, and it is written only when asked, from the folder as it is at that moment and
-not while a file it needs is not understood.
+not while a file it needs is not understood; ALR-0014 is the one change it has besides.
 <<<
 
 [REQUIREMENT]
@@ -506,7 +506,7 @@ cannot be removed the new one shall be taken back, and when neither can be, both
 said. If the two files are then found gone, the task shall be written again; a folder that is
 no longer there is not a file that was removed. A change made elsewhere to the task while it
 was being moved is told as that, with nothing to overwrite. The question shall say that the
-calendar file of the folder it leaves has the task until it is saved again. At no moment
+task is taken out of the calendar file of the folder it leaves (ALR-0014). At no moment
 shall the task be in no folder.
 <<<
 
@@ -538,7 +538,9 @@ UID: ALR-0013
 TITLE: The calendar file of each folder
 STATEMENT: >>>
 The calendar file kept in a folder shall have the tasks of that folder and of no other. The one
-to download shall have those of every folder.
+to download shall have those of every folder, and the page shall say so. With restricted
+folders attached the page of alerts shall let the person choose the folder whose calendar is
+saved, among those they may change.
 <<<
 
 [REQUIREMENT]
@@ -547,4 +549,27 @@ TITLE: Deleting a person while a folder is unavailable
 STATEMENT: >>>
 A person shall not be deleted while a restricted folder attached is unavailable, as a task there
 may name them; the refusal shall name the folder.
+<<<
+
+[REQUIREMENT]
+UID: ALR-0014
+TITLE: A task that leaves a folder leaves its calendar
+STATEMENT: >>>
+When a task is moved to another folder, or the copy of a task in a folder is removed, the
+entries of that task shall be taken out of the calendar file kept in the folder it leaves,
+when that is one of the application, and nothing else in that file shall change. If that
+fails the task stays moved, and the system shall say that the calendar still has it.
+<<<
+
+[REQUIREMENT]
+UID: ALR-0015
+TITLE: Alerts of restricted folders
+STATEMENT: >>>
+The alerts, the numbers and what the service worker is left shall be those of the data folder
+and of every restricted folder attached, together. Of a folder attached, no reminder from
+before it was attached shall be shown. While one is unavailable, nothing the device remembers
+of its alerts shall be forgotten, its notifications shall stay, and the service worker shall
+go on having its reminders, unless the person chooses anew whose reminders come. Once one is
+detached, its titles shall be taken at once from what is kept for the service worker, and its
+notifications closed.
 <<<

@@ -13,6 +13,8 @@
 // @relation(STO-0053, scope=file)
 // @relation(STO-0054, scope=file)
 // @relation(STO-0055, scope=file)
+// @relation(ALR-0014, scope=file)
+// @relation(ALR-0015, scope=file)
 'use strict';
 const fs = require('node:fs');
 const os = require('node:os');
@@ -254,26 +256,45 @@ async function main() {
     ok('not twice', /already attached/.test(await text('#messages')), true);
     // a task to the restricted folder, from its form: the question, then the file
     await val("(() => { const e = document.querySelector('[data-who]'); e.value = '1'; e.dispatchEvent(new Event('change', { bubbles: true })); })()");
+    // the calendar kept in the data folder, before the task (with a date from now on) leaves it
+    await val("TABS.services.tasks.save_task(TABS.shell.repo, { person: '1', role: 'admin' }, '9', { due: '2099-12-31' }).then(() => 0)");
+    await go('#/alerts');
+    ok('the calendar of which folder', await val("[...document.querySelectorAll('[name=folder] option')].map((o) => o.textContent)"), ['the data folder', 'Board']);
+    await val("document.querySelector('#view form[data-form=calendar] [value=folder]').click()");
+    await sleep(500);
+    const cal = () => val("navigator.storage.getDirectory().then(async (r) => (await new TABS.storage.FolderStorage(await r.getDirectoryHandle('Base')).read('tasks/calendar.ics')).text)");
+    const calendar = await cal(), nine = calendar.includes('UID:9@tabs');
     await go('#/tasks/9/edit');
     await val(`(() => { const e = document.querySelector('#view [name=list]'); e.value = 'n0mj5d3k0r1a2b3'; e.dispatchEvent(new Event('input', { bubbles: true })); e.form.requestSubmit(); })()`);
     await sleep(400);
     ok('asked before a move', /would go from the base folder to the restricted folder “Board”/.test(await text('dialog[open]')), true);
     await yes();
     ok('moved: its file is in the restricted folder only', await val(`navigator.storage.getDirectory().then(async (r) => { const has = async (n) => !!(await new TABS.storage.FolderStorage(await r.getDirectoryHandle(n)).read('tasks/items/9.toml')); return [await has('Base'), await has('Board')]; })`), [false, true]);
+    ok('taken out of the calendar of the data folder, and nothing else', [nine, (await cal()).split('BEGIN:VEVENT').length], [true, calendar.split('BEGIN:VEVENT').length - 1]);
+    // what is left for the worker has the restricted reminders while the folder is there or away, and none once detached
+    await val(`(async () => { const at = new Date(Date.now() + 36e5).toISOString().slice(0, 19) + 'Z';
+      await TABS.services.tasks.save_task(TABS.shell.repo, { person: '1', role: 'admin' }, null, { title: 'Smoke secret', list: 'n0mj5d3k0r1a2b3', reminders: [{ at }] }); window.dispatchEvent(new Event('focus')); })()`);
+    const left = () => val("new Promise((r) => setTimeout(r, 500)).then(() => TABS.idb.get('alerts')).then((x) => x.alerts.some((a) => a.title === 'Smoke secret'))");
+    ok('left for the worker', await left(), true);
     // the page opened again: the handles are kept, and both folders with them
     await send('Page.navigate', { url: url.replace('?demo', '') });
     await sleep(1500);
     if (await val("!!document.querySelector('[data-action=reopen-folder]')")) { await click('[data-action="reopen-folder"]'); await sleep(800); }
-    ok('opened again with its restricted folder', [await titles(), await text('#folder-states')], [13, '']);
+    ok('opened again with its restricted folder', [await titles(), await text('#folder-states')], [14, '']);
     await val("navigator.storage.getDirectory().then((r) => r.removeEntry('Board', { recursive: true }))");
     await val("window.dispatchEvent(new Event('focus'))");
     await sleep(500);
     ok('a folder that goes away is said', /“Board” can't be read: it is no longer there/.test(await text('#folder-states')), true);
     await shot('restricted-away');
+    await send('Page.navigate', { url: url.replace('?demo', '') });
+    await sleep(1500);
+    if (await val("!!document.querySelector('[data-action=reopen-folder]')")) { await click('[data-action="reopen-folder"]'); await sleep(800); }
+    ok('opened with that folder away, its reminders are still left for the worker', [await titles(), await left()], [9, true]);
     await go('#/settings');
     await click('table.folders [data-action="detach-folder"]');
     await yes();
     ok('detached, with what the base has', [await titles(), await text('#folder-states'), await val('TABS.folders.load().then((l) => l[0].restricted.length)')], [9, '', 0]);
+    ok('and nothing of it is left for the worker', await left(), false);
     ok('console and security policy', problems, []);
   } finally {
     if (ws) ws.close();

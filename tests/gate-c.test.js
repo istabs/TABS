@@ -252,7 +252,7 @@ test('what is asked without saying it whole: a folder that is no text, a move to
   for (const folder of [null, 0, false, {}, ['board']]) await no(ws.save([{ kind: 'task', id: 'new', folder, data: Object.assign({}, a, { id: 'new', list: null }) }]), 'folder', /which folder/);
   for (const folder of [undefined, null, 5]) await no(V.move_to_folder(ws, EDITOR, 'x', folder), 'NotFound');
   quiet(b, x);
-  await no(V.move_to_folder(ws, EDITOR, 'a', 'board', null), 'Moving', /calendar file kept in the base folder, if there is one, has it until it is saved again/);
+  await no(V.move_to_folder(ws, EDITOR, 'a', 'board', null), 'Moving', /taken out of the calendar file kept in the base folder, if there is one/);
 });
 
 test('labels: two names that only look different to a program are one name', () => {
