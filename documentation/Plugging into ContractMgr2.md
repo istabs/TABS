@@ -8,6 +8,8 @@ For whoever brings the tasks into ContractMgr2. ContractMgr2 has begun: on 2026-
 - They must **not be served from the same address**: ContractMgr2's service worker deletes every cache but its own.
 - TABS refuses to delete a person in a folder that has ContractMgr2's records, because it does not read them.
 
+- **Restricted folders** (M9) are not needed for the contracts. Without one attached, TABS works with a plain `Repo`, and the pages and services need only the members listed below. To give the tasks restricted folders in ContractMgr2 too, also bring `workspace.js`, the parts of `model.js` about several folders, the restricted entries of `ui/folders.js`, and attach, detach and follow from `main.js` ([Architecture](Architecture.md)).
+
 ## What to copy
 
 | Copy | From | Notes |

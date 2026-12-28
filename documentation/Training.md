@@ -1,6 +1,6 @@
 # Training
 
-Seven modules. Modules 1 to 3 are for everyone who will use TABS; the others as the role needs.
+Eight modules. Modules 1 to 3 are for everyone who will use TABS; the others as the role needs.
 
 | Module | For | Time |
 |---|---|---|
@@ -11,6 +11,7 @@ Seven modules. Modules 1 to 3 are for everyone who will use TABS; the others as 
 | 5 Be reminded | everyone | 15 minutes |
 | 6 People, roles and links | administrators | 20 minutes |
 | 7 Work together | teams sharing a folder | 20 minutes |
+| 8 Restricted folders | who keeps what only some may see | 20 minutes |
 
 ## Module 1: Open and install
 
@@ -111,3 +112,21 @@ Seven modules. Modules 1 to 3 are for everyone who will use TABS; the others as 
 **Expected result:** step 1 shows the new title and says the folder changed; step 2 asks before writing; step 3 keeps the other person's change and yours; step 4 leaves that task out and names the file and the line; after step 5 it is back.
 
 See [Shared Folder and Git](Shared%20Folder%20and%20Git.md).
+
+## Module 8: Restricted folders
+
+**Objective:** attach a restricted folder, keep a task in it, move one and detach it.
+
+**For:** whoever keeps what only some people may see. **Needs:** module 3, Chrome or Edge, copies of the `example` and `example-restricted` folders in two places.
+
+1. Open the copy of `example` and choose an administrator in **Who am I?** In **Settings** → **Restricted folders**, attach the copy of `example-restricted`.
+2. Open **Tasks** and filter by that folder. Open **Lists and tags**.
+3. Press **New task…**, choose a list of the restricted folder, read what the form says below it, and save. Search the files of the `example` copy for the title.
+4. Open a task of the data folder that no other task links to, **Edit**, choose a list of the restricted folder and save. Read the question, press **Move**, and look for its file in both folders.
+5. In the box of Today, type `Test ^Nowhere` and press Enter.
+6. Rename the restricted folder in the file manager and go back to TABS. Give it its name again and press **Try again**.
+7. In **Settings**, press **Detach…** and confirm.
+
+**Expected result:** step 2 shows the folder's name beside its tasks and its lists apart; step 3 says **Kept in** that folder and no file of the data folder has the title; step 4 leaves the file only in the restricted folder; step 5 adds nothing and says why; step 6 shows a notice that the folder can't be used, then removes it; step 7 shows none of its tasks and changes no file.
+
+See [Restricted folders](User%20Manual.md#restricted-folders).

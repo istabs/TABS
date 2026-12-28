@@ -58,6 +58,14 @@ Git writes both versions into the file, between lines that begin with `<<<<<<<` 
 
 To take one side whole: `git checkout --ours <file>` or `git checkout --theirs <file>`, then add and commit. Two changes to neighbouring lines of one task (status and priority, say) conflict in git even though they don't contradict each other; keep both lines.
 
+## Restricted folders
+
+Each [restricted folder](User%20Manual.md#restricted-folders) is a share of its own, with its own permissions, carried in any of the ways above. What is said of one folder holds for each. In addition:
+
+- A move of a task between folders is a file written in one share and removed from another, and the two synchronise separately. Another computer can see the task twice for a while (listed in **Problems**: wait before removing a copy), or not at all until the new file arrives.
+- A share keeps old versions and removed files: a task that was ever in the data folder can be found there.
+- In git, make each restricted folder a repository of its own, with its own remote and permissions. Do not add it to the data folder's repository, not even as a submodule: that would name it where everybody reads.
+
 ## Encoding
 
 Save a file you edit by hand as UTF-8, the default of most editors. A file in another encoding is reported and not read, so that its accents are not lost.
