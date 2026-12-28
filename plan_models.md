@@ -29,6 +29,10 @@ As ContractMgr2's `plan_models.md`, with today's models. Copied into `plan_model
 | M9 row 6 Audit | Fable 5.2 | high |
 | M9 row 6 Fixes from the audit | Opus 5.6 | medium |
 | M9 row 7 Documents, UAT, release | Sonnet 5.6 | medium |
+| M10 Plan: the owner's decisions on the audits | Sonnet 5.6 | medium |
+| M10 row 1 Alerts: inside the lead time, the hidden page | Opus 5.6 | high |
+| M10 row 2 A restricted folder that does not answer | Opus 5.6 | high |
+| M10 row 3 Public repository, licence, documents, release 1.4.0 | Sonnet 5.6 | medium |
 
 - Opus 5.6 is the default. It is at high effort where a mistake would be silent or hard to undo: the file format, dates across time zones and repetition, writes without transactions, and alerts (a reminder that never fires shows no error).
 - Sonnet 5.6 takes the work whose criteria are objective: copies checked by the original's tests, and pages that follow the pattern of "How a page is built".
