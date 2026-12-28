@@ -16,8 +16,9 @@ For whoever brings the tasks into ContractMgr2. ContractMgr2 has begun: its `mai
 |---|---|
 | T1 | the schemas `lists` and `task` and the folders in `toml-io.js`; the lists, tasks and relations in `model.js`; in `repo.js` the four rules the task services count on (a file no longer understood is never written over, a file of many records is never written over whole, nothing is saved to a name in other capitals, a form's save is compared with the text it was drawn from), `saveCalendar` and reading only some kinds; merge marks |
 | T2 | the refresh each minute; what the task pages use of `ctx` (`seen`, `shown`, `fill`, `errors`, `now`, `done` with a button, actions on a change of a box); questions before typed text is lost; `toast.js` with a button |
+| T3 | the rules, services and pages of tasks, with the tasks in the contracts folder (version 1.12.0); `canEdit` in `ui/who.js` |
 
-What remains is for its later milestones: `alerts`, and the rules, services and pages of tasks themselves.
+What remains is for its later milestones.
 
 ## What to copy
 
@@ -44,16 +45,8 @@ A link from a contract or tender to the tasks about it is `#/tasks?link=contract
 
 ## What ContractMgr2's helpers lack
 
-Add these to ContractMgr2's files (from TABS's). The members of `services/common.js` come with `task-common.js` and are listed only so that they are not missed:
-
-| File | Members |
-|---|---|
-| `model.js` | `place`, `folderOf`, `pathOf`, `fileOf` (M9: the name of the file of a record, and back). With its one folder, `folderOf` gives `''`, `place` and `pathOf` the path of `toml-io.js`, and `fileOf` that path with the folder `''`; `workspace.js` is not needed |
-| `ui/who.js` | `canEdit` (M9). With one folder it is `can.edit` for every record |
-| `services/common.js` | `MESSAGES`, `uniqueName`, `count`, `given`, `lookup`, `seenOf`, `unchanged`, `blank`, `int`, `oneOf`, `personLabel`, `actorId`, `isRecord`, and of M9 `needFolders`, `folderLabel` |
-
-`errors`, `html`, `names`, `router`, `table` and `detail-panel` have the same members; their behaviour may still differ, so run the tests of the pages after aliasing.
+Nothing, since T3. The members of TABS's `services/common.js` that ContractMgr2's own file does not have come in `services/task-common.js`; `model.js` and `ui/who.js` give what the task pages ask of a model of several folders, with its one folder. `errors`, `html`, `names`, `router`, `table` and `detail-panel` have the same members as TABS's; their behaviour may still differ, so run the tests of the pages after copying.
 
 ## People
 
-Once plugged in, ContractMgr2's own delete of a person is used, and it must also look at the tasks assigned or linked to the person.
+Once plugged in, ContractMgr2's own delete of a person is used; since T3 it also refuses a person whom tasks name (its INT-0006).

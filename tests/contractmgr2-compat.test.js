@@ -49,7 +49,7 @@ test('ContractMgr2 opens a folder that also has the tasks of TABS with no proble
 // What "Plugging into ContractMgr2" says is to be carried over: when it changes, so does that page.
 const MISSING = {
   'util.js': [], 'domain/days.js': [], 'domain/names.js': [], 'ui/html.js': [], 'ui/forms.js': [], 'ui/router.js': [],
-  'ui/table.js': [], 'ui/detail-panel.js': [], 'ui/errors.js': [], 'ui/who.js': ['canEdit'], 'toml-io.js': [], 'model.js': ['place', 'folderOf', 'pathOf', 'fileOf'],
+  'ui/table.js': [], 'ui/detail-panel.js': [], 'ui/errors.js': [], 'ui/who.js': [], 'toml-io.js': [], 'model.js': [],
   'services/common.js': ['MESSAGES', 'uniqueName', 'count', 'given', 'lookup', 'seenOf', 'unchanged', 'blank', 'int', 'oneOf', 'personLabel', 'actorId', 'isRecord', 'needFolders', 'folderLabel']
 };
 
@@ -58,8 +58,11 @@ test('the helpers the task code borrows: ContractMgr2 has them all but those the
   for (const [file, missing] of Object.entries(MISSING)) {
     const mine = require('../app/js/' + file), theirs = require(path.join(CM, 'app/js', file));
     assert.deepEqual(Object.keys(mine).filter((k) => !(k in theirs)), missing, file);
-    for (const name of missing) assert.ok(guide.includes('`' + name + '`'), 'the guide names ' + name);
   }
+  // Those of services/common.js are not added to theirs: they come in TABS's file, under another name
+  const taskCommon = require(path.join(CM, 'app/js/services/task-common.js'));
+  assert.deepEqual(MISSING['services/common.js'].filter((k) => !(k in taskCommon)), []);
+  assert.ok(guide.includes('`services/task-common.js`'), 'the guide names the file');
 });
 
 test('the example of ContractMgr2 with tasks added: each application opens it with no error, TABS with no problem', opts, async () => {
