@@ -94,6 +94,8 @@ async function main() {
     for (const d of ['Runtime', 'Log', 'Page']) await send(d + '.enable');
     await send('Input.setInterceptDrags', { enabled: true });
     await send('Browser.grantPermissions', { origin: new URL(url).origin, permissions: ['notifications'] });
+    // the work of each minute, to run it without waiting for the minute
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: 'const every = setInterval; window.setInterval = (f, ms) => { if (ms === 60000) window.smokeMinute = f; return every(f, ms); };' });
     await send('Page.navigate', { url });
     await sleep(2000);
 
@@ -190,8 +192,14 @@ async function main() {
     ok('hidden', await waits("document.visibilityState === 'hidden'"), true);
     ok('a notification for who does not', await waits("navigator.serviceWorker.ready.then((r) => r.getNotifications()).then((l) => l.map((x) => x.title + ', ' + x.actions.map((a) => a.title).join(', ')).join())"), 'Smoke hidden, Open, Snooze 10 min');
     ok('and the title', await val("document.title.slice(0, 4)"), '(1) ');
+    // completed by somebody else meanwhile: the reading of each minute, not waited for here, closes its notification
+    await val(`(() => { const f = TABS.shell.storage.files, p = Object.keys(f).find((k) => f[k].text.includes('"Smoke hidden"'));
+      f[p] = { text: f[p].text.replace(/^status = .*\\n/m, '').replace('title = ', 'status = "done"\\ntitle = '), lastModified: Date.now() + 5000 }; smokeMinute(); })()`);
+    ok('completed elsewhere while hidden', await waits("navigator.serviceWorker.ready.then((r) => r.getNotifications()).then((l) => !l.length && document.title[0] !== '(')"), true);
+    ok('nothing said to nobody', await val("[...document.querySelectorAll('.toast span')].some((t) => /changed outside/.test(t.textContent))"), false);
     await send('Target.closeTarget', { targetId: other });
     await send('Page.bringToFront');
+    ok('said once the page is seen', await waits("[...document.querySelectorAll('.toast span')].filter((t) => /changed outside/.test(t.textContent)).length"), 1);
 
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
     for (const hash of ['#/', '#/tasks', '#/tasks/1/edit', '#/board', '#/calendar', '#/calendar?week=' + today, '#/people', '#/settings', '#/alerts']) {

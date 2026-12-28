@@ -35,13 +35,15 @@ This needs TABS opened from an address (`npm start`, or a site with https). Open
 
 ## How punctual it is
 
-With TABS open, a reminder comes at its moment. While its window is hidden it does not read the folder again: what others change meanwhile is known when you go back to it, so a task completed elsewhere may still remind you, and one added elsewhere may not.
+With TABS open, a reminder comes at its moment, also while its window is hidden. TABS reads the folder again every minute, so what it knows of the changes of others is up to a minute old, plus the time a shared folder takes to bring them: a task completed elsewhere a moment ago may still remind you, and its notification closes at the next reading.
+
+It does not read the folder while a form has something not saved or a question is open. Leave neither behind when you go to another window: until you come back, you are reminded of the tasks as they were.
 
 A task added after the moment its reminder would have come reminds once, when it is due: with *Remind before: 1 day*, one added today at 10:00 for tomorrow at 09:00 reminds tomorrow at 09:00. If only some of its reminders had already passed, the others come as you set them. A task added when its due moment has passed gives no reminder; it shows as overdue. The calendar file does not do this: it has the reminders as they are written.
 
 A reminder at a moment, in a task that repeats, keeps its time of day; if that time does not exist on one of the dates (the night the clock goes forward), it moves one hour later and stays there.
 
-In a tab that has been in the background for some minutes, browsers slow the clock and it can come up to a minute late. A browser that saves memory or battery can put such a tab to sleep: then the reminder comes when you go back to it.
+In a tab that has been in the background for some minutes, browsers slow the clock and it can come up to a minute late. A browser that saves memory or battery can put such a tab to sleep: then nothing is read, and the reminder comes when you go back to it. After the computer itself slept, the first reminders may be of tasks completed meanwhile, until the folder is read.
 
 ## The calendar file
 

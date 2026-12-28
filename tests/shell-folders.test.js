@@ -261,6 +261,23 @@ test('a folder that goes away while open is said without a word of the rest chan
   assert.equal(s.last().ctx.canEdit(s.repo().model.task.get('x')), true);
 });
 
+test('hidden: a restricted folder is read each minute too, and what became of it is said when the page is seen', async () => {
+  const one = board(), s = await opened(base(), [handle(one)]);
+  await s.hide();
+  one.files[T('x')] = { text: one.files[T('x')].text.replace('"X"', '"X2"'), lastModified: ++one.clock };
+  await s.minute();
+  assert.deepEqual(s.titles(), ['A', 'X2']);
+  one.down = Object.assign(new Error('x'), { code: 'gone' });
+  await s.minute(); await s.minute();
+  assert.match(s.states(), /“Board” can&#39;t be read/);
+  one.down = null;
+  await s.minute();
+  assert.equal(s.states(), '');
+  const count = (re) => s.messages().filter((x) => re.test(x)).length, before = count(/A restricted folder went away/);
+  await s.see();
+  assert.deepEqual([before, count(/A restricted folder went away/), count(/The data folder changed/)], [0, 1, 1]);
+});
+
 test('emptied while open: "It is empty" is offered, and goes on with it empty', async () => {
   const one = board(), s = await opened(base(), [handle(one)]);
   for (const p of Object.keys(one.files)) delete one.files[p];

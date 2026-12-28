@@ -732,17 +732,144 @@ test('alerts: once the folder is closed nothing waits and nothing more is shown'
 // ---- the shared folder: the refresh each minute
 
 // @relation(SYN-0001, scope=function)
-test('each minute, while the page is seen, what changed outside is shown; not while hidden', async () => {
+test('each minute what changed outside is shown; nothing new, nothing drawn', async () => {
   const s = await shell(texts());
   assert.deepEqual(s.intervals.map(([, ms]) => ms), [60000]);
   const title = () => s.w.TABS.shell.repo.model.task.get('1').title;
   outside(s, T1, /title = "[^"]*"/, 'title = "Changed outside"');
-  s.w.document.visibilityState = 'hidden'; await s.minute(); assert.notEqual(title(), 'Changed outside');
-  s.w.document.visibilityState = 'visible'; const n = s.pageCalls.length; await s.minute();
+  const n = s.pageCalls.length; await s.minute();
   assert.equal(title(), 'Changed outside');
   assert.equal(s.pageCalls.length, n + 1);
   assert.match(s.messages().join(''), /changed outside the application/);
   await s.minute(); assert.equal(s.pageCalls.length, n + 1, 'nothing new, not drawn');
+});
+
+// ---- the same while the page is hidden (finding 11 of the M8 audit)
+
+const retitle = (s, t) => outside(s, T1, /title = "[^"]*"/, 'title = "' + t + '"');
+const titleNow = (s) => s.w.TABS.shell.repo.model.task.get('1').title;
+const saidOf = (s, re) => s.messages().filter((x) => re.test(x)).length;
+
+// @relation(SYN-0001, scope=function)
+test('hidden: the folder is read each minute too; what changed is said once, when the page is seen again', async () => {
+  const s = await shell(texts());
+  await s.hide();
+  const n = s.pageCalls.length;
+  await s.minute(); assert.equal(s.pageCalls.length, n, 'nothing new, not drawn');
+  for (const t of ['One', 'Two', 'Three']) { retitle(s, t); await s.minute(); assert.equal(titleNow(s), t); }
+  assert.equal(s.pageCalls.length, n + 3, 'the page is up to date when the person comes back');
+  assert.deepEqual(s.messages(), [], 'nobody is there to read it');
+  await s.see();
+  assert.equal(saidOf(s, /The data folder changed outside the application/), 1);
+  await s.hide(); await s.see(); await s.focus();
+  assert.equal(s.messages().length, 1, 'not again');
+});
+
+// @relation(SYN-0001, scope=function)
+test('hidden, and changed again just before the page is seen: said once; nothing changed: nothing said', async () => {
+  const s = await shell(texts());
+  await s.hide(); await s.minute(); await s.see();
+  assert.deepEqual(s.messages(), []);
+  await s.hide(); retitle(s, 'One'); await s.minute(); retitle(s, 'Two');
+  await Promise.all([s.focus(), s.see()]);
+  assert.equal(titleNow(s), 'Two');
+  assert.equal(s.messages().length, 1);
+});
+
+// @relation(SYN-0001, scope=function)
+test('hidden: a form not saved and an open question still hold the reading back; a box with the keyboard only the drawing', async () => {
+  const s = await shell(texts(), { hash: '#/tasks/new' });
+  await s.input(formEl('f', { title: ['a', 'b'] }));
+  await s.hide(); retitle(s, 'One');
+  const n = s.pageCalls.length;
+  await s.minute(); assert.notEqual(titleNow(s), 'One'); assert.equal(s.pageCalls.length, n);
+  await s.see(); assert.deepEqual([s.pageCalls.length, s.messages()], [n, []], 'the form is as it was left');
+  const q = await shell(texts());
+  await q.hide(); q.w.dialogOpen = true; retitle(q, 'One');
+  await q.minute(); assert.notEqual(titleNow(q), 'One');
+  q.w.dialogOpen = false; await q.minute(); assert.equal(titleNow(q), 'One');
+  // left with the keyboard in a box: nobody types there now, but what is in it is not to be lost
+  const b = await shell(texts());
+  b.w.document.activeElement = { tagName: 'INPUT', type: 'search', inView: true, closest: () => null, focus() {} };
+  await b.hide(); retitle(b, 'One');
+  const m = b.pageCalls.length;
+  await b.minute(); assert.equal(titleNow(b), 'One', 'read'); assert.equal(b.pageCalls.length, m, 'not drawn');
+  b.w.document.activeElement = null;
+  await b.see(); assert.equal(b.pageCalls.length, m + 1);
+  assert.equal(b.messages().length, 1);
+});
+
+// @relation(SYN-0001, scope=function)
+// @relation(STO-0037, scope=function)
+test('hidden: a folder that can\'t be read is said once while it lasts, and no more once it can', async () => {
+  const s = await shell(texts()), list = s.storage.list;
+  await s.hide();
+  s.storage.list = () => Promise.reject(new Error('refused'));
+  await s.minute(); await s.minute(); await s.minute();
+  assert.equal(s.messages().length, 1);
+  await s.see(); assert.equal(s.messages().length, 1);
+  s.storage.list = list;
+  await s.hide(); await s.minute();
+  assert.deepEqual(s.messages(), []);
+});
+
+// @relation(SYN-0001, scope=function)
+test('hidden: what was to be said of a folder is not said of another opened meanwhile', async () => {
+  const s = await shell(texts()), sh = s.w.TABS.shell;
+  await s.hide(); retitle(s, 'One'); await s.minute();
+  const storage = new MemoryStorage({}, 'other'), other = new (require('../app/js/repo.js').Repo)(storage);
+  await other.load();
+  Object.assign(sh, { repo: other, storage, drawn: other.model });
+  await s.see();
+  assert.deepEqual(s.messages(), []);
+  // nor with what is to be said of the other
+  await s.hide(); sh.stale = true; await s.minute();
+  const third = new MemoryStorage({}, 'third'), repo = new (require('../app/js/repo.js').Repo)(third);
+  await repo.load();
+  Object.assign(sh, { repo, storage: third, drawn: repo.model });
+  third.files[T1] = { text: 'schema = 1\ntitle = "x"\n', lastModified: 1 };
+  await s.minute(); await s.see();
+  assert.equal(s.messages().length, 1);
+  assert.match(s.messages()[0], /The data folder changed/);
+});
+
+// @relation(SYN-0001, scope=function)
+test('seen for a moment and hidden again before the folder was read: it is still to be said', async () => {
+  const s = await shell(texts()), list = s.storage.list;
+  await s.hide(); retitle(s, 'One'); await s.minute();
+  let go; const held = new Promise((r) => { go = r; });
+  s.storage.list = async (...a) => { await held; return list.apply(s.storage, a); };
+  const back = s.see(); await settle();
+  const away = s.hide(); s.storage.list = list; go(); await Promise.all([back, away]); await settle();
+  assert.deepEqual(s.messages(), []);
+  await s.see();
+  assert.equal(s.messages().length, 1);
+});
+
+// @relation(SYN-0001, scope=function)
+// @relation(ALR-0008, scope=function)
+test('hidden: a task completed elsewhere does not notify, one added elsewhere does, and a notification goes when its task is done', async () => {
+  const notices = [], s = await shell(reminding(120), { notices }), R1 = 'tasks/items/r1.toml', names = () => notices.map((x) => x.title).sort();
+  const at = (sec) => { s.w.TABS.shell.repo.clock = () => Date.now() + sec * 1000; };
+  await s.hide();
+  outside(s, R1, 'title = "Call"', 'title = "Call"\nstatus = "done"');
+  s.storage.files['tasks/items/r2.toml'] = { text: reminding(120)[R1].replace('Call', 'Added'), lastModified: ++s.storage.clock };
+  await s.minute();
+  assert.deepEqual(names(), []);
+  at(180); await s.minute();
+  assert.deepEqual(names(), ['Added']);
+  outside(s, 'tasks/items/r2.toml', 'title = "Added"', 'title = "Added"\nstatus = "done"');
+  await s.minute();
+  assert.deepEqual(names(), [], 'done elsewhere: its notification closes');
+});
+
+// @relation(ALR-0008, scope=function)
+test('hidden: a notification that another page shows, of a task this one has not read yet, stays', async () => {
+  const notices = [], s = await shell(reminding(3600), { notices });
+  await s.hide();
+  notices.push({ title: 'Of the other', data: { folder: 'demo', key: 'zz@2027-01-01T00:00:00Z' }, close() { notices.pop(); } });
+  await s.minute();
+  assert.equal(notices.length, 1);
 });
 
 // @relation(SYN-0001, scope=function)
