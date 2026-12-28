@@ -195,7 +195,12 @@ As ContractMgr2's `plan_models.md`, with today's models. Copied into `plan_model
 | M10, row 1 (alerts: findings 12 and 11) | done | `fix/remind-inside-lead-time`, `feat/hidden-page-reads` | UAT WEB-ALR-016 and WEB-ALR-017 to be walked by hand. After the update, a task still open that was added inside its lead time and is already past its due moment reminds once. One difference from the plan: a hidden page left with the keyboard in a box is read, and only its drawing waits; with a form not saved or a question open it is not read. The calendar file keeps the reminders as written, so there such a task does not remind at its due moment. After the computer slept, the first reminders can be of tasks completed meanwhile, until the folder is read. **For row 3:** findings 11 and 12 in `documentation/M8 Audit.md` |
 | M10, row 2 (a restricted folder that does not answer: finding 19) | done | `feat/folder-time-limit` | UAT WEB-STO-025 to be walked by hand: no real share was made to hang. Three things the plan did not have: a restricted folder is always read into a copy, or a late answer would change the text a page was drawn from; after one failure to answer it is asked in the background, so the page does not wait 30 seconds every minute; what came late is read once more before the folder is available. Several folders are waited for together (`attachAll`), and opening says after three seconds that it waits. While it waits, an action waits too. A save or a move that hangs has no limit. **For the owner:** a journal for each task was asked for on 2026-12-28 and is not planned yet |
 | M10, row 3 (public repository, licence, documents, release 1.4.0: findings 34, 35 and 4) | done | `chore/public-repository`, `feat/licence-notice`, `docs/m10-release`, `chore/bump-1.4.0` | Version 1.4.0, pushed and published on 2026-12-28. **For the owner:** every push also runs GitHub's own publication of the branch ("pages build and deployment"), so *Settings › Pages › Source* is not "GitHub Actions" as `documentation/Installation.md` says: change it there. No finding of either audit is left to decide; finding 4 needed no change in ContractMgr, whose published worker already deletes only its own caches. UAT WEB-UI-010 to be walked by hand, with WEB-ALR-016, WEB-ALR-017 and WEB-STO-025. `LICENSE.txt` answers on the published site. |
-| Journal of a task | asked for, not planned | | The owner's answers on 2026-12-28: people write entries too, and every change is noted by itself (state, due date, assignee, list and the rest). It changes the file format: it needs a plan of its own |
+| M11, plan | done | `docs/m11-plan` | Nothing in the application was changed. The owner decided on 2026-12-28: every change is noted by itself and people write entries too; the journal is a file of its own, `tasks/journal/<id>.toml`; its author and administrators correct a written entry; leaving a restricted folder the person is asked whether the journal goes along; of the notes only that they changed. **No push between row 1 and the end of row 4**: journals would be written that no page shows |
+| M11, row 1 (format, comparison, repository) | next | `feat/journal-format` | |
+| M11, row 2 (services and folders) | not begun | `feat/journal-services` | |
+| M11, Gate D (review of rows 1 and 2) | not begun | `fix/gate-d-journal` | |
+| M11, row 3 (the page) | not begun | `feat/journal-page` | |
+| M11, row 4 (documents, example, UAT, release 1.5.0) | not begun | `docs/m11-release`, `chore/bump-1.5.0` | |
 
 ## Verification
 
@@ -444,3 +449,164 @@ Not verifiable here: a share that really hangs (its acceptance case is walked by
 Rows 1 and 2 are at high effort by the rule of `plan_models.md`: a reminder that never fires, or a late reading taken at the wrong moment, shows no error.
 
 Approving this plan only wrote it into `PLAN.md`. Row 1 starts when you say so.
+
+## M11: the journal of a task
+
+### Context
+
+TABS 1.4.0 keeps only the present state of a task: who moved the due date, who took it over and why it waits is known to nobody. The owner asked for a journal per task, in which every change is noted by itself and people write entries too. The owner's decisions, 2026-12-28:
+
+| Question | Decision |
+|---|---|
+| What is noted by itself | Every change: state, due date, assignee, list and the rest |
+| Who writes | People write entries too |
+| Where it is kept | **A file of its own per task**, `tasks/journal/<id>.toml`, not in the task's file |
+| Who corrects or deletes a written entry | Its author and administrators. What was noted by itself is never changed in the application |
+| A task leaves a restricted folder | Ask each time: without the journal (proposed) or with it. Without it, the journal is lost |
+| The notes change | Only that they changed, by whom and when; not the old text |
+
+The outcome: version 1.5.0, in which each task shows its history. Task files keep their format, so TABS 1.4.0 and ContractMgr2 1.15.1 go on writing them.
+
+### Design
+
+#### The file
+
+`tasks/journal/<id>.toml`, `<id>` being the task's. A new kind `journal` in `SCHEMAS` ([toml-io.js](app/js/toml-io.js)), with two lists, as ContractMgr2 separates `[[journal]]` from `[[events]]`:
+
+| List | Fields | Sorted |
+|---|---|---|
+| `[[entries]]` (people) | `id` (required), `at` (required), `by`, `by_name` (max 200), `text` (required, not blank, max 5000, plain text with `[[links]]`), `edited_at` | by `at`, then `id` |
+| `[[changes]]` (noted) | `at` (required), `by`, `by_name`, `field` (choice, required), `from`, `to` (texts, max 300) | by `at`, stable |
+
+- `by_name` keeps the author readable after the person is deleted (ContractMgr2's `author_name`). It is the person's reference.
+- `from` and `to` are written as a person reads them, so that nothing dangles later: the name of the list, the reference of the assignee, the day, the choice. A longer text is cut to 300 with "…".
+- The file is created with the first change or entry. "Created" is not written: the page derives it from the task's `created_at` and `created_by`. So a new task is still one write, and existing tasks need no migration.
+
+#### What a change is
+
+A new pure module `app/js/domain/tasks/journal.js`: `changesOf(before, after, names)` compares two versions of a task and returns the lines. No service says what it did; the difference does, so no action can forget.
+
+| Difference | Line |
+|---|---|
+| `status` | `status`, from and to |
+| A repeating task completed and moved on | one line `completed`, from the old due date to the new one; the dates, ticks and reminders that moved with it give no line of their own |
+| title, list, priority, start, due, due_time, assignee, repeat, archived | one line each, from and to |
+| tags, links, reminders | one line each: what was added and what was removed |
+| checklist | one line for each item added, removed, renamed, ticked or cleared |
+| notes | `notes`, with no text |
+| `position` | nothing: neither the task dragged within its column nor its neighbours |
+
+Undoing a completion keeps the line of the completion and adds `undone`.
+
+#### Writing: the task first, then its journal
+
+- A change given to `repo.save` may carry `note: function (before) { return lines; }`. In `_write` ([repo.js](app/js/repo.js)), under the same lock and in the same turn of the queue, after the task is written, the journal is read **as it is in the folder at that moment**, the lines are added and it is written. `before` is the task as the folder had it, not as the page had it: after "Overwrite" the journal says what was really replaced.
+- A journal is therefore never a conflict, never "overwritten", and what someone else added is kept. No difference, no reading or writing of it.
+- **The journal never makes a save fail.** Whether it can be written is not known beforehand and does not hold the task back. When it can't be (blocked, in use, over 5 MB, disk full), the task is saved, the lines wait in memory (`repo.unnoted`), are tried again with the next save and at each refresh, and the page says "Saved. Its journal could not be written: …". Closing the page then loses them; the message says so. This is the price of the second file and goes into the manual.
+- `STO-0020` is amended: the journal is the exception to "all files checked before the first is written".
+
+#### Reading: only when shown
+
+- The journals are **not** read with the folder: opening and the refresh of each minute cost no more than now. `_scan` lists `tasks/journal/`, and the names are checked. `roleOf` gives a new role `journal`: known by its name, not read, not in `repo.files`.
+- `repo.journal(id)` reads one, when the page or panel of a task is shown and again after each refresh. Its problems are shown in that section, not under Problems.
+- Under Problems, from the name alone: a name that is not an id or looks like a synchronisation client's copy; a journal whose task is not there (warning); a journal in another folder than its task's (warning, naming who can read it).
+
+#### Restricted folders
+
+- A journal is always written in the folder of its task. `guard` ([workspace.js](app/js/workspace.js)) refuses any other (`SEC-0008` amended).
+- A line never names a list of a restricted folder other than the task's: the name is left out.
+- **Into a restricted folder from the base:** the journal goes along, always, and the old one is removed.
+- **Out of a restricted folder** (to the base or to another one): when it has a journal, the question that exists (`Moving`) says how many entries and changes it has and offers **Move without the journal** (first), **Move with the journal**, **Cancel**. Without it, the new journal holds one line, `folder`, with no name of folder and none of the other changes of that save; the old one is removed. A journal that can't be read refuses the move, since nobody can say what it holds.
+- The order: the task moves as today (`_move`, `_undo` unchanged), then the journal is written in the new folder and read back, then removed from the old one. A failure there says that the task moved and its journal did not, as `CalendarLeft` does, and Problems keeps showing the file left behind.
+- `remove_copy`: the journal of the copy removed is joined to that of the task kept (entries by id, changes by equality), and the question says so. An unfinished move thus loses nothing.
+- `delete_task`: the task, then its journal. The question says the journal goes too.
+
+#### Written entries
+
+In a new `app/js/services/journal.js`: `add_entry`, `edit_entry`, `delete_entry`. Adding needs `editor`; editing and deleting need the author (same person, not nobody) or `admin`. The entry must still be what the page showed, or `Changed` (`STO-0047`). They write the journal only, so an entry never conflicts with a change to the task.
+
+#### The page
+
+In `task-form.js`, section **Journal** on the task's page and in the panel, after the notes:
+
+- a box and **Add** (who can edit the task), then the rows, newest first: "2 Jan 09:12, CSA: Due 8 Jan → 15 Jan". Changes of one save are one row. Written entries stand out, show "edited" when they were, and have Edit and Delete for who may;
+- **All / Written only**, and the first 50 rows with **Show all**;
+- drawn at once with "Reading the journal…" and filled when it arrives. What is typed in the box survives the refresh and is asked about before it is lost (`shell.dirty`, `again`).
+
+"Past completions" stays as it is: it also covers what happened before this version.
+
+#### Left out on purpose
+
+Search inside journals, a journal of lists or people, pictures and formatted text, alerts about entries, a page of recent activity, undo from the journal, a limit of age. A change made by hand in a file, or by a version that does not know the journal, is not noted.
+
+### First step after approval
+
+Branch `docs/m11-plan`: this plan into `PLAN.md` (section "M11", State rows, replacing "asked for, not planned"), the rows below into `plan_models.md`. Merge with `--no-ff`. New requirements are named without numbers until they exist.
+
+Auto mode covers one row; stop after each, report, name the next with model and effort, and wait. **No push between row 1 and the end of row 4:** a push publishes, and journals would be written that no page shows.
+
+### Row 1: format, comparison, repository
+
+Branch `feat/journal-format`.
+
+- `toml-io.js`: the schema, `FOLDERS`, `kindOf`, `roleOf`, `copyOf`, `pathFile`. New `domain/tasks/journal.js`: `changesOf`, `add`, `join`, `rows` (newest first and grouped, after ContractMgr2's `services/journal.js` `rows`).
+- `repo.js`: `note`, `journal(id)`, `changeJournal(id, fn)`, `unnoted`; the pattern is `saveCalendar`. `model.js`: the problems by name.
+- `demo-dates.js` already moves dates by schema: a test that it does for journals. `gen-example.js` takes role `toml` only: add `journal`.
+- `tests/contractmgr2-compat.test.js` expects no problem under `tasks/`: with a journal in the folder, ContractMgr2 1.15.1 reports the folder `tasks/journal` once. The test states exactly that problem, accepts none, and checks that tasks are still written.
+- Tests: each field and each border (empty to value and back, texts of 300 and 301, emoji cut in half, two items with the same text, nothing changed); hostile and broken files; journal in use, full disk, 5 MB; lines that wait and are written later; "Overwrite"; two tabs adding at once; a save of several tasks. A folder with 5,000 journals opens without reading one.
+- Amended: `TSK-0005`, `STO-0020`, `STO-0028`, `LNK-0002`. New: the file, what is noted, that a failure is said.
+- `documentation/Data Format.md` (compared with the schemas by a test), `Architecture.md`.
+
+### Row 2: services and folders
+
+Branch `feat/journal-services`.
+
+- `services/tasks.js`: `change(t)` carries the `note`, so every action has it; `undo_complete`, `move_to_folder`, `delete_task`, `remove_copy`. New `services/journal.js`.
+- `workspace.js`: `note` through `_save` and `_saveIn`, `journal`, `changeJournal`, the journal after `_move`, the guard.
+- Tests: every action gives the lines expected; the exact lists of writes in `tests/services-tasks.test.js` are updated; each role and each author, nobody included; an entry changed or deleted elsewhere; all four directions of a move, each with a failure at each write; both answers and none; the journal unreadable. `folders-random.test.js` gains journals, with the rule that **no text of a restricted folder's journal is ever in another folder unless "with" was chosen**.
+- Amended: `TSK-0012`, `TSK-0013`, `STO-0050`, `SEC-0008`. New: written entries and who changes them; the journal when a task moves.
+
+### Gate D: review of rows 1 and 2
+
+Branch `fix/gate-d-journal`, before any page is built on it. What to look for: a line lost without a message, a line that says what did not happen, text of a restricted folder elsewhere, a save held back by its journal. Each defect fixed from a failing test; `documentation/Gate D Review.md`.
+
+### Row 3: the page
+
+Branch `feat/journal-page`: the section, the entry's edit page (`#/tasks/<id>/journal/<entry>`), the three-way question (`dialog.js` `ask`, `ui/errors.js`, `main.js` `failed`), the message about lines not written, styles in light and dark. New scripts go into `index.html` and `sw.js`, then `npm run stamp`. Tests with the stand-in page: a journal that arrives after the person left; typing during a refresh; viewer, read-only folder, panel; markup in entries, names and `from`/`to`. `tools/smoke.js` gains: change a date, write an entry, correct it, move out of a restricted folder.
+
+### Row 4: documents, example, UAT, release 1.5.0
+
+Branches `docs/m11-release`, `chore/bump-1.5.0`.
+
+- `example/` and `example-restricted/` gain a journal each, then `npm run gen-example`.
+- User Manual, Training, Presentation, Installation, Architecture, and the UAT cases. To say plainly: a journal helps people remember and is no proof, since "Who am I?" is a choice and anyone with the folder can edit the file; what is not noted; two people who change one task in git clones get a conflict in its journal, not in the task.
+- `Plugging into ContractMgr2.md`: what ContractMgr2 must copy. Until then it shows one problem for the folder, does not note its own changes, and leaves the journal of a task it deletes. That is done in its own project, in another session: nothing is written there from here.
+- Push only when asked.
+
+### Security reports
+
+Every row writes `documentation/security/sast-report-<date>-m11-<topic>.md` and `dast-report-…`, saying what was not run. New surface: text of other people shown on the page, a new file read from the folder, and what leaves a restricted folder.
+
+### Verification
+
+1. `npm test` before every commit (870 pass today). `npm run smoke` at the end of rows 3 and 4. `strictdoc export` outside the project: no requirement without a relation.
+2. By hand with `npm start` on a copy of the example: change date, assignee and list in one save (one row, three changes); complete a repeating task and undo it; write, correct and delete an entry; try as another editor (refused) and as administrator.
+3. Make `tasks/journal/` read only and save a task: it is saved, the message appears, and after the permission is back the line is written.
+4. Two browsers on one folder add an entry to one task: both are there.
+5. Move a task out of a restricted folder with each answer, then search the base folder for a word of the journal.
+6. Open the folder with TABS 1.4.0 (`git worktree` of its commit, outside the project): tasks are written; one problem for `tasks/journal`.
+
+Not verifiable here: a real synchronisation client with two computers. It goes into the UAT.
+
+### Models and effort
+
+| Phase | Model | Effort |
+|---|---|---|
+| M11 plan into `PLAN.md` and `plan_models.md` | Sonnet 5.6 | medium |
+| M11 row 1 Format, comparison, repository | Opus 5.6 | high |
+| M11 row 2 Services and folders | Opus 5.6 | high |
+| Gate D: review of rows 1 and 2 | Fable 5.2 | high |
+| M11 row 3 The page | Opus 5.6 | medium |
+| M11 row 4 Documents, example, UAT, release 1.5.0 | Sonnet 5.6 | medium |
+
+Rows 1 and 2 are at high effort by the rule of `plan_models.md`: a line that is missing, or that reached the wrong folder, shows no error.
