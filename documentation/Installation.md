@@ -53,7 +53,7 @@ To try it without a folder of your own, press **Try it with the example data** o
 
 ## Published on GitHub Pages
 
-The workflow `.github/workflows/pages.yml` runs the tests each time `main` is pushed and, when they pass, publishes what the local server serves (the page, `app/`, `assets/`, `vendor/`) and nothing else: neither your data, which never leaves your folder, nor the documents or the tests. The example is in it, as the demonstration. To turn it on once: on GitHub, *Settings › Pages › Source: GitHub Actions*.
+The workflow `.github/workflows/pages.yml` runs the tests each time `main` is pushed and, when they pass, publishes what the local server serves (the page, `app/`, `assets/`, `vendor/` and the licence, as `LICENSE.txt`) and nothing else: neither your data, which never leaves your folder, nor the documents or the tests. The example is in it, as the demonstration. To turn it on once: on GitHub, *Settings › Pages › Source: GitHub Actions*.
 
 - **The address matters.** Every project published by one GitHub account shares one address (`https://<account>.github.io`). For the browser they are one site: a page of any of them can reach the folders TABS remembers and delete the files it keeps to open offline (TABS fetches them again the next time it is opened with a network). Publish beside TABS only applications you trust, or give TABS an address of its own (*Settings › Pages › Custom domain*). Do not publish an application on the same address whose worker deletes every cache, as ContractMgr's does today.
 - **Frames.** GitHub sends no header against being shown inside another page; TABS itself refuses to start there (SEC-0007).

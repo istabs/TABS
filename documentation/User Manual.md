@@ -32,7 +32,7 @@ In Safari or Firefox, **Open a folder (read only)…** shows a folder without ch
 
 A folder of ContractMgr2 can be opened too: TABS uses its people and settings and leaves its other files alone.
 
-**Settings** → **Close this folder**, at the bottom, goes back to the start page.
+**Settings** → **Close this folder**, at the bottom, goes back to the start page. Above it, **Licence** names the holder of the rights and links the licence and the source code; on the published site the licence needs a connection.
 
 ## The header
 

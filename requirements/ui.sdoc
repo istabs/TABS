@@ -291,3 +291,12 @@ can no longer be written; it shall never show or send another in its place. The 
 shall be shown and ordered by folder, and a new one kept in the folder chosen. A task added from
 one line shall be said with its folder. Without restricted folders nothing of this shows.
 <<<
+
+[REQUIREMENT]
+UID: UI-0040
+TITLE: The licence and the source
+STATEMENT: >>>
+Settings shall say, for every role and also when the folder is open for reading only, who holds
+the copyright, the licence of the software with a link to its text, and a link to the source.
+The text of the licence shall be served and published with the application, as text.
+<<<

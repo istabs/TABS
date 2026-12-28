@@ -117,7 +117,10 @@ window.UAT_DATA = {
           expected: "The name typed is still there after the save, and closing asks before losing it." },
         { id: "WEB-UI-009", title: "After closing a folder",
           steps: ["Open a folder, then Settings, Close this folder"],
-          expected: "The start page shows the name TABS, the version and the theme in the header: no menu, no bell and no Who am I?" }
+          expected: "The start page shows the name TABS, the version and the theme in the header: no menu, no bell and no Who am I?" },
+        { id: "WEB-UI-010", title: "The licence and the source",
+          steps: ["With a folder open, go to Settings", "Press EUPL-1.2, then Source", "Open index.html directly from the disk and press EUPL-1.2 again"],
+          expected: "Settings shows © 2026 ABS; the licence opens as text in another tab and Source opens the repository. From the disk the licence opens too." }
       ]
     },
     {

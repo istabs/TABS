@@ -1,5 +1,6 @@
 # Publishes the static application on GitHub Pages when main changes, after the tests pass.
-# What is published is what serve.js serves publicly (its PUBLIC set), nothing else.
+# What is published is what serve.js serves publicly (its PUBLIC set), and the licence
+# as LICENSE.txt, nothing else.
 # The actions are named by commit, which nobody can move, with the version it had; tests/pages-workflow.test.js.
 # Enable it once: repository Settings -> Pages -> Source: GitHub Actions (documentation/Installation.md).
 name: Pages
@@ -36,6 +37,7 @@ jobs:
         run: |
           mkdir _site
           cp -R index.html manifest.webmanifest sw.js app vendor assets _site/
+          cp LICENSE _site/LICENSE.txt
           touch _site/.nojekyll
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:

@@ -10,6 +10,7 @@
 // @relation(SEC-0004, scope=file)
 // @relation(STO-0053, scope=file)
 // @relation(UI-0038, scope=file)
+// @relation(UI-0040, scope=file)
 (function (root, factory) {
   var node = typeof module === 'object' && module.exports;
   var api = factory(node ? require('../html.js') : root.TABS.html, node ? require('../forms.js') : root.TABS.forms,
@@ -107,9 +108,17 @@ ${!people.length ? html`<p class="muted">There are no people yet: add them under
   <dt>Open</dt><dd>${modeText(ctx)}</dd>
   <dt>Problems</dt><dd>${n ? html`<a href="#/problems">${n} ${n === 1 ? 'problem' : 'problems'}</a>` : 'none'}</dd>
   <dt>Version</dt><dd>TABS ${ctx.version}</dd>
+  <dt>Licence</dt><dd>© 2026 ABS · <a href="${licenceAt()}" target="_blank" rel="noopener noreferrer">EUPL-1.2</a> · <a href="https://github.com/istabs/TABS" target="_blank" rel="noopener noreferrer">Source</a></dd>
 </dl>
 <p><button type="button" data-action="close-folder">${ctx.demo ? 'Leave the demonstration' : 'Close this folder'}</button></p>
 ${folderRows(ctx)}`;
+  }
+
+  // Opened as a file of the computer the licence is LICENSE; served or published, LICENSE.txt (serve.js, pages.yml).
+  // @relation(UI-0040, scope=function)
+  function licenceAt() {
+    var at = globalThis.location;
+    return at && at.protocol === 'file:' ? 'LICENSE' : 'LICENSE.txt';
   }
 
   // Only the people whose role changed, as the service takes them.

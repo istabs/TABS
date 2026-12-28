@@ -108,6 +108,18 @@ test('a hidden name inside a served folder is refused, whether or not it exists'
   }
 });
 
+// @relation(UI-0040, scope=function)
+test('the licence is served at LICENSE.txt, as text, and at no other address', async () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const r = await get('/LICENSE.txt');
+  assert.deepEqual([r.status, r.headers['content-type']], [200, 'text/plain; charset=utf-8']);
+  assert.equal(r.body, fs.readFileSync(path.join(__dirname, '..', 'LICENSE'), 'utf8'));
+  assert.equal((await get('/LICENSE.txt', { method: 'HEAD' })).body, '');
+  assert.equal((await get('/LICENSE.txt?x=1')).status, 200);
+  for (const p of ['/license.txt', '/app/LICENSE.txt', '/LICENSE.txt/x', '/constructor', '/__proto__', '/toString']) assert.notEqual((await get(p)).status, 200, p);
+  assert.equal((await get('/LICENSE')).status, 403);
+});
+
 // @relation(STO-0009, scope=function)
 test('of the names at the top of the project only those of the application are served', async () => {
   const fs = require('node:fs'), path = require('node:path'), root = path.join(__dirname, '..');
