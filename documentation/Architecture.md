@@ -65,7 +65,7 @@ A static page: HTML, CSS and classic scripts in the namespace `TABS`, no build s
 
 ### Several folders as one (`app/js/workspace.js`, M9)
 
-The services work over it, or over a plain `Repo`. The shell opens it when a restricted folder is attached (below, "Restricted folders in the shell"); the alerts take what is particular to it ("Alerts of restricted folders"), and the pages will in row 5 of M9 ([PLAN.md](../PLAN.md)).
+The services work over it, or over a plain `Repo`. The shell opens it when a restricted folder is attached (below, "Restricted folders in the shell"); the alerts take what is particular to it ("Alerts of restricted folders"), and the pages ("Pages with restricted folders").
 
 `Workspace` has the members of `Repo` and holds one `Repo` for the base and one for each restricted folder; `repo.js` is unchanged. One storage for all was rejected: `repo.js` treats a folder that is gone as everything gone, so a restricted folder that was disconnected would have closed the base.
 
@@ -119,7 +119,7 @@ The only code that writes. Each function is `(repo, actor, …)`, with `actor = 
 - **Several folders (M9).** The services take paths from `model.pathOf` and `fileOf`, so they are the same for one folder and for many.
   - *Where a task is kept:* the folder said (`fields.folder`), else that of the list chosen, else where it is; a new one, the base. When that changes, `save_task` checks every field and then refuses with the name `Moving` and `error.move = {from, to}`; the page asks, and calls again with `fields.move` equal to `to`. That is a question, not an error.
   - *Links:* a link given, and in a move also those the task has, may name only its own folder or the base; a task linked from outside the restricted folder it would go to is `InUse`. Leaving a restricted folder, a link the task has to a task that is not found is refused as well: that task may be of the folder, with its file away for a moment, and its id would be read by everybody.
-  - *A task in two folders:* it can't be deleted, and is moved only onto a copy that says the same. `remove_copy` removes the other copy, unless a field but the list and the position differs.
+  - *A task in two folders:* it can't be deleted, and is moved only onto a copy that says the same. `remove_copy` removes the other copy; when a field but the list and the position differs, only with the *print* of the two as `compare_copy` gave them to the page that showed them.
   - *Lists and calendars* are of a folder: `fields.folder` for a new list, the last argument of `save_calendar`. A file not understood holds back a list or the calendar of its own folder only; a person, in any folder, and also while one is unavailable (`C.needFolders`).
   - *Quick add* refuses a list it does not understand while a restricted folder is attached, unavailable ones too, and returns `folder` for the page to say. While the lists of an attached folder are not known (nothing of it was read, or it can't be joined) it adds nothing that names a list: the one meant may be of that folder. A tag is spelled as the base and the task's own folder spell it.
 - **`next.skipped`** says how many dates of a repetition were passed over; `quick_add` returns `unknown`, what it did not understand. The pages must show both.
@@ -157,6 +157,15 @@ All is kept under the key of the base. An alert of a restricted task has `folder
 - **States** (`paintFolders`, `#folder-states`, UI-0038): drawn with the menubar and after every reading, only when the text changes, so that its button keeps the keyboard. A state that changes without any file changing (`refresh().folders`) draws the view again too, since what may be changed is another; `shell.stale` keeps that for later while the person is busy.
 - **A move is a question** (TSK-0013): `errors.describe` gives `{show: 'move', to}` for `Moving`; the shell asks, and calls `fn(repo, to)` again with the folder agreed to. A service that asks once more is shown as a refusal.
 - **A folder that was moved** is detached and attached where it is now. Choosing another place for one attached was left out: that it is the same folder can't be told from its handle.
+
+## Pages with restricted folders (M9)
+
+- **`ctx.canEdit(record)`** decides the controls of a task or a list (UI-0037); `ctx.can.edit` is left for what makes a new one.
+- **Where a thing is** comes from `model.folderOf`, never from a field: `TV.folderBadge`, `listLabel`, `folderWords` (`ui/pages/task-views.js`). With no restricted folder they give nothing, so the pages are as before (UI-0039).
+- **The form of a task.** With folders, "No list" is a choice of each folder, with the value `in:<key>` (no id holds ":"), and `fieldsFrom` turns it into `folder`; a list says its folder by itself. The action `kept` rewrites "Kept in…" when the choice changes.
+- **The filter by folder** is `folder` in the address: a key, or `-` for the data folder. One that is not attached is not looked at.
+- **Two copies.** `shell-pages.js` draws what differs from `compare_copy` and sends back its `print` with the button. It asks for `services/tasks.js` when it draws, as that file is loaded after it.
+- **A row's action** is compared with the file the view was drawn from: `repo.seen(kind, id, files)`. `Workspace` needs the model to find the file among them; until row 5 it did not take it, and ticking or dragging a task failed with a restricted folder attached.
 
 ## How a page is built
 

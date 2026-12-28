@@ -315,3 +315,7 @@ figure.sp figcaption { font-weight: 600; margin-bottom: .3rem; }
 .sp-step:hover .sp-top { stroke-width: 3.5; }
 .sp-sum { fill: none; stroke: var(--sp-sum); stroke-width: 2; pointer-events: none; }
 .sp-summary { font-size: .85rem; color: var(--muted); margin: .3rem 0 0; }
+/* what is kept in a restricted folder, and the two copies of a task (UI-0039, STO-0050) */
+.badge.folder { color: var(--muted); }
+.copies-list > li { margin-bottom: 1rem; }
+.data.copies td { overflow-wrap: anywhere; }

@@ -7,9 +7,12 @@
 // @relation(STO-0041, scope=file)
 // @relation(UI-0019, scope=file)
 // @relation(UI-0020, scope=file)
+// @relation(STO-0050, scope=file)
 (function (root, factory) {
   var node = typeof module === 'object' && module.exports;
-  var api = factory(node ? require('../html.js') : root.TABS.html, node ? require('../router.js') : root.TABS.router, node ? require('../who.js') : root.TABS.who);
+  // services/tasks.js is asked for when the page is drawn: it is loaded after this file
+  var api = factory(node ? require('../html.js') : root.TABS.html, node ? require('../router.js') : root.TABS.router, node ? require('../who.js') : root.TABS.who,
+    function () { return node ? require('../../services/tasks.js') : root.TABS.services.tasks; });
   if (node) module.exports = api;
   else {
     var pages = (root.TABS = root.TABS || {}).pages = root.TABS.pages || {};
@@ -18,7 +21,7 @@
     pages.problems = api.problems;
     pages.forbidden = api.forbidden;
   }
-})(typeof self !== 'undefined' ? self : globalThis, function (H, R, W) {
+})(typeof self !== 'undefined' ? self : globalThis, function (H, R, W, tasks) {
   'use strict';
 
   var html = H.html;
@@ -59,7 +62,11 @@ ${later(ctx)}`; }
   // @relation(STO-0007, scope=function)
   var forbidden = {
     title: function () { return 'Not allowed'; },
-    render: function (ctx) {
+    render: function (ctx, record) {
+      // the role is enough, but the folder of this record can't be written
+      // @relation(UI-0037, scope=line)
+      if (record && ctx.can.edit && !ctx.canEdit(record)) return html`<h1>Not allowed</h1>
+<p class="muted">The restricted folder this is kept in can only be read now, so it can't be changed. Settings says the state of each folder.</p>`;
       var why = ctx && ctx.model ? W.why(ctx.model, ctx.actor, ctx.readOnly) : 'role';
       return html`<h1>Not allowed</h1>
 ${why === 'read-only' ? html`<p class="muted">This browser can't write a folder, so the data folder is open for reading only and no page that changes a record opens. To edit, open the folder in Chrome or Edge.</p>`
@@ -81,6 +88,38 @@ ${why === 'read-only' ? html`<p class="muted">This browser can't write a folder,
     return { errors: errors, warnings: problems.length - errors };
   }
 
+  var FIELD = { title: 'Title', notes: 'Notes', status: 'Status', priority: 'Priority', assignee: 'Assignee', start: 'Start', due: 'Due',
+    due_time: 'Due time', repeat: 'Repeats', tags: 'Tags', links: 'Links', checklist: 'Checklist', reminders: 'Reminders', archived: 'Archived' };
+  var SAID = 300; // of one value
+  function said(v) {
+    var t = v === null || v === undefined || v === '' ? '—' : typeof v === 'string' ? v : JSON.stringify(v);
+    return t.length > SAID ? t.slice(0, SAID) + '…' : t;
+  }
+
+  // Each task that is in two folders: what differs, and the button that removes the copy that is not shown.
+  // @relation(STO-0050, scope=function)
+  function copies(ctx) {
+    var m = ctx.model;
+    if (!m.twins || !m.twins.size) return '';
+    var name = function (key) { return key ? 'the restricted folder “' + m.labels.get(key) + '”' : 'the data folder'; };
+    var out = [];
+    m.twins.forEach(function (list, id) {
+      var t = m.task.get(id), own = (m.folderOf.task.get(id)) || '';
+      list.forEach(function (x) {
+        var c = t && tasks().compare_copy(m, id, x.folder);
+        var may = ctx.can.edit && (x.folder === '' || (ctx.folders || []).some(function (f) { return f.key === x.folder && f.state === 'open'; }));
+        out.push(html`<li><h3>${t ? t.title : id}</h3>
+<p>Shown: the task in ${name(own)}. Another copy of it is in ${name(x.folder)}, <code>${x.path}</code>.</p>
+${!c ? html`<p class="muted">That file is not understood: compare the two by hand.</p>`
+    : html`${c.differs.length ? html`<table class="data copies"><thead><tr><th scope="col">Field</th><th scope="col">Shown, kept</th><th scope="col">In the other copy, to be removed</th></tr></thead>
+<tbody>${c.differs.map(function (d) { return html`<tr><th scope="row">${FIELD[d.field] || d.field}</th><td>${said(d.shown)}</td><td>${said(d.other)}</td></tr>`; })}</tbody></table>` : html`<p class="muted">The two say the same.</p>`}
+${may ? html`<p><button type="button" class="danger" data-action="remove-copy" data-id="${id}" data-folder="${x.folder}" data-print="${c.print}" data-confirm="${c.differs.length
+    ? 'Remove the copy that differs? What only it says is lost. The task shown stays.' : 'Remove the other copy? The task shown stays.'}">Remove the other copy</button></p>` : ''}`}</li>`);
+      });
+    });
+    return html`<h2>Tasks in two folders</h2><ul class="plain copies-list">${out}</ul>`;
+  }
+
   var SHOWN = 500; // on one page: a folder of thousands of broken files must still open
   // @relation(STO-0014, scope=function)
   var problems = {
@@ -89,6 +128,7 @@ ${why === 'read-only' ? html`<p class="muted">This browser can't write a folder,
       var list = sorted(ctx.model.problems), n = counts(list);
       return html`<p><a data-back href="#/">‹ Back</a></p>
 <div class="page-head"><h1>Problems of the data folder</h1></div>
+${copies(ctx)}
 ${list.length ? html`<p class="muted">${plural(n.errors, 'error', 'errors')}, ${plural(n.warnings, 'warning', 'warnings')}.
 An <strong>error</strong> is something left out: the application does not write that file until it is fixed.
 A <strong>warning</strong> is a rule the file breaks: the value is kept as written. Fix the files in a text editor; the page reads them again when its window gets the focus.</p>
@@ -101,6 +141,13 @@ A <strong>warning</strong> is a rule the file breaks: the value is kept as writt
   </tbody>
 </table>
 ${list.length > SHOWN ? html`<p>and ${list.length - SHOWN} more, shown when these are fixed.</p>` : ''}` : html`<p class="muted">The data folder has no problems.</p>`}`;
+    },
+    actions: {
+      'remove-copy': async function (ctx, el) {
+        var id = el.getAttribute('data-id'), folder = el.getAttribute('data-folder'), agreed = el.getAttribute('data-print');
+        var t = await ctx.run(function (repo) { return tasks().remove_copy(repo, ctx.actor, id, folder, agreed); });
+        if (t) ctx.done("Removed the other copy of '" + t.title + "'.");
+      }
     }
   };
 

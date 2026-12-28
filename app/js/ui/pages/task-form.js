@@ -18,6 +18,7 @@
 // @relation(STO-0040, scope=file)
 // @relation(UI-0010, scope=file)
 // @relation(SEC-0004, scope=file)
+// @relation(UI-0039, scope=file)
 (function (root, factory) {
   var node = typeof module === 'object' && module.exports;
   var api = factory(node ? require('../html.js') : root.TABS.html, node ? require('../forms.js') : root.TABS.forms,
@@ -40,6 +41,10 @@
   var UNITS = [['1', 'minutes'], ['60', 'hours'], ['1440', 'days']];
   var NAMES = ['title', 'notes', 'list', 'status', 'priority', 'assignee', 'start', 'due', 'due_time', 'repeat', 'tags', 'links', 'checklist', 'reminders'];
 
+  // With restricted folders, "No list" is one choice for each folder, since the list says where a task is kept: its
+  // value is this and the key of the folder (no id holds ":").
+  var NO_LIST = 'in:';
+
   var str = function (v) { return v === null || v === undefined ? '' : String(v); };
   var has = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
 
@@ -58,10 +63,12 @@
       rep_every: '', rep_unit: 'weeks', rep_day: '', rep_from: 'due', rep_until: '' };
     if (!t) {
       if (query) { v.list = R.get(query, 'list'); v.due = R.get(query, 'due'); v.assignee = R.get(query, 'assignee'); }
+      if (!v.list && m.folders.length) v.list = NO_LIST;
       return v;
     }
     ['title', 'notes', 'status', 'priority'].forEach(function (k) { v[k] = str(t[k]); });
     ['list', 'assignee', 'start', 'due', 'due_time'].forEach(function (k) { v[k] = str(t[k]); });
+    if (!v.list && m.folders.length) v.list = NO_LIST + TV.folderKey(m, 'task', t.id);
     v.tags = t.tags.join(', ');
     v.links = t.links.join(' ');
     var r = t.repeat;
@@ -107,12 +114,38 @@
 
   function errorsOf(errors, k) { return (errors[k] || []).map(function (e) { return html`<span class="field-error">${e}</span>`; }); }
 
-  function fieldsOf(m, t) {
-    var lists = m.lists.slice().sort(B.compare).filter(function (l) { return !l.archived || (t && t.list === l.id); }).map(function (l) { return { value: l.id, label: l.name }; });
+  // The folder a choice of the list keeps the task in.
+  function chosenFolder(m, value) {
+    var v = str(value);
+    return v.indexOf(NO_LIST) === 0 ? v.slice(NO_LIST.length) : TV.folderKey(m, 'list', v);
+  }
+  function keptIn(m, value) { return 'Kept in ' + TV.folderWords(m, chosenFolder(m, value)) + '.'; }
+
+  // The choices of the list. With restricted folders they are under the folder they keep the task in, and only the
+  // folders that can be written are offered (a task of one that can't is not edited at all).
+  // @relation(UI-0039, scope=function)
+  function listChoices(ctx, t) {
+    var m = ctx.model, lists = m.lists.slice().sort(B.compare).filter(function (l) { return !l.archived || (t && t.list === l.id); });
+    if (!m.folders.length) return F.keepStored(lists.map(function (l) { return { value: l.id, label: l.name }; }), t && t.list);
+    var keys = [''].concat(m.folders.map(function (f) { return f.key; })).filter(function (key) {
+      return !key || (ctx.folders || []).some(function (f) { return f.key === key && f.state === 'open'; });
+    });
+    var out = [];
+    keys.forEach(function (key) {
+      var group = key ? 'Restricted: ' + m.labels.get(key) : 'Data folder';
+      out.push({ value: NO_LIST + key, label: 'No list', group: group });
+      lists.forEach(function (l) { if (TV.folderKey(m, 'list', l.id) === key) out.push({ value: l.id, label: l.name, group: group }); });
+    });
+    return F.keepStored(out, t && t.list && !m.list.has(t.list) ? t.list : null);
+  }
+
+  function fieldsOf(ctx, t, value) {
+    var m = ctx.model, folders = m.folders.length > 0;
     var people = m.people.slice().sort(function (a, b) { return N.compare_lower_icu(a.ref, b.ref); }).map(function (p) { return { value: p.id, label: TV.personName(m, p.id) }; });
     return [
       { name: 'title', label: 'Title', max: 300, required: true },
-      { name: 'list', label: 'List', type: 'select', blank: 'No list', options: F.keepStored(lists, t && t.list) },
+      { name: 'list', label: 'List', type: 'select', blank: 'No list', noBlank: folders, options: listChoices(ctx, t),
+        action: folders ? 'kept' : null, help: folders ? html`<span data-kept>${keptIn(m, value)}</span>` : '' },
       { name: 'status', label: 'Status', type: 'select', required: true, options: IO.STATUSES.map(function (s) { return { value: s, label: TV.STATUS[s] }; }) },
       { name: 'priority', label: 'Priority', type: 'select', required: true, options: IO.PRIORITIES.map(function (p) { return { value: p, label: TV.PRIORITY[p] }; }) },
       { name: 'assignee', label: 'Assignee', type: 'select', blank: 'Nobody', options: F.keepStored(people, t && t.assignee) },
@@ -129,7 +162,7 @@
   function formOf(ctx, t) {
     var m = ctx.model, stored = valuesOf(m, t, ctx.route.query);
     var values = ctx.fill('task', stored), errors = ctx.errors('task');
-    var fields = fieldsOf(m, t);
+    var fields = fieldsOf(ctx, t, values.list);
     return html`<form method="post" class="stack" id="record-form" data-form="task">
   ${fields.map(function (f) { return F.field(f, has(values, f.name) ? values[f.name] : '', errors); })}
   <fieldset class="group"><legend>Repeats</legend>
@@ -155,6 +188,13 @@
 </form>`;
   }
 
+  // Action "kept": another list was chosen, so where the task is kept is said again.
+  // @relation(UI-0039, scope=function)
+  function kept(ctx, el) {
+    var at = el.closest('form').querySelector('[data-kept]');
+    if (at) at.textContent = keptIn(ctx.model, el.value);
+  }
+
   // Action "add-line": one more empty row under those of its kind.
   function addLine(ctx, el) {
     var kind = el.getAttribute('data-kind'), box = el.closest('fieldset').querySelector('[data-rows="' + kind + '"]');
@@ -177,6 +217,8 @@
     var stored = valuesOf(m, t, null);
     var out = {};
     ['title', 'notes', 'list', 'status', 'priority', 'assignee', 'start', 'due', 'due_time'].forEach(function (k) { if (has(values, k)) out[k] = values[k]; });
+    // "No list" of a folder: the folder is said, so that choosing it moves the task there (TSK-0013)
+    if (str(out.list).indexOf(NO_LIST) === 0) { out.folder = out.list.slice(NO_LIST.length); out.list = ''; }
     var same = function (k) { return t && str(values[k]) === str(stored[k]); };
     out.tags = same('tags') ? t.tags.slice() : str(values.tags).split(',');
     out.links = same('links') ? t.links.slice() : str(values.links).split(/[\s,]+/).filter(Boolean);
@@ -258,7 +300,7 @@
   function renderDetail(ctx) {
     var m = ctx.model, t = m.task.get(ctx.route.params.id), today = S.today(m, ctx.now);
     if (!t) return ctx.panel ? html`<p class="muted">This task is no longer there.</p>` : P.notfound.render(ctx);
-    var edit = ctx.can.edit, prefix = ctx.panel ? 'panel-' : 'page-';
+    var edit = ctx.canEdit(t), prefix = ctx.panel ? 'panel-' : 'page-';
     var fact = function (name, value) { return value ? html`<dt>${name}</dt><dd>${value}</dd>` : ''; };
     return html`${ctx.panel ? '' : html`<p><a data-back href="${ctx.href('tasks:list')}">‹ Back</a></p>`}
 <div class="page-head"><h1>${TV.tick(ctx, t, prefix)} ${t.title}</h1>
@@ -269,6 +311,7 @@
   ${fact('Status', TV.STATUS[t.status] + (t.archived ? ' (archived)' : ''))}
   ${fact('Priority', t.priority === 'none' ? '' : TV.PRIORITY[t.priority])}
   ${fact('List', t.list ? html`${TV.dot(m, t.list)}${TV.listName(m, t.list)}` : '')}
+  ${fact('Kept in', m.folders.length ? TV.folderWords(m, TV.folderKey(m, 'task', t.id)) : '')}
   ${fact('Assignee', TV.personName(m, t.assignee))}
   ${fact('Start', TV.dayText(t.start, today))}
   ${fact('Due', t.due ? html`<span class="${S.dueState(m, t, ctx.now) === 'overdue' ? 'late' : ''}">${TV.dayText(t.due, today)}${t.due_time ? ' ' + t.due_time : ''}</span>` : '')}
@@ -314,21 +357,22 @@ ${t.completions.length ? html`<h2>Past completions</h2><ul class="plain">${t.com
       return html`<p><a data-back href="${ctx.href('tasks:list')}">‹ Back</a></p><h1>New task</h1>
 ${formOf(ctx, null)}${F.actions({})}`;
     },
-    actions: { 'add-line': addLine },
+    actions: { 'add-line': addLine, kept: kept },
     forms: { task: save }
   };
 
   var edit = {
-    title: function (ctx) { var t = ctx.model.task.get(ctx.route.params.id); return !ctx.can.edit ? P.forbidden.title(ctx) : t ? 'Edit ' + t.title : 'Not found'; },
+    title: function (ctx) { var t = ctx.model.task.get(ctx.route.params.id); return !ctx.can.edit || (t && !ctx.canEdit(t)) ? P.forbidden.title(ctx) : t ? 'Edit ' + t.title : 'Not found'; },
     render: function (ctx) {
       if (!ctx.can.edit) return P.forbidden.render(ctx);
       var t = ctx.model.task.get(ctx.route.params.id);
       if (!t) return P.notfound.render(ctx);
+      if (!ctx.canEdit(t)) return P.forbidden.render(ctx, t);
       ctx.seen('task', t.id);
       return html`<p><a data-back href="${ctx.href('tasks:detail', { id: t.id })}">‹ Back</a></p><h1>Edit ${t.title}</h1>
 ${formOf(ctx, t)}${F.actions({ canDelete: true, deleteMessage: 'Delete this task?' })}`;
     },
-    actions: { 'add-line': addLine },
+    actions: { 'add-line': addLine, kept: kept },
     forms: { task: save, delete: function (ctx) { return remove(ctx, ctx.href('tasks:list')); } }
   };
 

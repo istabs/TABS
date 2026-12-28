@@ -256,6 +256,23 @@ async function main() {
     ok('not twice', /already attached/.test(await text('#messages')), true);
     // a task to the restricted folder, from its form: the question, then the file
     await val("(() => { const e = document.querySelector('[data-who]'); e.value = '1'; e.dispatchEvent(new Event('change', { bubbles: true })); })()");
+    // a task of the restricted folder is completed with its tick, from the list
+    await go('#/tasks');
+    const rid = await val("[...document.querySelectorAll('#view tr')].find((r) => r.querySelector('.badge.folder')).querySelector('.tick').dataset.id");
+    await click('#done-' + rid);
+    await sleep(500);
+    ok('a restricted task is ticked from the list', [await val(`TABS.shell.repo.model.task.get('${rid}').status`), await val('TABS.shell.repo.model.task.get("' + rid + '").done_at !== null')], ['done', true]);
+    await click('#done-' + rid);
+    await sleep(500);
+    ok('its folder is marked', await val("document.querySelector('#view .badge.folder').textContent"), 'in the restricted folder Board');
+    await go('#/board');
+    await shot('restricted-board');
+    await go('#/tasks/new?list=n0mj5d3k0r1a2b3');
+    ok('the form says where the task would be kept', await val("document.querySelector('#view [data-kept]').textContent"), 'Kept in the restricted folder “Board”.');
+    await val("(() => { const e = document.querySelector('#view [name=list]'); e.value = 'in:'; e.dispatchEvent(new Event('change', { bubbles: true })); })()");
+    ok('and says it again when another list is chosen', await val("document.querySelector('#view [data-kept]').textContent"), 'Kept in the data folder.');
+    await shot('restricted-form');
+    await val("window.TABS.shell.dirty = false");
     // the calendar kept in the data folder, before the task (with a date from now on) leaves it
     await val("TABS.services.tasks.save_task(TABS.shell.repo, { person: '1', role: 'admin' }, '9', { due: '2099-12-31' }).then(() => 0)");
     await go('#/alerts');

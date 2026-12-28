@@ -33,13 +33,16 @@
     return view === 'today' ? s === 'today' || s === 'overdue' : s === view;
   }
 
-  // opts: {view, now, q, list, tag, assignee, priority, status, link, archived}. `list` and `assignee` take 'none' for
+  // opts: {view, now, q, folder, list, tag, assignee, priority, status, link, archived}. `folder` is the key of a
+  // restricted folder or '-' for the data folder; one that is not attached is not looked at. `list` and `assignee` take 'none' for
   // the tasks without one (unless a record has that id); archived tasks are left out unless `archived` is true.
   // @relation(TSK-0007, scope=function)
   function filter(m, opts) {
     var words = wordsOf(opts.q), tag = opts.tag ? N.name_key(opts.tag) : '';
+    var folder = opts.folder === '-' ? '' : opts.folder && m.labels && m.labels.has(opts.folder) ? opts.folder : null;
     return m.tasks.filter(function (t) {
       if (t.archived && !opts.archived) return false;
+      if (folder !== null && ((m.folderOf && m.folderOf.task.get(t.id)) || '') !== folder) return false;
       if (!inView(m, t, opts.view, opts.now)) return false;
       if (opts.list && (opts.list === 'none' && !m.list.has('none') ? m.list.has(t.list) : t.list !== opts.list)) return false;
       if (opts.assignee && (opts.assignee === 'none' && !m.person.has('none') ? m.person.has(t.assignee) : t.assignee !== opts.assignee)) return false;

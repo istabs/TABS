@@ -45,10 +45,10 @@
   var SIGN = { left: '←', right: '→', up: '↑', down: '↓' };
 
   function card(ctx, columns, c, i) {
-    var t = columns[c].shown[i], edit = ctx.can.edit, done = t.checklist.filter(function (x) { return x.done; }).length;
+    var t = columns[c].shown[i], edit = ctx.canEdit(t), done = t.checklist.filter(function (x) { return x.done; }).length;
     var who = TV.personName(ctx.model, t.assignee);
     return html`<li class="card${t.status === 'done' ? ' is-done' : ''}"${attr('data-drag', edit && t.id)}${attr('draggable', edit && 'true')}>
-  <div class="card-title">${TV.tick(ctx, t, 'done-')} <a data-detail draggable="false" id="card-${t.id}" href="${ctx.href('tasks:detail', { id: t.id })}">${t.title || '(no title)'}</a></div>
+  <div class="card-title">${TV.tick(ctx, t, 'done-')} <a data-detail draggable="false" id="card-${t.id}" href="${ctx.href('tasks:detail', { id: t.id })}">${t.title || '(no title)'}</a>${TV.folderBadge(ctx.model, 'task', t.id)}</div>
   <div class="card-facts">${t.priority !== 'none' ? html`<span class="badge priority-${t.priority}">${TV.PRIORITY[t.priority]}</span> ` : ''}${t.due ? html`<span>${TV.dueCell(ctx, t)}</span> ` : ''}${t.list ? html`<span>${TV.dot(ctx.model, t.list)}${TV.listName(ctx.model, t.list)}</span> ` : ''}${who ? html`<span>${who}</span> ` : ''}${t.checklist.length ? html`<span class="muted">${done}/${t.checklist.length}</span>` : ''}</div>
   ${edit ? html`<div class="card-moves" role="group" aria-label="Move ${t.title}">${['left', 'up', 'down', 'right'].map(function (way) {
       var to = step(columns, c, i, way);
@@ -73,7 +73,7 @@ ${DP.layout(html`<div class="board">${columns.map(function (c, n) {
       return html`<section class="column" aria-labelledby="column-${c.status}" data-drop="${c.status}" data-sorted${attr('data-end', c.end)}>
 <h2 id="column-${c.status}">${TV.STATUS[c.status]} <span class="badge">${c.all.length}</span></h2>
 ${c.shown.length ? html`<ol class="cards">${c.shown.map(function (t, i) { return card(ctx, columns, n, i); })}</ol>` : html`<p class="muted">No tasks</p>`}
-${more ? html`<p><a href="${ctx.href('tasks:list', {}, { status: c.status, q: q.q, list: q.list, assignee: q.assignee, tag: q.tag, priority: q.priority, sort: 'position' })}">and ${more} more, in Tasks</a></p>` : ''}
+${more ? html`<p><a href="${ctx.href('tasks:list', {}, { status: c.status, q: q.q, list: q.list, assignee: q.assignee, tag: q.tag, priority: q.priority, folder: q.folder, sort: 'position' })}">and ${more} more, in Tasks</a></p>` : ''}
 </section>`;
     })}</div>`)}`;
   }

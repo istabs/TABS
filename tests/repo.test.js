@@ -886,3 +886,16 @@ test('save: the refusal of a save built from an old model does not say that anot
   await assert.rejects(repo.save([list(repo, 'Mine')], { base }), (e) => e.code === 'stale' &&
     e.message === 'The data folder was read again or another change was saved while this one was being made, so nothing was written. Try again.');
 });
+
+// @relation(STO-0047, scope=function)
+test('the text of a record can be asked of the files a view was drawn from', async () => {
+  const { Repo } = require('../app/js/repo.js');
+  const { MemoryStorage } = require('../app/js/storage.js');
+  const repo = new Repo(new MemoryStorage({ 'tasks/tasks.toml': 'schema = 1\n', 'tasks/items/a.toml': 'schema = 1\ntitle = "A"\n' }));
+  await repo.load();
+  const over = new Map(repo.files), was = repo.seen('task', 'a');
+  await repo.storage.write('tasks/items/a.toml', 'schema = 1\ntitle = "B"\n');
+  await repo.refresh();
+  assert.equal(repo.seen('task', 'a', over), was);
+  assert.notEqual(repo.seen('task', 'a'), was);
+});

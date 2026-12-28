@@ -40,7 +40,7 @@
     var t = ctx.model.task.get(x.alert.task), name = t.title || '(no title)';
     return html`<tr>
   <td class="tick-cell">${TV.tick(ctx, t, 'done-')}</td>
-  <td class="row-link"><a href="${ctx.href('tasks:detail', { id: t.id })}">${name}</a></td>
+  <td class="row-link"><a href="${ctx.href('tasks:detail', { id: t.id })}">${name}</a>${TV.folderBadge(ctx.model, 'task', t.id)}</td>
   <td class="nowrap">${TV.dueCell(ctx, t)}</td>
   <td class="nowrap">${TV.momentText(ctx.model, x.at, ctx.now)}</td>
   <td class="row-actions">${LATER.map(function (l) {
@@ -62,7 +62,7 @@ ${list.length > 1 ? html`<p><button type="button" data-action="dismiss-all">Dism
     return html`<table class="data">
 <thead><tr><th scope="col">Task</th><th scope="col">Reminder</th></tr></thead>
 <tbody>${list.slice(0, MOST).map(function (x) {
-      return html`<tr><td class="row-link"><a href="${ctx.href('tasks:detail', { id: x.alert.task })}">${x.alert.title || '(no title)'}</a></td>
+      return html`<tr><td class="row-link"><a href="${ctx.href('tasks:detail', { id: x.alert.task })}">${x.alert.title || '(no title)'}</a>${TV.folderBadge(ctx.model, 'task', x.alert.task)}</td>
 <td class="nowrap">${TV.momentText(ctx.model, x.at, ctx.now)}${x.at === x.alert.at ? '' : html` <span class="muted">put off</span>`}</td></tr>`;
     })}</tbody></table>${list.length > MOST ? html`<p class="muted">and ${list.length - MOST} more</p>` : ''}`;
   }

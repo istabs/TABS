@@ -534,7 +534,9 @@ were the task. Of two restricted folders it shall show the one of the folder who
 the lowest id, or without lists the first by its name, so that every device shows the same
 one whatever the order its folders were attached in. A file that holds nothing is the task of
 nobody. The other copy shall be removed when asked, if the two say the same but for the
-list and the place on the board; else the refusal shall name the fields that differ. It shall
+list and the place on the board; else the refusal shall name the fields that differ, and it
+shall be removed only once the person was shown the two values of each of those fields and
+asked for it, and only while the two are still as shown. It shall
 be removed only after the task itself was read again, at that moment, where it is kept, and
 found as it was. The task shall not be deleted while there are two. While nothing was read of the restricted folder
 because it is unavailable, the copy in the base is shown and can be changed as any task.

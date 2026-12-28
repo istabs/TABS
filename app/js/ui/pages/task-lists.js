@@ -103,7 +103,7 @@ ${DP.layout(body)}`;
     title: function () { return 'Tasks'; },
     render: function (ctx) {
       var q = queryOf(ctx.route);
-      var tasks = F.sort(F.filter(ctx.model, { now: ctx.now, q: q.q, list: q.list, assignee: q.assignee, tag: q.tag, priority: q.priority,
+      var tasks = F.sort(F.filter(ctx.model, { now: ctx.now, folder: q.folder, q: q.q, list: q.list, assignee: q.assignee, tag: q.tag, priority: q.priority,
         status: q.status, link: q.link, archived: q.archived }), q.sort || 'due', q.down);
       var empty = ctx.model.tasks.length ? 'No task matches.' : 'No tasks yet.';
       var paged = T.paginate(tasks, q.page);

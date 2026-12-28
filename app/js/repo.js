@@ -117,8 +117,8 @@
 
   // The text last read (or written) of the file of a record, null when there is none: see the top of this file.
   // @relation(STO-0045, scope=function)
-  Repo.prototype.seen = function (kind, id) {
-    var f = this.files.get(IO.pathOf(kind, id));
+  Repo.prototype.seen = function (kind, id, files) {
+    var f = (files || this.files).get(IO.pathOf(kind, id));
     return f && typeof f.text === 'string' ? f.text : null;
   };
 

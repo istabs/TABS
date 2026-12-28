@@ -407,3 +407,18 @@ test('why a folder can\'t be read is said of a folder that was attached, and whe
   delete x.files[T('x')];
   await assert.rejects(ws.save([change(ws, 'x', { title: 'Z' })]), (e) => { assert.match(e.message, /^Board: it is no longer there\..*Nothing was saved\.$/); return true; });
 });
+
+// @relation(STO-0047, scope=function)
+test('the text a view was drawn from is found among the files of the view, in any folder', async () => {
+  const ws = await joined(base(), board());
+  const over = new Map(ws.files);
+  assert.equal(ws.seen('task', 'x', over), ws.seen('task', 'x'));
+  assert.equal(ws.seen('task', 'a', over), ws.seen('task', 'a'));
+  assert.equal(ws.seen('lists', 'board', over), ws.seen('lists', 'board'));
+  assert.equal(ws.seen('task', 'gone', over), null);
+  const was = ws.seen('task', 'x');
+  await ws.restricted[0].repo.storage.write('tasks/items/x.toml', task('X changed', 'list = "b1"\n'));
+  await ws.refresh();
+  assert.equal(ws.seen('task', 'x', over), was);
+  assert.notEqual(ws.seen('task', 'x'), was);
+});

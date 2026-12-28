@@ -63,7 +63,19 @@ window.UAT_DATA = {
           expected: "Its tasks no longer show, also after reloading. Its files are unchanged." },
         { id: "WEB-STO-018", title: "The demonstration with a restricted folder",
           steps: ["Open the page with ?demo&restricted at the end of the address"],
-          expected: "Lists and tags also shows Direção and Contratos, and Settings lists Restricted example as open." }
+          expected: "Lists and tags also shows Direção and Contratos, and Settings lists Restricted example as open." },
+        { id: "WEB-STO-019", title: "The pages say which folder",
+          steps: ["Attach a restricted folder with tasks and open Tasks, Board, Calendar, Lists and tags and Alerts", "Choose the folder in the filter Every folder"],
+          expected: "Each of its tasks has the folder's name beside it, Lists and tags shows one table for each folder, and the filter leaves only its tasks." },
+        { id: "WEB-STO-020", title: "A new task in a restricted folder",
+          steps: ["In New task, open the list of lists and choose the No list of the restricted folder", "Save", "Add another with quick add using ^ and a list of that folder"],
+          expected: "The form says Kept in the restricted folder before saving; both files are in that folder only; quick add says where it was kept." },
+        { id: "WEB-STO-021", title: "A restricted folder that can only be read",
+          steps: ["Make the share of the restricted folder read only for your account, then attach it and try to tick one of its tasks", "Open Tasks, the board and New task"],
+          expected: "The first try is refused and the folder is said to be read only; its tasks then have no control to change them, and it is not offered in New task." },
+        { id: "WEB-STO-022", title: "Two copies that differ",
+          steps: ["With a restricted folder attached, copy one of its task files into the data folder's tasks/items and change its title there", "Open Problems", "Press Remove the other copy and confirm"],
+          expected: "Problems shows the title of each; after confirming, only the file of the restricted folder remains and the task is as it was." }
       ]
     },
     {

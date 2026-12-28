@@ -19,7 +19,7 @@ async function pages(table, files, tasks) {
     const context = () => {
       const m = w.repo.model, actor = W.actor(m, opts.person === undefined ? '1' : opts.person);
       return {
-        repo: w.repo, model: m, route, actor, can: W.permissions(actor, !!opts.readOnly), readOnly: !!opts.readOnly, demo: false,
+        repo: w.repo, model: m, route, actor, can: W.permissions(actor, !!opts.readOnly), canEdit: (r) => W.canEdit(m, actor, !!opts.readOnly, opts.folders || (w.repo.folders ? w.repo.folders() : []), r), readOnly: !!opts.readOnly, demo: false,
         folderName: opts.folderName || 'data', folderKey: 'f', folders: opts.folders || [], canAttach: !!opts.canAttach, version: '0.0.0', panel: !!opts.panel, redraw: false,
         now: Date.parse(NOW), today: () => '2027-01-05', form: typed,
         fill: (name, stored) => !typed || typed.name !== name ? stored : typed.values,
@@ -30,7 +30,7 @@ async function pages(table, files, tasks) {
           if (!drawing) throw new Error('not asked when drawn: ' + key);
           return (texts[key] = w.repo.seen(kind, id));
         },
-        shown: (kind, id) => (view.over ? w.repo.seen.call({ files: view.over }, kind, id) : undefined),
+        shown: (kind, id) => (view.over ? w.repo.seen(kind, id, view.over) : undefined),
         href: R.href, withQuery: (c, keep) => R.withQuery(route, c, keep), back: (h) => h, backTo: (h) => h,
         run: async (fn, o = {}) => {
           try { const r = await fn(w.repo); return r === undefined ? true : r; } catch (e) {
