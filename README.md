@@ -6,4 +6,4 @@ Open `index.html` in Chrome or Edge, or run `npm start` (Node 20 or later) and u
 
 [User Manual](documentation/User%20Manual.md) · [Documentation](documentation/README.md) · requirements in `requirements/` · acceptance tests in `uat/uat-checklist.html`.
 
-The software is under the EUPL-1.2 ([LICENSE](LICENSE)); documentation and requirements under [CC BY 4.0](documentation/LICENSE-CC-BY-4.0.txt).
+The software is under the EUPL-1.2 ([LICENSE](LICENSE)); documentation and requirements under [CC BY 4.0](documentation/LICENSE-CC-BY-4.0.txt). Copyright © 2026 ABS.
