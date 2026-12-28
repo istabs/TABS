@@ -107,6 +107,8 @@ Completing a repeating task moves the same task to its next date: the checklist 
 
 In the form's **Links**, write `task:3 person:2 contract:12`. In **Notes**, `[[task:3]]` or `[[person:CSA|Carla]]` becomes a link: a person is named by their reference, the others by id. TABS follows links to tasks and people. Contracts, tenders, suppliers and scopes are ContractMgr2's records and show as text.
 
+An address can also start a new task: `#/tasks/new?title=Renew+the+licence&link=contract:12` opens the form with the title and the link filled in. Nothing is saved until you press **Save**.
+
 ## The board
 
 **Board** has a column for each status: To do, Doing, Waiting, Done. Drag a card to another column, or up and down in its own. The arrows on each card do the same with the keyboard or on a phone. A task put in **Done** is completed, and the message offers **Undo**. The order in a column is the same for everyone who uses the folder.

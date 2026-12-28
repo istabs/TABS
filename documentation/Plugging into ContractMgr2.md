@@ -1,33 +1,50 @@
 # Plugging into ContractMgr2
 
-For whoever brings the tasks into ContractMgr2. ContractMgr2 has begun: on 2026-12-27 its `main` had the format of the tasks (T1) and the shell their pages count on (T2), and not yet the rules, services and pages of tasks. What it did of each point below is for its own documents to say. What holds today is checked by `tests/contractmgr2-compat.test.js` when `../ContractMgr2` is there.
+For whoever brings the tasks into ContractMgr2. ContractMgr2 has begun: its `main` has the format of the tasks (T1) and the shell their pages count on (T2), and not yet the rules, services and pages of tasks. What it did of each point below is for its own documents to say. What holds today is checked by `tests/contractmgr2-compat.test.js` when `../ContractMgr2` is there.
 
 ## Before plugging in
 
-- Both can use **one data folder**: ContractMgr2 ignores `tasks/`, TABS ignores ContractMgr2's other files (LNK-0002). Both declare `settings.toml` and `people.toml` alike and write the same text for them.
-- They must **not be served from the same address**: ContractMgr2's service worker deletes every cache but its own.
+- TABS and ContractMgr2 can use **one data folder**: ContractMgr2 ignores `tasks/` as far as its own records go, TABS ignores ContractMgr2's other files (LNK-0002). Both declare `settings.toml` and `people.toml` alike and write the same text for them.
+- ContractMgr2 is planned to allow the tasks in **a folder of their own** as well (two folders): people and roles of the tasks are then that folder's, and the person working is matched between the two by their reference.
+- Both delete only the caches of their own worker since ContractMgr2's T1. Served from one address they still share what the browser keeps for that address, so give each its own.
 - TABS refuses to delete a person in a folder that has ContractMgr2's records, because it does not read them.
-
 - **Restricted folders** (M9) are not needed for the contracts. Without one attached, TABS works with a plain `Repo`, and the pages and services need only the members listed below. To give the tasks restricted folders in ContractMgr2 too, also bring `workspace.js`, the parts of `model.js` about several folders, the restricted entries of `ui/folders.js`, and attach, detach and follow from `main.js` ([Architecture](Architecture.md)).
+
+## What ContractMgr2 has done
+
+| | |
+|---|---|
+| T1 | the schemas `lists` and `task` and the folders in `toml-io.js`; the lists, tasks and relations in `model.js`; in `repo.js` the four rules the task services count on (a file no longer understood is never written over, a file of many records is never written over whole, nothing is saved to a name in other capitals, a form's save is compared with the text it was drawn from), `saveCalendar` and reading only some kinds; merge marks |
+| T2 | the refresh each minute; what the task pages use of `ctx` (`seen`, `shown`, `fill`, `errors`, `now`, `done` with a button, actions on a change of a box); questions before typed text is lost; `toast.js` with a button |
+
+What remains is for its later milestones: `alerts`, and the rules, services and pages of tasks themselves.
 
 ## What to copy
 
 | Copy | From | Notes |
 |---|---|---|
 | the rules of tasks | `app/js/domain/tasks/` | unchanged |
-| the services | `services/tasks.js`, `lists.js`, `alerts.js` | unchanged |
+| the services | `services/tasks.js`, `lists.js`, `alerts.js`, and `services/common.js` as `services/task-common.js` | the other services require `./common.js`: the copy rewrites that to `./task-common.js` |
 | the pages | `ui/pages/task-views.js`, `task-lists.js`, `task-form.js`, `board.js`, `calendar.js`, `lists.js`, `alerts.js`, `ui/drag.js` | unchanged |
 | alerts | `alerts.js`, `alerts-device.js`, `idb.js`, the handlers at the end of `sw.js` | [Architecture](Architecture.md), "Alerts" |
 | the styles | `app/css/tasks.css` | |
-| the schemas | `lists` and `task`, the folders and `calendar.ics` in `toml-io.js` | into ContractMgr2's `toml-io.js` |
-| the rules across records | the parts of `model.js` about lists and tasks | into ContractMgr2's `model.js` |
-| the requirements and tests | `requirements/`, `tests/` | ids kept |
+| the requirements and tests | `requirements/`, `tests/` | ids kept, except those of the next section |
 
-The task files reach their helpers as `TABS.html`, `TABS.util` and so on. In ContractMgr2, a short script loaded before them sets `TABS.html = CM.html` and the like for `html`, `forms`, `router`, `table`, `detailPanel`, `util`, `days`, `names`, `tomlIo`, `model` and `services.common`, then registers `TABS.pages` in `CM.pages` and the routes in its router.
+The task files reach their helpers as `TABS.html`, `TABS.util` and so on. In ContractMgr2, a short script loaded before them sets `TABS.html = CM.html` and the like for `html`, `forms`, `router`, `table`, `detailPanel`, `util`, `days`, `names`, `tomlIo` and `model`, and a second one, loaded after them, registers `TABS.pages` in `CM.pages` and wraps `TABS.taskLinks.target` so that `contract`, `tender`, `supplier` and `scope` links open the record there (LNK-0006). `services.common` is **not** aliased: `existing`, `link`, `time` and `date` have the same names in both projects with other arguments and results, so TABS's file defines `TABS.services.common` itself.
+
+## The ids of requirements
+
+Both projects number the areas STO, UI, SEC and SYN. ContractMgr2 renames what clashes when it copies (its `tools/tabs/uids.json`). In the area STO, its numbers 0048 to 0050 stand for TABS's 0042, 0043 and 0045, its 0051 and 0052 for SYN-0001 and SYN-0002, and its 0053 to 0056 are reserved for TABS's 0048 to 0051. Since M9, TABS's STO-0052 to STO-0056 clash as well and need numbers from 0057 on there.
+
+## The routes
+
+`#/tasks…`, `#/upcoming`, `#/overdue`, `#/done`, `#/board`, `#/calendar`, `#/lists…` and `#/alerts` are free in ContractMgr2. TABS's `/` is ContractMgr2's Dashboard, so **Today** becomes `#/today`. ContractMgr2 keeps its own `/settings` and `/problems`; TABS's Settings and People pages are not brought over, and a link to a person goes to ContractMgr2's person page.
+
+A link from a contract or tender to the tasks about it is `#/tasks?link=contract:12`, and a new one is `#/tasks/new?link=contract:12&title=…` (TSK-0015).
 
 ## What ContractMgr2's helpers lack
 
-Since T2 only this is missing. Add it to ContractMgr2's files (from TABS's):
+Add these to ContractMgr2's files (from TABS's). The members of `services/common.js` come with `task-common.js` and are listed only so that they are not missed:
 
 | File | Members |
 |---|---|
@@ -37,10 +54,6 @@ Since T2 only this is missing. Add it to ContractMgr2's files (from TABS's):
 
 `errors`, `html`, `names`, `router`, `table` and `detail-panel` have the same members; their behaviour may still differ, so run the tests of the pages after aliasing.
 
-## What the repository and the shell must take
+## People
 
-1. **`repo.js`:** the task services count on four rules TABS's has ([Gate B Review](Gate%20B%20Review.md)): a file no longer understood is never written over (STO-0043), a file of many records is never written over whole (STO-0044), nothing is saved to a name another file has in other capitals (STO-0042), and a form's save is compared with the text the form was drawn from (`repo.seen` and the `seen` of `save`, STO-0045). Without STO-0044, "Overwrite" on `settings.toml` takes back a contract number given meanwhile. Also `saveCalendar`.
-2. **Reading:** refresh each minute as `refreshNow` and `handling()` in `main.js` do (SYN-0001).
-3. **Merge marks:** ContractMgr2's writer does not escape a line that begins with `<<<<<<<` or `>>>>>>>` (SYN-0002). Take TABS's writer with the check, or apply the check to `tasks/` only, or a journal entry with such a line would block its file.
-4. **The page:** offer "Overwrite" only when the conflict says `overwrite: true` (ContractMgr2 does since 1.11.1). The task pages use what TABS's shell adds to `ctx` ([Architecture](Architecture.md), "How a page is built"): `seen`, `fill`, `errors`, `now`, `done` with a button, actions on a change of a box, and `alerts`; `main.js` and `toast.js` must take them.
-5. **People:** once plugged in, ContractMgr2's own delete is used, and it must also look at the tasks assigned or linked to the person.
+Once plugged in, ContractMgr2's own delete of a person is used, and it must also look at the tasks assigned or linked to the person.

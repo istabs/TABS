@@ -62,7 +62,8 @@
     var v = { title: '', notes: '', list: '', status: 'todo', priority: 'none', assignee: '', start: '', due: '', due_time: '', tags: '', links: '',
       rep_every: '', rep_unit: 'weeks', rep_day: '', rep_from: 'due', rep_until: '' };
     if (!t) {
-      if (query) { v.list = R.get(query, 'list'); v.due = R.get(query, 'due'); v.assignee = R.get(query, 'assignee'); }
+      // @relation(TSK-0015, scope=line)
+      if (query) { v.list = R.get(query, 'list'); v.due = R.get(query, 'due'); v.assignee = R.get(query, 'assignee'); v.title = R.get(query, 'title'); v.links = R.get(query, 'link'); }
       if (!v.list && m.folders.length) v.list = NO_LIST;
       return v;
     }
@@ -294,15 +295,17 @@
     return html`<a href="${to}">${label || x.title}</a>`;
   }
 
-  // A link of the task's own list, `kind:id` (a person by id here, by reference in the notes).
+  // A link of the task's own list, `kind:id` (a person by id here, by reference in the notes). What names another kind
+  // is K.target's to say: an application this one is part of knows its own records (LNK-0006).
   // @relation(LNK-0001, scope=function)
+  // @relation(LNK-0006, scope=function)
   function storedLink(ctx, link) {
     var at = link.indexOf(':'), kind = link.slice(0, at), id = link.slice(at + 1);
     if (kind === 'person') {
       var p = ctx.model.person.get(id);
       return p ? linkHtml(ctx, 'person', p.ref) : html`<span class="jlink-missing">${link}</span>`;
     }
-    return kind === 'task' ? linkHtml(ctx, 'task', id) : html`<span>${link}</span>`;
+    return K.KINDS.indexOf(kind) < 0 ? html`<span>${link}</span>` : linkHtml(ctx, kind, id);
   }
 
   // The notes, with their [[links]]; nothing of them is markup.

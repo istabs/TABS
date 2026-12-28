@@ -296,3 +296,40 @@ test('a new empty line is numbered after those there', () => {
   assert.deepEqual(forms.keys(t, { check_text_n_4: 'x' }, 'checklist', 'check_text_'), ['c1', 'n_4']);
   assert.deepEqual([forms.amount(null), forms.amount(0), forms.amount(2880), forms.amount(90)], [['', '1'], ['0', '1'], ['2', '1440'], ['90', '1']]);
 });
+
+// @relation(TSK-0015, scope=function)
+test('a new task asked for by the address starts with its title and link; nothing is written until it is saved', async () => {
+  const p = await open({});
+  const v = p.open('#/tasks/new?title=Renew+the+licence&link=contract%3A12');
+  clean(assert, v.html);
+  assert.match(v.html, /name="title"[^>]*value="Renew the licence"/);
+  assert.match(v.html, /name="links"[^>]*value="contract:12"/);
+  assert.equal(p.w.repo.model.tasks.length, 0);
+
+  const none = p.open('#/tasks/new').html;
+  assert.match(none, /name="title"[^>]*value=""/);
+  assert.match(none, /name="links"[^>]*value=""/);
+
+  const hostile = p.open('#/tasks/new?title=' + encodeURIComponent(HOSTILE) + '&link=' + encodeURIComponent(HOSTILE)).html;
+  clean(assert, hostile);
+
+  // an edit is the task's own, whatever the address says
+  const q2 = await open({ a: '' });
+  assert.match(q2.open('#/tasks/a/edit?title=Other&link=contract%3A1').html, /name="title"[^>]*value="Task a"/);
+});
+
+// @relation(LNK-0006, scope=function)
+test('a stored link of another kind is followed when the resolver knows it, and is text when it does not', async () => {
+  const K = require('../app/js/domain/tasks/links.js');
+  const p = await open({}, { 'tasks/items/a.toml': 'schema = 1\ntitle = "a"\nlinks = ["contract:12", "tender:7", "scope:x", "other:1"]\n' });
+  const real = K.target;
+  K.target = (m, kind, key) => (kind === 'contract' ? { name: 'tasks:detail', params: { id: 'a' }, title: HOSTILE } : kind === 'tender' ? null : real(m, kind, key));
+  try {
+    const html = p.open('#/tasks/a').html;
+    clean(assert, html);
+    assert.match(html, /<a href="#\/tasks\/a">&lt;/);
+    assert.match(html, /class="jlink-missing">tender:7</);
+    assert.match(html, /<span class="">scope:x<\/span>/);
+    assert.match(html, /<span>other:1<\/span>/);
+  } finally { K.target = real; }
+});
