@@ -27,6 +27,16 @@ With a new version published or served, TABS shows **A new version of TABS is re
 
 The folders a browser remembers, and the permission to edit them, belong to the address the application was opened from (SEC-0005). Do not serve anything else on the same port, and prefer the local server to double click.
 
+## Restricted folders
+
+Lists and tasks that only some people may open live in a folder of their own, which needs Chrome or Edge ([User Manual](User%20Manual.md#restricted-folders)). Who sets it up:
+
+1. Creates an empty folder outside the data folder, as a separate share: a folder of a network drive or SharePoint library, or a shared folder of Dropbox or OneDrive, with access for those people only.
+2. Has each of them make it available on their computer (map the drive, or synchronise the share and set it to be kept on the device).
+3. Has each of them open TABS on the data folder and attach it under **Settings** → **Restricted folders**, once per computer and per address.
+
+Nothing is installed or changed in the data folder, and there is nothing to migrate from 1.1: without a restricted folder attached, TABS works as before. Have everyone who attaches one use version 1.2.0 or later.
+
 ## What the browser keeps, and removing it
 
 Your tasks are only in your folder. The browser keeps, per address: the folders it remembers, with the restricted folders attached to each, "Who am I?", the choice of theme and of panel, your reminder choices and which reminders it showed, and the application's files for offline use. **Clear the data of the site** in the browser's settings removes all of it; the folder is not touched.

@@ -15,7 +15,9 @@ TABS keeps your tasks as text files in a folder you choose. There is no account 
 - [Alerts](#alerts)
 - [Lists, tags, people and settings](#lists-tags-people-and-settings)
 - [Working with others](#working-with-others)
+- [Restricted folders](#restricted-folders)
 - [Problems](#problems)
+- [Installing it, and new versions](#installing-it-and-new-versions)
 - [What TABS does not do](#what-tabs-does-not-do)
 
 ## Start
@@ -146,13 +148,13 @@ Put the folder where the others reach it: a shared drive, a synchronised folder 
 
 A restricted folder keeps lists and tasks that only some people can open. It is a folder of its own, shared with those people only, and you attach it to your data folder on each computer. It needs Chrome or Edge.
 
-1. Create an empty folder outside the data folder and share it only with who may see it.
+1. Create an empty folder outside the data folder and share it only with who may see it. Its name is what the pages show for it.
 2. **Settings** → **Restricted folders** → **Attach a restricted folder…**, and choose it.
 
-Its tasks then show together with the others. Nothing in the data folder says that it exists: someone without it sees no trace. A folder inside the data folder can be attached too, but whoever opens the data folder can open it, unless it has permissions of its own.
+Do step 2 on each computer of each of those people. Its tasks then show together with the others. Nothing in the data folder says that it exists: someone without it sees no trace. A folder inside the data folder can be attached too, but whoever opens the data folder can open it, unless it has permissions of its own.
 
 - **What is kept in it is marked** with the folder's name in the lists of tasks, the board, the calendar, the alerts and the task's page, and the filter **Every folder** shows the tasks of one folder only. **Lists and tags** shows the lists of each folder apart; a new list is kept in the folder you choose in its form.
-- **To put a task in it,** choose one of its lists, or its **No list**, in the task's form: the lists are under the folder each keeps the task in, and the form says **Kept in…** below them. TABS says who will be able to open the task and asks before moving it. What was once in the data folder stays in the old versions the share keeps.
+- **To put a task in it,** choose one of its lists, or its **No list**, in the task's form: the lists are under the folder each keeps the task in, and the form says **Kept in…** below them. TABS says who will be able to open the task and asks before moving it. You need to be allowed to change both folders. A task links to tasks of its own folder or of the data folder: a move that would break that is refused, naming the tasks. What was once in the data folder stays in the old versions the share keeps.
 - **Adding a task in one line** says where it was kept. If `^list` is unknown, or names lists of two folders, nothing is added.
 - **A folder that can only be read** shows its tasks but nothing of them can be changed, and it is not offered for new ones.
 - **A task in two folders** (a move that did not finish) is listed in **Problems**, with what differs between the two copies. Look at it, then press **Remove the other copy**: the one shown stays. A long text is shown whole, with the place where the two part. The button is not there while one of the two can't be read or is not understood whole, and a copy that other tasks of its folder link to stays until those links are removed.
@@ -163,6 +165,17 @@ Its tasks then show together with the others. Nothing in the data folder says th
 - **When it has no file any more,** TABS does not take it for empty. Press **It is empty** only if you know that its tasks were deleted.
 - **Its reminders** come with the others, from when you attached it. Its calendar file is its own ([Alerts](Alerts.md#restricted-folders)).
 - **Detach…**, in Settings, stops showing it on this computer, and removes its coming reminders from it. No file is changed.
+
+### What a restricted folder does not protect
+
+The permissions of the share are what keeps others out; TABS only avoids writing restricted text where they read.
+
+- What was once in the data folder stays in the share's old versions and in copies people already have. Create a sensitive task directly in the restricted folder.
+- What **you type** in the title, notes or tags of a task of the data folder is read by everybody: TABS does not look for restricted names in it.
+- A computer that attached the folder keeps the titles of its coming reminders, and its notifications show them: on a shared or locked screen others can read them.
+- Someone with only the data folder can delete a person or a task that a restricted task names. The restricted task then shows it as not found.
+- The order of the board is one for everybody, so gaps in it can hint at how many tasks someone does not see, not at what they are.
+- **Download** of the calendar file has the tasks of every folder that is open: keep that file where only you can open it.
 
 ## Problems
 
@@ -181,5 +194,5 @@ Opened from an address, the browser's address bar offers to install TABS as an a
 ## What TABS does not do
 
 - It sends nothing from a server: no e-mail, no push to your phone. With TABS closed, use the calendar file.
-- It does not protect the files: roles decide what the pages show, not who can read or write the folder. Use the permissions of your drive for that.
+- It does not protect the files: roles decide what the pages show, not who can read or write a folder. Use the permissions of your drive for that, and [restricted folders](#restricted-folders) for what only some may see.
 - It keeps no backup: keep the folder in something that does (a drive with versions, a sync client, git).

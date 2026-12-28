@@ -255,7 +255,13 @@ window.UAT_DATA = {
           expected: "One message says the folder could not be read; the page keeps showing the tasks and carries on after." },
         { id: "WEB-SYN-005", title: "A task changed while the page showed it",
           steps: ["Open a folder and go to Tasks; put the keyboard in Search", "Change the title of a listed task in a text editor and save, then click on the TABS window without leaving Search", "Tick that task"],
-          expected: "Nothing is completed: a message says that the task was changed, and the list shows its new title. A second tick completes it." }
+          expected: "Nothing is completed: a message says that the task was changed, and the list shows its new title. A second tick completes it." },
+        { id: "WEB-SYN-006", title: "Restricted folders on real shares",
+          steps: ["Make the data folder and a restricted folder two separate shares of OneDrive, Dropbox, SharePoint or a network drive, and open them on two computers", "On one, add a restricted task and move another into the restricted folder", "Wait for the synchronisation and look at the other computer, with the folder attached and then on a browser without it"],
+          expected: "With the folder attached both tasks show; without it neither does. A task may be listed twice in Problems for a moment, then once." },
+        { id: "WEB-SYN-007", title: "Restricted text stays out of the data folder",
+          steps: ["After WEB-SYN-006, search every file of the data folder, including the share's copies of removed files, for the titles of the restricted tasks"],
+          expected: "No current file of the data folder has them. A task that was moved in from the data folder may be found in old versions of the share." }
       ]
     },
     {

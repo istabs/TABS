@@ -1,6 +1,6 @@
 # TABS in five minutes
 
-For people who are deciding whether to use TABS. Version 1.1.1.
+For people who are deciding whether to use TABS. Version 1.2.0.
 
 ## The problem
 
@@ -22,16 +22,17 @@ A tasks application that runs in your browser and keeps everything as readable t
 | Repeat | daily, weekly, monthly or yearly, from the due date or from when done |
 | See | Today, Upcoming, a searchable list, a board and a calendar |
 | Share | people, assignees and roles (viewer, editor, administrator) |
+| Restrict | lists that only some people can open, in folders shared with them only, shown together with the rest |
 | Be reminded | in the page, by system notifications, and in your calendar program |
 
 ## How working together goes
 
-Each person opens the same folder. Changes show within a minute. When two people change the same task, TABS asks before it writes anything over. Conflicts left by git or a sync client are reported, never read as if they were fine.
+Each person opens the same folder, and whoever may see more attaches the restricted folders shared with them. Changes show within a minute. When two people change the same task, TABS asks before it writes anything over. Conflicts left by git or a sync client are reported, never read as if they were fine.
 
 ## What it does not do
 
 - **No notification from a server.** With the application closed, the dependable reminder is the calendar file.
-- **No access control.** Roles decide what the pages show; who can reach the folder decides who can read and change it.
+- **No access control of its own.** Roles decide what the pages show; the permissions of each folder's share decide who can read and change it. What is typed in an open task is read by everybody who has the data folder.
 - **No backup of its own.** Keep the folder somewhere that has versions.
 - **Editing needs Chrome or Edge** on a computer; other browsers and phones read only.
 
