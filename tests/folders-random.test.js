@@ -12,18 +12,19 @@ const R='../';
 const V=require(R+'app/js/services/tasks.js'),L=require(R+'app/js/services/lists.js'),A=require(R+'app/js/services/alerts.js'),P=require(R+'app/js/services/people.js'),S=require(R+'app/js/services/settings.js'),M=require(R+'app/js/model.js'),IO=require(R+'app/js/toml-io.js');
 const {Workspace}=require(R+'app/js/workspace.js'),{MemoryStorage}=require(R+'app/js/storage.js');
 const {PEOPLE,SETTINGS,LISTS}=require(R+'tests/services.js');
+const LIMIT=4; // milliseconds a restricted folder has to answer, where some answer late (STO-0057)
 const ADMIN={person:'1',role:'admin'},EDITOR={person:'2',role:'editor'};
 const T=id=>'tasks/items/'+id+'.toml',task=(t,m='')=>'schema = 1\ntitle = "'+t+'"\n'+m;
 const lists=(...l)=>'schema = 1\n'+l.map(([id,name])=>'\n[[lists]]\nid = "'+id+'"\nname = "'+name+'"\n').join('');
 function rng(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
-async function session(seed,steps){
+async function session(seed,steps,hangs){
   const r=rng(seed),pick=a=>a[Math.floor(r()*a.length)],chance=p=>r()<p,log=[];
-  const mk=(files,name)=>{const s=new MemoryStorage(files,name);s.cut=null;for(const op of['read','write','remove','list']){const f=s[op].bind(s);s['_'+op]=f;s[op]=async(...a)=>{if(op==='list'&&s.down)throw s.down;const c=s.cut&&s.cut(op);if(c==='before')throw new Error('cut');const v=await f(...a);if(c==='after')throw new Error('cut after');return v}}return s};
+  const mk=(files,name)=>{const s=new MemoryStorage(files,name);s.cut=null;for(const op of['read','write','remove','list']){const f=s[op].bind(s);s['_'+op]=f;s[op]=async(...a)=>{if(op==='list'&&s.down)throw s.down;if(op==='list'&&s.slow)await new Promise(z=>setTimeout(z,s.slow));const c=s.cut&&s.cut(op);if(c==='before')throw new Error('cut');const v=await f(...a);if(c==='after')throw new Error('cut after');return v}}return s};
   const B=mk({'people.toml':PEOPLE,'settings.toml':'schema = 1\norganisation = "Org"\n\n[roles]\n1 = "admin"\n2 = "editor"\n','tasks/tasks.toml':LISTS,[T('b1')]:task('Base 1','list = "1"\ntags = ["plan"]\nposition = 1\n'),[T('b2')]:task('Base 2','position = 2\ndue = 2027-01-06\n'),[T('b3')]:task('Base 3','assignee = "3"\nlinks = ["task:b1"]\nposition = 3\ndue = 2027-01-05\nrepeat = { every = 1, unit = "days" }\n')},'data');
   const X=mk({'tasks/tasks.toml':lists(['rxl1','ZXL one'],['rxl2','Work']),[T('rxt1')]:task('ZXT1','list = "rxl1"\ntags = ["PLAN", "ZXG1"]\nlinks = ["task:b1"]\nposition = 2\n'),[T('rxt2')]:task('ZXT2','position = 3\nassignee = "4"\n'),[T('rxt3')]:task('ZXT3','links = ["task:rxt2"]\ndue = 2027-01-07\n')},'ZXFOLDER');
   const Y=mk({'tasks/tasks.toml':lists(['ryl1','ZYL one']),[T('ryt1')]:task('ZYT1','list = "ryl1"\ntags = ["Plan"]\nposition = 1\n'),[T('ryt2')]:task('ZYT2','')},'ZYFOLDER');
   const st={'':B,x:X,y:Y};let n=0,clock=Date.parse('2027-01-05T10:00:00Z');
-  const ws=new Workspace(B,{now:()=>clock+=1000,random:k=>{n++;return Uint8Array.from({length:k},(_,i)=>Math.floor((n*7919+seed)/36**(k-1-i))%36)}});
+  const ws=new Workspace(B,{limit:hangs?LIMIT:undefined,now:()=>clock+=1000,random:k=>{n++;return Uint8Array.from({length:k},(_,i)=>Math.floor((n*7919+seed)/36**(k-1-i))%36)}});
   await ws.load();await ws.attach({key:'x',name:'ZXFOLDER',storage:X});await ws.attach({key:'y',name:'ZYFOLDER',storage:Y});
   const forced=Object.create(ws);forced.save=(c,o)=>ws.save(c,Object.assign({},o,{force:true}));for(const k of['refresh','load'])forced[k]=(...a)=>ws[k](...a);
   // what each folder may hold of another: the id and the title of a task its person agreed to move there
@@ -68,8 +69,9 @@ async function session(seed,steps){
     retry:async()=>{const f=pick(['x','y']);log.push('retry '+f);if(ws.folders().some(z=>z.key===f))return ws.retry(f)},
     reattach:async()=>{const f=pick(['x','y']);log.push('reattach '+f);await ws.detach(f);return ws.attach({key:f,name:f==='x'?'ZXFOLDER':'ZYFOLDER',storage:st[f],had:true})}
   };
+  if(hangs)acts.slow=async()=>{const f=pick(['x','y']);st[f].slow=st[f].slow?0:pick([1,LIMIT*2,LIMIT*4]);log.push('slow '+f+' -> '+st[f].slow)};
   let agree=null;const legit={'':new Set(),x:new Set(),y:new Set()};const may=(f,id)=>allowed[f].has(id)||allowed[''].has(id);
-  const names=Object.keys(acts),weights={edit:6,add:3,quick:4,board:4,moveTo:6,copy:3,outside:2,refresh:2};
+  const names=Object.keys(acts),weights={slow:4,edit:6,add:3,quick:4,board:4,moveTo:6,copy:3,outside:2,refresh:2};
   const bag=names.flatMap(k=>Array(weights[k]||1).fill(k));
   const fail=(what)=>{const e=new Error('seed '+seed+': '+what+'\n  '+log.slice(-25).join('\n  '));e.fuzz=true;throw e};
   for(let i=0;i<steps;i++){
@@ -96,12 +98,12 @@ async function session(seed,steps){
     // 2. no task lost
     for(const id of alive)if(!maybeGone.has(id)&&!folders.some(f=>st[f].files[T(id)]))fail('the task '+id+' is in no folder');
     // 3. what is read again is what a new reading gives
-    if(i%5===4||i===steps-1){const downs=[X.down,Y.down];X.down=Y.down=null;
+    if(i%5===4||i===steps-1){const downs=[X.down,Y.down],slows=[X.slow,Y.slow];X.down=Y.down=null;X.slow=Y.slow=0;ws.limit=30000; // a busy computer is no silent share
       try{await ws.refresh();for(const f of ws.folders())if(f.state==='unavailable'||f.state==='read-only')await ws.retry(f.key)}catch(e){fail('refresh failed: '+e.stack)}
       const fresh=new Workspace(B,{});await fresh.load();for(const f of ws.folders())await fresh.attach({key:f.key,name:f.name,storage:st[f.key],had:true});
       const shape=w=>JSON.stringify([w.model.tasks.map(t=>[t.id,M.folderOf(w.model,'task',t.id),IO.serialize('task',t)]).sort(),w.model.lists.map(l=>[l.id,M.folderOf(w.model,'list',l.id)]).sort(),[...w.model.twins.keys()].sort(),w.model.problems.length,w.folders().map(z=>z.state+z.reason)]);
       if(Object.keys(forced).length!==3)fail('the object made from the workspace was changed: '+Object.keys(forced));if(shape(ws)!==shape(fresh))fail('the model is not what a new reading gives\n'+shape(ws)+'\n'+shape(fresh));
-      X.down=downs[0];Y.down=downs[1]}
+      X.down=downs[0];Y.down=downs[1];X.slow=slows[0];Y.slow=slows[1];if(hangs)ws.limit=LIMIT}
   }
   return log.length;
 }
@@ -111,4 +113,10 @@ test('random sessions over three folders: nothing restricted in another folder, 
   let actions = 0;
   for (let seed = first; seed < first + sessions; seed++) actions += await session(seed, 60) / 2;
   assert.ok(actions > sessions * 50, String(actions));
+});
+
+// @relation(STO-0057, scope=function)
+test('the same with folders that answer after the limit, or not in time to be asked again', async () => {
+  const first = +process.env.SEED || 1001, sessions = +process.env.SESSIONS || 20;
+  await Promise.all(Array.from({ length: sessions }, (_, i) => session(first + i, 60, true)));
 });

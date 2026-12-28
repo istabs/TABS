@@ -37,6 +37,8 @@ Lists and tasks that only some people may open live in a folder of their own, wh
 
 Nothing is installed or changed in the data folder, and there is nothing to migrate from 1.1: without a restricted folder attached, TABS works as before. Have everyone who attaches one use version 1.2.0 or later.
 
+A restricted folder has 30 seconds to answer each time it is read. A share that is slow, or that fetches its files only when they are opened, can take longer the first time: TABS then goes on without it and says so, and **Try again** gives it another 30 seconds. Keeping its files on the device (step 2) avoids it.
+
 ## What the browser keeps, and removing it
 
 Your tasks are only in your folder. The browser keeps, per address: the folders it remembers, with the restricted folders attached to each, "Who am I?", the choice of theme and of panel, your reminder choices and which reminders it showed, and the application's files for offline use. **Clear the data of the site** in the browser's settings removes all of it; the folder is not touched.

@@ -81,7 +81,10 @@ window.UAT_DATA = {
           expected: "The second tab says that the folder was attached in another tab and keeps the task in it; after the detach it says so and shows nothing of the folder. No file of the data folder has the title of that task." },
         { id: "WEB-STO-024", title: "A form whose folder goes away",
           steps: ["In New task choose No list under a restricted folder and type a title", "Disconnect or rename the restricted folder, and save", "Save again"],
-          expected: "Both times it is refused; the form still shows the restricted folder, says that it can't be written now, and nothing is written in the data folder." }
+          expected: "Both times it is refused; the form still shows the restricted folder, says that it can't be written now, and nothing is written in the data folder." },
+        { id: "WEB-STO-025", title: "A share that does not answer",
+          steps: ["Attach a restricted folder that is on a network drive, close the page and make the drive hang: suspend the computer that shares it, or drop its packets in a firewall", "Open TABS and press Reopen folder", "Complete a task of the data folder", "Bring the share back and wait two minutes, or press Try again"],
+          expected: "After some seconds the page says that it waits; within about half a minute it opens with the data folder, and a notice says that the restricted folder did not answer. The task is completed. Once the share is back, its tasks show again without reloading." }
       ]
     },
     {

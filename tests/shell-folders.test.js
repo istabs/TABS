@@ -278,6 +278,51 @@ test('hidden: a restricted folder is read each minute too, and what became of it
   assert.deepEqual([before, count(/A restricted folder went away/), count(/The data folder changed/)], [0, 1, 1]);
 });
 
+// @relation(STO-0057, scope=function)
+test('one that neither answers nor fails: the page opens without it, says so, and has it once it answers', async () => {
+  const one = board(), h = handle(one), list = one.list, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  let held = [];
+  one.list = (d) => (held ? new Promise((r) => held.push(() => r(list(d)))) : list(d));
+  const s = await opened(base(), [h], { limit: 40, hurry: 10 });
+  assert.match(s.told.join(''), /Waiting for the restricted folders\./);
+  assert.deepEqual(s.messages(), [], 'and no more once it is open');
+  assert.deepEqual(s.titles(), ['A']);
+  assert.match(s.states(), /“Board” can&#39;t be read: it did not answer in 1 second\..*Try again asks it anew\. Until then its tasks are not shown[^]*data-action="retry-folder"/);
+  const n = s.pageCalls.length;
+  await s.minute(); await s.minute();
+  assert.equal(s.pageCalls.length, n, 'said once');
+  s.w.TABS.shell.who = '1';
+  s.behaviour.action = async (ctx) => { s.result = await ctx.run((repo) => V.complete_task(repo, ctx.actor, 'a')); };
+  await s.click({ 'data-action': 'act' });
+  assert.equal(s.repo().model.task.get('a').status, 'done', 'the data folder is worked with meanwhile');
+  const go = held; held = null; go.forEach((f) => f()); await wait(5);
+  await s.minute();
+  assert.deepEqual([s.titles(), s.states()], [['A', 'X'], '']);
+  assert.match(s.messages().join(''), /A restricted folder went away or came back/);
+});
+
+// @relation(STO-0057, scope=function)
+test('one that does not answer while it is attached is not attached; Try again gives it its time again', async () => {
+  const one = board(), h = handle(one), list = one.list, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  let hung = true;
+  one.list = (d) => (hung ? new Promise(() => {}) : list(d));
+  const s = await opened(base(), [], { limit: 20 });
+  await s.attach(h); await wait(60);
+  assert.match(s.messages().join(''), /did not answer in 1 second.*It was not attached\./);
+  assert.equal(s.repo().attach, undefined);
+  const r = await opened(base(), [handle(one)], { limit: 20 });
+  await wait(60);
+  assert.match(r.states(), /did not answer/);
+  await r.press('retry-folder', 'r0'); await wait(60);
+  assert.match(r.messages().join(''), /“Board” still can/);
+  hung = false;
+  await r.press('retry-folder', 'r0');
+  assert.deepEqual([r.titles(), r.states()], [['A', 'X'], ''], 'though the first call never answers');
+  const quick = await opened(base(), [handle(board())], { hurry: 10 });
+  await wait(30);
+  assert.doesNotMatch(quick.told.join(''), /Waiting/);
+});
+
 test('emptied while open: "It is empty" is offered, and goes on with it empty', async () => {
   const one = board(), s = await opened(base(), [handle(one)]);
   for (const p of Object.keys(one.files)) delete one.files[p];

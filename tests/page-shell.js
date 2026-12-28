@@ -64,6 +64,8 @@ function formEl(name, fields, more) {
 async function shell(files, opts = {}) {
   const ids = {};
   for (const id of ['view', 'messages', 'banner', 'update', 'version', 'main-nav', 'tenant', 'who', 'problems-link', 'nav-today', 'bell', 'bell-count', 'folder-states']) ids[id] = new El('div', id);
+  const told = [], append = ids.messages.appendChild; // every message, also those taken away since
+  ids.messages.appendChild = function (n) { told.push(n.outerHTML); return append.call(this, n); };
   const header = new El('header');
   const body = new El('body'), root = new El('html');
   const docListeners = {}, winListeners = {};
@@ -106,7 +108,7 @@ async function shell(files, opts = {}) {
     // the real rules of ui/folders.js, over what the browser would keep
     folders: Object.assign({}, require('../app/js/ui/folders.js'), { load: () => Promise.resolve(opts.remembered ? [opts.remembered] : []), pick: () => { picks.push(1); return opts.picked ? Promise.resolve(opts.picked) : Promise.reject(Object.assign(new Error('x'), { name: 'AbortError' })); }, permission: () => Promise.resolve('prompt') }, opts.folders),
     storage: { canPick: opts.canPick !== false, demoStorage: (d, name) => { if (name) return new MemoryStorage(d.files, name); Object.assign(opened, d.files); return storage; }, MemoryStorage, FolderStorage: function (h) { return h.storage; } },
-    workspace: require('../app/js/workspace.js'),
+    workspace: opts.limit ? Object.assign({}, require('../app/js/workspace.js'), { Workspace: class extends require('../app/js/workspace.js').Workspace { constructor(s, o) { super(s, Object.assign({ limit: opts.limit }, o)); } } }) : require('../app/js/workspace.js'),
     exampleData: { files, restricted: { files: opts.restricted || {} } }, alerts: require('../app/js/alerts.js'),
     pages: { placeholder: generic, notfound: generic, constructor: generic }
   };
@@ -116,7 +118,7 @@ async function shell(files, opts = {}) {
     TABS, ReturnToCore: require('../app/js/return-to-core.js'), document, location, history: { scrollRestoration: 'auto' },
     sessionStorage: store(session), localStorage: store(local), setInterval: (fn, ms) => { intervals.push([fn, ms]); }, scrollY: 0, innerWidth: 1400,
     scrollTo: (x, y) => { scrolls.push(y); log.push('scroll ' + y); }, addEventListener: on(winListeners),
-    CustomEvent, URLSearchParams, console, setTimeout: (fn, ms) => setTimeout(fn, ms).unref(), clearTimeout, Promise, dialogOpen: false, auto: false
+    CustomEvent, URLSearchParams, console, setTimeout: (fn, ms) => setTimeout(fn, opts.hurry && ms === 3000 ? opts.hurry : ms).unref(), clearTimeout, Promise, dialogOpen: false, auto: false
   };
   // `opts.notices`: notifications allowed, those on the screen kept in that array
   if (opts.notices) {
@@ -134,7 +136,7 @@ async function shell(files, opts = {}) {
   await settle();
   const messages = () => ids.messages.kids.map((k) => k.outerHTML);
   return {
-    w, ids, TABS, hold, closed, key: () => fire(docListeners)('keydown'), body, root, storage, asked, askedOptions, answers, scrolls, log, reopened, reloads, pageCalls, behaviour, messages,
+    w, ids, TABS, hold, closed, key: () => fire(docListeners)('keydown'), body, root, storage, asked, askedOptions, answers, scrolls, log, reopened, reloads, pageCalls, behaviour, messages, told,
     updateReady: () => fire(docListeners)('tabs-update'),
     click: (attrs) => fire(docListeners)('click', { target: target(attrs), button: 0 }),
     submit: (form) => fire(docListeners)('submit', { target: form }),
