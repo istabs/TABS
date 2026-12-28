@@ -149,3 +149,16 @@ Each fix began with a test that failed. All are on the branch `fix/m8-audit`; th
 | 40, 41 | fixed | `style` and `srcdoc` refused; ids that can't collide; `none` is the id of a list that has it |
 | 44 | in part | the comment is corrected; old records and shared UIDs stay |
 | 45 | noted | not seen again |
+
+## What the owner decided (M10, 28 December 2026)
+
+The five questions of "To decide" that were still open were answered on 2026-12-28. This section replaces what the table above says of them.
+
+| # | State | How |
+|---|---|---|
+| 4 | **decided** | TABS stays at `https://istabs.github.io/TABS/`, and the applications of that address trust each other: a page of one can reach what another keeps in the browser. Part (a) no longer happens: the published workers of ContractMgr and WABS delete only their own caches (their `sw.js`, read on 2026-12-28). Parts (b) and (c) are accepted; [Installation](Installation.md) says them |
+| 11 | fixed | a hidden page reads the folder each minute (SYN-0001); [Alerts](Alerts.md) says how punctual it is |
+| 12 | fixed | a task whose reminders all fall before its creation reminds once, at its due moment (ALR-0003) |
+| 34 | fixed | the workspace file left the repository, no tracked file has a path of one computer, and the example names an invented company. The history was not rewritten |
+| 35 | fixed | the holder is ABS; Settings links the licence, published as `LICENSE.txt`, and the source (UI-0040) |
+
