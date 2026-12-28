@@ -39,10 +39,9 @@
       case 'textarea':
         return html`<textarea name="${spec.name}" cols="40" rows="${spec.rows || 10}"${attr('maxlength', spec.max)}${attr('required', !!spec.required)} id="${id}">${'\n' + str(value)}</textarea>`;
       case 'select':
-        return html`<select name="${spec.name}"${attr('required', !!spec.required)} id="${id}">
-${spec.required && !spec.blank ? '' : html`  <option value=""${attr('selected', str(value) === '')}>${spec.blank || BLANK}</option>
-`}${(spec.options || []).map(function (o) { return html`  <option value="${o.value}"${attr('selected', str(o.value) === str(value))}>${o.label}</option>
-`; })}</select>`;
+        return html`<select name="${spec.name}"${attr('required', !!spec.required)}${attr('data-action', spec.action)} id="${id}">
+${spec.noBlank || (spec.required && !spec.blank) ? '' : html`  <option value=""${attr('selected', str(value) === '')}>${spec.blank || BLANK}</option>
+`}${grouped(spec.options || [], value)}</select>`;
       case 'multiselect': // Django's SelectMultiple: no empty choice, `value` is a list of ids
         return html`<select name="${spec.name}" id="${id}" multiple>
 ${(spec.options || []).map(function (o) { return html`  <option value="${o.value}"${attr('selected', list(value).indexOf(str(o.value)) >= 0)}>${o.label}</option>
@@ -60,6 +59,19 @@ ${(spec.options || []).map(function (o) { return html`  <option value="${o.value
       default:
         return html`<input type="text" name="${spec.name}" value="${str(value)}"${attr('maxlength', spec.max)}${attr('required', !!spec.required)} id="${id}">`;
     }
+  }
+
+  // The choices of a select; those that follow each other with one `group` are under its heading.
+  // @relation(UI-0039, scope=function)
+  function grouped(options, value) {
+    var choice = function (o) { return html`  <option value="${o.value}"${attr('selected', str(o.value) === str(value))}>${o.label}</option>
+`; };
+    var out = [];
+    options.forEach(function (o) {
+      var last = out[out.length - 1];
+      if (o.group && last && last.group === o.group) last.options.push(o); else out.push({ group: o.group || '', options: [o] });
+    });
+    return out.map(function (g) { return g.group ? html`<optgroup label="${g.group}">${g.options.map(choice)}</optgroup>` : choice(g.options[0]); });
   }
 
   // @relation(UI-0010, scope=function)

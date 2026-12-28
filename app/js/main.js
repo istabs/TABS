@@ -405,7 +405,7 @@ Chrome or Edge.</p>`);
       seen: seenIn(route.url, function () { return ctx.drawing; }),
       // The text of a record's file that the view was drawn from, for an action of a row (STO-0047).
       // @relation(STO-0047, scope=line)
-      shown: function (kind, id) { return by && by.over ? shell.repo.seen.call({ files: by.over }, kind, id) : undefined; },
+      shown: function (kind, id) { return by && by.over ? shell.repo.seen(kind, id, by.over) : undefined; },
       href: R.href, withQuery: function (changes, keepPage) { return R.withQuery(route, changes, keepPage); },
       back: function (fallback) { var t = RT.backTarget(loadStack(), route.url); return t ? '#' + t : fallback; },
       // the view of page `hash` left last, with its sort, search and page (UI-0014), else `hash` itself

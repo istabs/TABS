@@ -169,9 +169,12 @@
 
   // `id`: of a task; of a file of lists, the key of its folder.
   // @relation(STO-0045, scope=function)
-  Workspace.prototype.seen = function (kind, id) {
+  // `files`: the files a view was drawn from (a copy of `this.files`), for an action of a row (STO-0047).
+  Workspace.prototype.seen = function (kind, id, files) {
     var folder = kind === 'task' ? M.folderOf(this.model, 'task', id) : kind === 'lists' ? id || '' : '';
-    return this._repo(folder).seen(kind, id);
+    if (!files) return this._repo(folder).seen(kind, id);
+    var f = files.get(M.place(this.model, folder, IO.pathOf(kind, id)));
+    return f && typeof f.text === 'string' ? f.text : null;
   };
 
   /* ---------- reading ---------- */

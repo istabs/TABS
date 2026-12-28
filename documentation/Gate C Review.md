@@ -57,7 +57,7 @@ Each started with a test that failed (`tests/gate-c.test.js`).
 |---|---|
 | 3 (shell) | Refuse to attach a folder that is the base or one already attached (`isSameEntry`), and when one is chosen again for a folder that could not be read (`retry` with another storage), that it is that folder. Take `Moving` as a question and `folder` and `unavailable` as refusals with their own text. Hide what changes records by the state of the record's folder, not only by `repo.readOnly`: a restricted folder can be written while the base is open for reading only. Keep `had` of each folder from `folders()[i].files` |
 | 4 (alerts, calendars) | After a move out of a folder that keeps a calendar file, save that calendar again, or offer to. *Done in row 4: the task is taken out of it (ALR-0014)* |
-| 5 (pages) | The form asks on `Moving` and saves again with `fields.move`. Problems shows both copies of a task and offers "Remove the other copy" only for the copy that is not shown. Quick add says the folder, and its refusals as they are. A page must not ask `seen('lists', key)` for a folder that was detached. Draw the label of a folder escaped |
+| 5 (pages) | *Done in row 5 (UI-0039, STO-0050).* The form asks on `Moving` and saves again with `fields.move`. Problems shows both copies of a task and offers "Remove the other copy" only for the copy that is not shown. Quick add says the folder, and its refusals as they are. A page must not ask `seen('lists', key)` for a folder that was detached. Draw the label of a folder escaped |
 | 7 (manual) | The limits above: positions, what a person types, the calendar after a move, removing by hand a copy that differs |
 
 ## A question for the owner, answered

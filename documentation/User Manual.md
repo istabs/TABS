@@ -151,7 +151,11 @@ A restricted folder keeps lists and tasks that only some people can open. It is 
 
 Its tasks then show together with the others. Nothing in the data folder says that it exists: someone without it sees no trace. A folder inside the data folder can be attached too, but whoever opens the data folder can open it, unless it has permissions of its own.
 
-- **To put a task in it,** choose one of its lists in the task's form. TABS says who will be able to open the task and asks before moving it. What was once in the data folder stays in the old versions the share keeps.
+- **What is kept in it is marked** with the folder's name in the lists of tasks, the board, the calendar, the alerts and the task's page, and the filter **Every folder** shows the tasks of one folder only. **Lists and tags** shows the lists of each folder apart; a new list is kept in the folder you choose in its form.
+- **To put a task in it,** choose one of its lists, or its **No list**, in the task's form: the lists are under the folder each keeps the task in, and the form says **Kept in…** below them. TABS says who will be able to open the task and asks before moving it. What was once in the data folder stays in the old versions the share keeps.
+- **Adding a task in one line** says where it was kept. If `^list` is unknown, or names lists of two folders, nothing is added.
+- **A folder that can only be read** shows its tasks but nothing of them can be changed, and it is not offered for new ones.
+- **A task in two folders** (a move that did not finish) is listed in **Problems**, with what differs between the two copies. Look at it, then press **Remove the other copy**: the one shown stays.
 - **When it can't be used,** a notice above every page says why: the browser has to be asked again, the drive is not connected, the folder was moved. Press **Try again**. Meanwhile the page does not show its reminders, and forgets nothing you did with them. If the folder was moved, detach it and attach it where it is now.
 - **When it has no file any more,** TABS does not take it for empty. Press **It is empty** only if you know that its tasks were deleted.
 - **Its reminders** come with the others, from when you attached it. Its calendar file is its own ([Alerts](Alerts.md#restricted-folders)).

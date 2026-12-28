@@ -358,19 +358,34 @@
     return save_task(repo, actor, id, { folder: folder, list: list === undefined ? null : list, move: agreed }, seen);
   }
 
-  // Removes the other copy of a task that is in two folders, in `folder`, when it says the same as the one shown. Of
-  // two that differ the person takes what is missing into the one shown, and removes the other file by hand.
+  function twinOf(m, id, folder) { return (m.twins.get(id) || []).filter(function (x) { return x.folder === folder; })[0]; }
+
+  // What names a pair of copies as the person was shown them: both, whole. It is compared, never read back.
+  function printOf(a, b) { return JSON.stringify([a, b]); }
+
+  // The copy of the task `id` in `folder`, for the page to show: {differs: [{field, shown, other}], print}. The fields
+  // are those that differ, but for the list and the place on the board, which follow from the folder.
   // @relation(STO-0050, scope=function)
-  async function remove_copy(repo, actor, id, folder) {
+  function compare_copy(m, id, folder) {
+    var self = m.task.get(id), copy = twinOf(m, id, folder);
+    if (!self || !copy || !copy.data) return null;
+    return { differs: differing(self, copy.data).map(function (k) { return { field: k, shown: self[k], other: copy.data[k] }; }), print: printOf(self, copy.data) };
+  }
+
+  // Removes the other copy of a task that is in two folders, in `folder`, when it says the same as the one shown. Of
+  // two that differ it is removed only when `agreed` is the print of compare_copy for the two as they are now: the
+  // person saw those fields and asked.
+  // @relation(STO-0050, scope=function)
+  async function remove_copy(repo, actor, id, folder, agreed) {
     C.need(actor, 'editor');
     await C.reread(repo);
     var m = repo.model, self = taskOf(repo, m, id);
-    var copy = (m.twins.get(self.id) || []).filter(function (x) { return x.folder === folder; })[0];
+    var copy = twinOf(m, self.id, folder);
     if (!copy) throw C.ServiceError("There is no other copy of '" + self.title + "' there any more.", { name: 'NotFound' });
     var other = differing(self, copy.data);
-    if (other.length) {
+    if (other.length && agreed !== printOf(self, copy.data)) {
       throw C.ServiceError('The copy in ' + C.folderLabel(m, folder) + ", " + copy.path + ", is not the same as '" + self.title + "': it differs in " + other.join(', ') +
-        '. Copy what is missing into the task shown, then remove that file.', { name: 'TaskError' });
+        (agreed ? '. The two changed since they were shown, so nothing was removed: look at them again.' : '. Look at what differs before removing it.'), { name: 'TaskError' });
     }
     await repo.save([{ kind: 'task', id: self.id, folder: folder, remove: true }]);
     await outOfCalendar(repo, m, folder, self, 'has no other copy now');
@@ -537,5 +552,5 @@
   }
 
   return { save_task: save_task, move_to_folder: move_to_folder, remove_copy: remove_copy, quick_add: quick_add, complete_task: complete_task, undo_complete: undo_complete, reopen_task: reopen_task,
-    check_item: check_item, move_task: move_task, move_to_day: move_to_day, delete_task: delete_task };
+    check_item: check_item, move_task: move_task, move_to_day: move_to_day, delete_task: delete_task, compare_copy: compare_copy };
 });

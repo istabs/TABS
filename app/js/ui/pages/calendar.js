@@ -64,12 +64,12 @@
   }
 
   function chip(ctx, t) {
-    var state = S.dueState(ctx.model, t, ctx.now), edit = ctx.can.edit;
+    var state = S.dueState(ctx.model, t, ctx.now), edit = ctx.canEdit(t);
     var arrow = function (way, n, sign) {
       var to = other(t.due, n);
       return html`<button type="button" id="${way}-${t.id}" data-action="shift" data-days="${n}" data-id="${t.id}"${attr('disabled', !to)} aria-label="Move ${t.title}${to ? ' to ' + TV.plainDay(to) : ''}">${sign}</button>`;
     };
-    return html`<li class="chip${t.status === 'done' ? ' is-done' : state === 'overdue' ? ' is-late' : ''}"${attr('data-drag', edit && t.id)}${attr('draggable', edit && 'true')}>${TV.dot(ctx.model, t.list)}<a data-detail draggable="false" id="chip-${t.id}" href="${ctx.href('tasks:detail', { id: t.id })}" title="${t.title}">${t.due_time ? t.due_time + ' ' : ''}${t.title || '(no title)'}</a>${t.repeat ? html`<span class="muted" title="${TV.repeatText(t.repeat, S.today(ctx.model, ctx.now))}">↻</span>` : ''}${edit ? html`<span class="chip-moves">${arrow('earlier', -1, '‹')}${arrow('later', 1, '›')}</span>` : ''}</li>`;
+    return html`<li class="chip${t.status === 'done' ? ' is-done' : state === 'overdue' ? ' is-late' : ''}"${attr('data-drag', edit && t.id)}${attr('draggable', edit && 'true')}>${TV.dot(ctx.model, t.list)}<a data-detail draggable="false" id="chip-${t.id}" href="${ctx.href('tasks:detail', { id: t.id })}" title="${t.title}">${t.due_time ? t.due_time + ' ' : ''}${t.title || '(no title)'}</a>${TV.folderBadge(ctx.model, 'task', t.id)}${t.repeat ? html`<span class="muted" title="${TV.repeatText(t.repeat, S.today(ctx.model, ctx.now))}">↻</span>` : ''}${edit ? html`<span class="chip-moves">${arrow('earlier', -1, '‹')}${arrow('later', 1, '›')}</span>` : ''}</li>`;
   }
 
   function dayCell(ctx, d, most, inWeek) {
