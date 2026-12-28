@@ -118,6 +118,16 @@ async function shell(files, opts = {}) {
     scrollTo: (x, y) => { scrolls.push(y); log.push('scroll ' + y); }, addEventListener: on(winListeners),
     CustomEvent, URLSearchParams, console, setTimeout: (fn, ms) => setTimeout(fn, ms).unref(), clearTimeout, Promise, dialogOpen: false, auto: false
   };
+  // `opts.notices`: notifications allowed, those on the screen kept in that array
+  if (opts.notices) {
+    const reg = { getNotifications: async () => opts.notices.slice(), showNotification: async (title, o) => {
+      const it = { title, tag: o.tag, data: o.data, close: () => { opts.notices.splice(opts.notices.indexOf(it), 1); } };
+      opts.notices.push(it);
+    } };
+    w.Notification = { permission: 'granted' };
+    location.protocol = 'https:';
+    w.navigator = { serviceWorker: { ready: Promise.resolve(reg), addEventListener() {} } };
+  }
   w.window = w;
   if (opts.top) w.top = opts.top === 'self' ? w : opts.top;
   vm.runInNewContext(MAIN, w);
@@ -132,6 +142,8 @@ async function shell(files, opts = {}) {
     hash: (h) => { location.hash = h; return fire(winListeners)('hashchange'); },
     unload: () => fire(winListeners)('beforeunload'), change: (attrs, tag) => fire(docListeners)('change', { target: target(attrs, tag) }), conflicts, waited, choices, opened, location, session, local,
     focus: () => fire(winListeners)('focus'),
+    hide: () => { document.visibilityState = 'hidden'; return fire(docListeners)('visibilitychange'); },
+    see: () => { document.visibilityState = 'visible'; return fire(docListeners)('visibilitychange'); },
     minute: async () => { intervals.forEach(([fn]) => fn()); await settle(); }, intervals,
     last: () => pageCalls[pageCalls.length - 1], picks
   };

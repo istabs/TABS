@@ -742,8 +742,8 @@ Chrome or Edge.</p>`);
       // drawing the view ends a drag and closes a choice: it is drawn at a later look
       if (handling()) return;
       var states = shell.stale;
-      if (shell.dirty) say('Files of the data folder changed outside the application. The page shows them once this form is saved or left.', 'info');
-      else { rerender(); say(states ? 'A restricted folder went away or came back; the page shows what can be read now.' : 'The data folder changed outside the application; the page shows it now.', 'info'); }
+      if (shell.dirty) tell('Files of the data folder changed outside the application. The page shows them once this form is saved or left.');
+      else { rerender(); tell(states ? 'A restricted folder went away or came back; the page shows what can be read now.' : 'The data folder changed outside the application; the page shows it now.'); }
     } catch (e) {
       if (shell.repo !== repo) return;
       // @relation(STO-0037, scope=line)
@@ -769,13 +769,36 @@ Chrome or Edge.</p>`);
     return !el.closest('form[data-keep]');
   }
 
-  // Each minute while the page is seen: what others changed in a shared folder reaches the views and the reminders.
+  function pageSeen() { return document.visibilityState === 'visible'; }
+
+  // What a reading found, said to the person; while nobody sees the page it waits, each text once, or a day away would
+  // leave a message for every change.
+  var untold = { storage: null, texts: [] };
+  // @relation(SYN-0001, scope=function)
+  function tell(text) {
+    if (untold.storage !== shell.storage) untold = { storage: shell.storage, texts: [] };
+    untold.texts = untold.texts.filter(function (t) { return t !== text; });
+    if (pageSeen()) say(text, 'info');
+    else untold.texts.push(text);
+  }
+  // @relation(SYN-0001, scope=function)
+  async function seenAgain() {
+    await refreshNow();
+    if (shell.reading) await shell.reading; // begun by the focus, which comes with it
+    if (!pageSeen()) return;
+    var texts = untold.storage === shell.storage ? untold.texts : [];
+    untold = { storage: null, texts: [] };
+    texts.forEach(function (t) { say(t, 'info'); });
+  }
+
+  // Each minute: what others changed in a shared folder reaches the views and the reminders, which also come while the
+  // page is hidden. Then nobody is in the middle of anything: the folder is read, and only the drawing waits.
   // @relation(SYN-0001, scope=function)
   setInterval(function () {
-    if (document.visibilityState === 'visible' && !handling()) refreshNow();
+    if (!pageSeen() || !handling()) refreshNow();
   }, 60000);
   window.addEventListener('focus', refreshNow);
-  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') refreshNow(); });
+  document.addEventListener('visibilitychange', function () { if (pageSeen()) seenAgain(); });
 
   /* ---------------- what is typed is not lost without asking (UI-0032) ---------------- */
 

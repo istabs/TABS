@@ -6,7 +6,7 @@ TABS reads and writes the folder you choose. It runs no git command and talks to
 
 ## What you will see
 
-- When you come back to the window, and every minute while the page is visible, TABS reads the folder again and shows what others changed. It waits while a form has something not saved, while you drag a task, type in a box or have a list of choices open.
+- When you come back to the window, and every minute, also while its window is hidden, TABS reads the folder again and shows what others changed. It waits while a form has something not saved, while you drag a task, type in a box or have a list of choices open.
 - Before it saves, TABS compares the file with what it last read, and does not write over a change made elsewhere without asking.
 
 | The file changed behind your page | What TABS does |

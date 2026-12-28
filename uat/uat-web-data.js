@@ -240,7 +240,10 @@ window.UAT_DATA = {
           expected: "What was dismissed or put off after the task was completed is still so after the reload." },
         { id: "WEB-ALR-016", title: "A task added after its reminder would have come",
           steps: ["In Settings write 1440 (one day, in minutes) in Remind before", "Add a task due today, with a due time a few minutes ahead and no reminder of its own", "Open Alerts, then wait until the task is due"],
-          expected: "Alerts shows it under Coming at its due time, and the reminder comes at that time, once." }
+          expected: "Alerts shows it under Coming at its due time, and the reminder comes at that time, once." },
+        { id: "WEB-ALR-017", title: "Reminders of what others change while the window is hidden",
+          steps: ["Open one shared folder on two computers, or in two browsers of one, with notifications allowed in the first", "Give two tasks a reminder five minutes ahead, then minimise the first window", "In the second, complete one of them and add another task with a reminder at the same moment", "Wait for that moment without touching the first window, then open it again"],
+          expected: "There is a notification of the task still open and of the one added, and none of the one completed. The first window, seen again, shows the changes and says once that the folder changed." }
       ]
     },
     {
