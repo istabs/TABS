@@ -574,3 +574,21 @@ go on having its reminders, unless the person chooses anew whose reminders come.
 detached, its titles shall be taken at once from what is kept for the service worker, or the
 person told that they could not be, and its notifications closed.
 <<<
+
+[REQUIREMENT]
+UID: TSK-0015
+TITLE: A new task asked for by its address
+STATEMENT: >>>
+The address of a new task may give its title and a link (title, link), as it may give its
+list, due date and assignee. The form shall start with them, as text, and nothing shall be
+written until the person saves. The address of an edit shall not change the task's values.
+<<<
+
+[REQUIREMENT]
+UID: LNK-0006
+TITLE: Links to records of another application
+STATEMENT: >>>
+The page of a task shall show each of its links as the link resolver names it: a link to the
+record where it can be opened, its text where it cannot, and text marked as missing where the
+resolver knows that the record does not exist.
+<<<

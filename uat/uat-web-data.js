@@ -315,7 +315,10 @@ window.UAT_DATA = {
           expected: "The task and the people are links that open them; contract:12 shows as text." },
         { id: "WEB-LNK-002", title: "A task that is linked to",
           steps: ["In the demonstration open the task 'Rever a proposta de renovação' and press Delete"],
-          expected: "It is not deleted and the message says what links to it." }
+          expected: "It is not deleted and the message says what links to it." },
+        { id: "WEB-LNK-003", title: "A new task asked for by its address",
+          steps: ["In the demonstration open the address ending #/tasks/new?title=Renew+the+licence&link=contract:12", "Look at the form, then leave the page without saving", "Open it again and press Save"],
+          expected: "The form starts with that title and link; leaving creates nothing; after Save the task has the link, shown as text." }
       ]
     },
     {
