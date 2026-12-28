@@ -1,6 +1,6 @@
 # TABS
 
-Tasks kept as text files in a folder you choose: no application server and no database. **Version 1.2.0**: tasks with lists, tags, priority, dates, reminders, repetition, checklists and links; Today, Upcoming, a searchable list, a board and a calendar; people and roles; restricted folders for lists that only some people can open; alerts and a calendar file; installable, and at home in a shared folder. A demonstration (`?demo`) runs on example data.
+Tasks kept as text files in a folder you choose: no application server and no database. **Version 1.3.0**: tasks with lists, tags, priority, dates, reminders, repetition, checklists and links; Today, Upcoming, a searchable list, a board and a calendar; people and roles; restricted folders for lists that only some people can open; alerts and a calendar file; installable, and at home in a shared folder. A demonstration (`?demo`) runs on example data.
 
 Open `index.html` in Chrome or Edge, or run `npm start` (Node 20 or later) and use http://localhost:8438.
 
