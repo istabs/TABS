@@ -128,7 +128,7 @@ The bell leads to **Alerts**. The number beside it is how many reminders wait fo
 - **On this device** chooses whose tasks remind you, and a reminder for tasks that have none.
 - With TABS closed, only a calendar file is certain to remind you: **Download** it there and import it into your calendar program.
 
-A task added after the moment its reminder would have come does not remind, and a hidden window does not read what others change meanwhile. [Alerts](Alerts.md) says which reminders you get and how punctual they are.
+A task added after the moment its reminder would have come reminds when it is due. A hidden window does not read what others change meanwhile. [Alerts](Alerts.md) says which reminders you get and how punctual they are.
 
 ## Lists, tags, people and settings
 

@@ -237,7 +237,10 @@ window.UAT_DATA = {
           expected: "The task is no longer in it; the others are as they were." },
         { id: "WEB-ALR-015", title: "A task whose file is called constructor",
           steps: ["In a copy of the example folder, add by hand tasks/items/constructor.toml, a task with a reminder two minutes ahead", "Dismiss its reminder when it comes, then complete the task", "Dismiss or put off a reminder of another task and reload the page"],
-          expected: "What was dismissed or put off after the task was completed is still so after the reload." }
+          expected: "What was dismissed or put off after the task was completed is still so after the reload." },
+        { id: "WEB-ALR-016", title: "A task added after its reminder would have come",
+          steps: ["In Settings write 1440 (one day, in minutes) in Remind before", "Add a task due today, with a due time a few minutes ahead and no reminder of its own", "Open Alerts, then wait until the task is due"],
+          expected: "Alerts shows it under Coming at its due time, and the reminder comes at that time, once." }
       ]
     },
     {
