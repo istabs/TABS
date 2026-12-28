@@ -1,6 +1,6 @@
 # TABS in five minutes
 
-For people who are deciding whether to use TABS. Version 1.3.0.
+For people who are deciding whether to use TABS. Version 1.3.1.
 
 ## The problem
 
