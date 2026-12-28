@@ -342,6 +342,57 @@ test('lists: each folder has its own, with its names, its order and its defaults
   await no(L.delete_list(first, ADMIN, '2'), 'Unreadable');
 });
 
+// @relation(ALR-0014, scope=function)
+test('a task that leaves a folder leaves its calendar, and nothing else in it changes; no calendar is made for it', async () => {
+  const CAL = 'tasks/calendar.ics', due = 'due = 2027-01-08\n';
+  for (const kind of ['events', 'todos']) {
+    const b = base({ [T('d')]: task('Fire Ana', due), [T('e')]: task('Stays', due) }), x = board({ [T('s')]: task('Back', due) }), ws = await joined(b, x);
+    await A.save_calendar(ws, EDITOR, kind); await A.save_calendar(ws, EDITOR, kind, 'board');
+    const other = x.text(CAL);
+    // a file of the folder that is not understood would hold back a whole new calendar
+    await b.outside(T('bad'), 'broken'); await ws.refresh();
+    await V.move_to_folder(ws, EDITOR, 'd', 'board', 'b1', 'board');
+    assert.doesNotMatch(b.text(CAL), /Fire Ana|UID:d@/); assert.match(b.text(CAL), /Stays/); assert.match(b.text(CAL), /END:VCALENDAR\r\n$/);
+    assert.equal(x.text(CAL), other, 'the one it goes to is made when asked');
+    await V.save_task(ws, EDITOR, 's', { folder: '', move: '' });
+    assert.doesNotMatch(x.text(CAL), /Back/);
+  }
+  const b = base({ [T('d')]: task('D', due) }), ws = await joined(b, board());
+  await V.move_to_folder(ws, EDITOR, 'd', 'board', null, 'board');
+  assert.equal(b.text(CAL), undefined, 'none is made');
+  // one that is not of the application, or does not have the task, is not touched
+  const c = base({ [T('d')]: task('D', due), [CAL]: 'BEGIN:VCALENDAR\nUID:d@tabs\n' }), w2 = await joined(c, board());
+  await V.move_to_folder(w2, EDITOR, 'd', 'board', null, 'board');
+  assert.deepEqual(c.writes, ['-' + T('d')]);
+  const n = base({ [T('d')]: task('D'), [T('e')]: task('E', due) }), w3 = await joined(n, board());
+  await A.save_calendar(w3, EDITOR, 'events'); n.writes.length = 0;
+  await V.move_to_folder(w3, EDITOR, 'd', 'board', null, 'board');
+  assert.deepEqual(n.writes, ['-' + T('d')], 'without a date it was not in it');
+  // one that has its lines but is of another program is left alone; one that is no text may have it, and that is said
+  const f = base({ [T('d')]: task('D', due), [CAL]: 'BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:d@tabs\nEND:VEVENT\nEND:VCALENDAR\n' }), w4 = await joined(f, board());
+  await V.move_to_folder(w4, EDITOR, 'd', 'board', null, 'board');
+  assert.deepEqual(f.writes, ['-' + T('d')]);
+  const g = base({ [T('d')]: task('D', due), [CAL]: null }), w5 = await joined(g, board());
+  await no(V.move_to_folder(w5, EDITOR, 'd', 'board', null, 'board'), 'CalendarLeft', /is not a calendar that TABS wrote/);
+  assert.equal(w5.model.folderOf.task.get('d'), 'board');
+});
+
+// @relation(ALR-0014, scope=function)
+// @relation(STO-0050, scope=function)
+test('a copy removed leaves the calendar too; when the calendar can\'t be written the task has moved and it is said', async () => {
+  const CAL = 'tasks/calendar.ics', due = 'due = 2027-01-08\n';
+  const b = base({ [T('x')]: task('Twin', due), [CAL]: 'BEGIN:VCALENDAR\r\nPRODID:-//TABS//Tasks//EN\r\nBEGIN:VEVENT\r\nUID:x@tabs\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n' }), x = board({ [T('x')]: task('Twin', due + 'list = "b1"\n') });
+  const ws = await joined(b, x);
+  await V.remove_copy(ws, EDITOR, 'x', '');
+  assert.equal(b.text(CAL), 'BEGIN:VCALENDAR\r\nPRODID:-//TABS//Tasks//EN\r\nEND:VCALENDAR\r\n');
+  const c = base({ [T('d')]: task('D', due) }), y = board(), w = await joined(c, y);
+  await A.save_calendar(w, EDITOR, 'events');
+  c.fail = (p) => (p === CAL ? new Error('disk full') : null);
+  await no(V.move_to_folder(w, EDITOR, 'd', 'board', null, 'board'), 'CalendarLeft', /^'D' was moved, but the calendar file kept in the base folder still has it: .*disk full.*Save that calendar again/);
+  assert.ok(y.text(T('d')) && !c.text(T('d')));
+  assert.equal(w.model.folderOf.task.get('d'), 'board');
+});
+
 test('the calendar of a folder has its tasks only; the download has all', async () => {
   const due = 'due = 2027-01-08\n', b = base({ [T('d')]: task('In the base', due) }), x = board({ [T('s')]: task('Secret', due) }), ws = await joined(b, x);
   await A.save_calendar(ws, EDITOR, 'events');

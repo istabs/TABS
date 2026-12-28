@@ -298,3 +298,128 @@ test('an error in the work of each minute does not stop the reminders', async ()
   await w.at(5); await w.fire();
   assert.deepEqual([texts(w), w.errors.map((e) => e.message)], [['Reminder: T a'], ['minute']]);
 });
+
+// ---- restricted folders (M9)
+
+// The world with tasks of the restricted folder `r` (their ids start with r) beside those of the base. w.away(true): that
+// folder is attached and nothing of it can be read; w.detach().
+async function two(tasks, opts = {}) {
+  const w = await world(Object.assign({ open: false, people: ['7', '8'] }, opts));
+  let gone = false;
+  const put = () => { w.set(tasks.filter((t) => !(gone && t.id[0] === 'r'))); w.repo.model.tasks.forEach((t) => { if (t.id[0] === 'r') w.repo.model.folderOf.task.set(t.id, 'R'); }); };
+  w.repo.folders = () => [{ key: 'R', shown: !gone }];
+  w.away = async (yes) => { gone = yes; put(); await w.look(); };
+  w.detach = async () => { gone = true; put(); w.a.use({ model: w.repo.model }); await w.look(); };
+  w.kept = () => w.db.data.get('alerts').alerts.map((x) => x.task);
+  put();
+  await w.a.open(w.folder); await tick();
+  return w;
+}
+
+// @relation(ALR-0015, scope=function)
+test('a restricted folder that is away: nothing remembered of it is forgotten, however long, and it is not shown again', async () => {
+  const w = await two([task('r1', 5), task('r2', 5), task('b', 5)]);
+  await w.at(5); await w.fire(); assert.equal(w.said.length, 3);
+  await w.a.dismiss(['r1']);
+  const state = () => w.db.data.get('alerts:f').state, before = structuredClone(state());
+  await w.away(true);
+  assert.deepEqual(w.a.view().waiting.map((x) => x.alert.task), ['b']);
+  for (const days of [1, 20, 60]) { await w.at(days * 86400); await w.look(); }
+  assert.deepEqual(state(), before);
+  await w.away(false);
+  assert.deepEqual([w.a.view().waiting.map((x) => x.alert.task).sort(), w.said.length], [['b', 'r2'], 3]);
+});
+
+// @relation(ALR-0015, scope=function)
+// @relation(SEC-0006, scope=function)
+test('the worker goes on having the reminders of a folder that is away; detached, its titles go at once', async () => {
+  const w = await two([task('r1', 90), task('b', 100)]);
+  assert.deepEqual(w.kept(), ['r1', 'b']);
+  await w.away(true); assert.deepEqual(w.kept(), ['r1', 'b']);
+  // the page opened again with the folder still away
+  const again = await two([task('r1', 90), task('b', 100)], { db: w.db, open: false });
+  await again.away(true); assert.deepEqual(again.kept(), ['r1', 'b']);
+  await w.detach();
+  assert.deepEqual(w.kept(), ['b']);
+  assert.doesNotMatch(JSON.stringify([...w.db.data.values()]), /T r1/);
+  // detached while it is there
+  const x = await two([task('r1', 90), task('b', 100)]); await x.detach(); assert.deepEqual(x.kept(), ['b']);
+});
+
+// @relation(ALR-0015, scope=function)
+test('whose reminders come is chosen anew while a folder is away: those kept of it go; chosen before, they stay', async () => {
+  for (const change of [(w) => { w.person = '7'; return w.look(); }, (w) => w.a.choose('all'), (w) => w.a.choose('mine', 10)]) {
+    const w = await two([task('r1', 90), task('b', 100)]);
+    await change(w); assert.deepEqual(w.kept(), ['r1', 'b']);
+    await w.away(true); assert.deepEqual(w.kept(), ['r1', 'b'], 'chosen while it was there');
+    await (change.toString().includes('person') ? (w.person = '8', w.look()) : w.a.choose('assigned')); await tick();
+    assert.equal(w.kept().includes('r1'), false);
+  }
+});
+
+// @relation(SEC-0006, scope=function)
+test('a look that began before the folder was detached does not write its titles again', async () => {
+  const w = await two([task('r1', 90), task('b', 100)]);
+  await w.at(1);
+  let free; const wait = new Promise((r) => { free = r; });
+  const reg = await w.root.navigator.serviceWorker.ready, list = reg.getNotifications;
+  reg.getNotifications = async () => { await wait; return []; };
+  const slow = w.a.look(); await tick();
+  reg.getNotifications = list;
+  await w.detach();
+  assert.deepEqual(w.kept(), ['b']);
+  free(); await slow; await tick();
+  assert.deepEqual(w.kept(), ['b']);
+});
+
+// @relation(ALR-0015, scope=function)
+test('the storage fails while a folder is away: what the worker has stays; then it is written', async () => {
+  const w = await two([task('r1', 90), task('b', 100)]);
+  await w.away(true);
+  w.db.fail = 'open'; await w.a.dismiss(['b']); await tick();
+  w.db.fail = null; assert.deepEqual(w.kept(), ['r1', 'b']);
+  await w.at(70); await w.look(); await w.at(140); await w.look();
+  assert.equal(w.kept().includes('r1'), true);
+  // only what the worker has can't be read, once: it is not written over
+  const x = await two([task('r1', 90), task('b', 100), task('c', 110)]), get = x.db.data.get;
+  let fail = true;
+  x.db.data.get = function (k) { if (k === 'alerts' && fail) { fail = false; throw new Error('no answer'); } return get.call(this, k); };
+  await x.away(true); assert.deepEqual([fail, x.kept()], [false, ['r1', 'b', 'c']]);
+  await x.a.dismiss(['b']); await tick(); assert.equal(x.kept().includes('r1'), true);
+});
+
+// @relation(ALR-0015, scope=function)
+test('only a folder that is away keeps what it had: a task completed in one that is there leaves the worker', async () => {
+  const tasks = [task('r1', 90), task('r2', 95), task('b', 100)], w = await two(tasks);
+  tasks.shift(); await w.away(false);
+  assert.deepEqual(w.kept(), ['r2', 'b']);
+  // chosen anew while it is away: only then, not the next time it goes
+  await w.away(true); w.person = '7'; await w.look(); assert.deepEqual(w.kept(), ['b']);
+  await w.away(false); await w.away(true); assert.deepEqual(w.kept(), ['r2', 'b']);
+});
+
+// @relation(ALR-0015, scope=function)
+test('notifications: those of a folder away stay, those of one detached close, also one that names many', async () => {
+  const w = await two([task('r1', 5), task('b', 5)]);
+  w.focused = false; await w.at(5); await w.fire(); w.focused = true;
+  const open = () => w.notices.map((n) => n.data.key ? n.data.key.split('@')[0] : 'many').sort();
+  w.notices.push({ data: { folder: 'f', hash: '#/alerts' }, close() { w.notices = w.notices.filter((x) => x !== this); } });
+  await w.away(true); assert.deepEqual(open(), ['b', 'many', 'r1']);
+  await w.detach(); assert.deepEqual(open(), ['b']);
+  // one that names many and comes later is of what is there
+  w.notices.push({ data: { folder: 'f', hash: '#/alerts' }, close() { w.notices = w.notices.filter((x) => x !== this); } });
+  await w.look(); assert.deepEqual(open(), ['b', 'many']);
+});
+
+// @relation(ALR-0015, scope=function)
+test('a folder attached reminds from then on, and the number on the icon counts its tasks', async () => {
+  const w = await world({ tasks: [{ id: 'b', due: '2027-01-08' }] });
+  await w.at(100);
+  const m = model([{ id: 'b', due: '2027-01-08' }, task('r1', 50, { due: '2027-01-08' }), task('r2', 120)]);
+  ['r1', 'r2'].forEach((id) => m.folderOf.task.set(id, 'R'));
+  w.a.use({ model: m, folders: () => [{ key: 'R', shown: true }] });
+  await w.look();
+  assert.deepEqual([w.said, w.a.view().waiting, w.badges.at(-1)], [[], [], 2]);
+  await w.at(120); await w.fire();
+  assert.deepEqual(texts(w), ['Reminder: T r2']);
+});

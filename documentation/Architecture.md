@@ -65,7 +65,7 @@ A static page: HTML, CSS and classic scripts in the namespace `TABS`, no build s
 
 ### Several folders as one (`app/js/workspace.js`, M9)
 
-The services work over it, or over a plain `Repo`. The shell opens it when a restricted folder is attached (below, "Restricted folders in the shell"); the alerts and the pages take what is particular to it in rows 4 and 5 of M9 ([PLAN.md](../PLAN.md)).
+The services work over it, or over a plain `Repo`. The shell opens it when a restricted folder is attached (below, "Restricted folders in the shell"); the alerts take what is particular to it ("Alerts of restricted folders"), and the pages will in row 5 of M9 ([PLAN.md](../PLAN.md)).
 
 `Workspace` has the members of `Repo` and holds one `Repo` for the base and one for each restricted folder; `repo.js` is unchanged. One storage for all was rejected: `repo.js` treats a folder that is gone as everything gone, so a restricted folder that was disconnected would have closed the base.
 
@@ -90,7 +90,7 @@ Pure: they are given the model, the moment and the person, and change neither th
 | `recurrence.js` | `TABS.recurrence` | the next date of a repetition, and the task as it is once completed (`complete`); the services of M3 save what it gives |
 | `status.js` | `TABS.taskStatus` | open, overdue, due today; the moment a task is due; whose a task is |
 | `alerts-plan.js` | `TABS.alertsPlan` | every alert (`plan`, plain data the worker can keep), what to show now and when to look again (`check`), what waits and what is coming, and the device's memory of what was shown, put off and dismissed |
-| `ics.js` | `TABS.ics` | the calendar file, with the rules of the time zone worked out from the browser's own data |
+| `ics.js` | `TABS.ics` | the calendar file, with the rules of the time zone worked out from the browser's own data; `without(text, id)`, the same file without one task |
 | `quick-add.js` | `TABS.quickAdd` | the fields of a task from one line of text |
 | `filters.js` | `TABS.taskFilters` | the views, search, filters, sorts and groups |
 | `board.js` | `TABS.taskBoard` | the columns, and the new positions when a record moves (`place`, for lists too) |
@@ -138,6 +138,15 @@ The only code that writes. Each function is `(repo, actor, …)`, with `actor = 
 - **What waits is not what was shown.** An alert counts under the bell until the person deals with it, so a notification nobody saw is not lost.
 - **Kept in IndexedDB:** `alerts:<folder>` (this device's choices and memory) and `alerts` (the coming ones, for the worker; only once notifications are allowed). The demonstration keeps its own in the page.
 - **Plugged into ContractMgr2,** these files come with the pages: `main.js` creates the alerts with `TABS.alerts.create(env)` and gives them to the pages as `ctx.alerts`; the handlers at the end of `sw.js` go into its worker.
+
+### Alerts of restricted folders (M9, ALR-0014 and ALR-0015)
+
+All is kept under the key of the base. An alert of a restricted task has `folder`, the key of its folder; without restricted folders nothing differs.
+
+- **From when it was attached.** `state.folders[key]` is to a folder what `state.since` is to the device, and `momentOf` uses the later. An alert already shown is not dropped by it: its task was moved there.
+- **Away is not gone.** While an attached folder shows nothing (`!shown`), `claim` gets no `all`, so nothing is pruned, of any folder; `tidy` leaves its notifications; `snapshot` carries its alerts over from the one before. They are not carried over when the person, *whose* or *before* changed meanwhile (`rechosen`), since whose they are can't be worked out again.
+- **Detached.** The next snapshot has only what is attached. `keepSnapshot` checks, just before it writes, that the plan is still the current one: a look that began before the detach would put the titles back. A notification of several tasks may name one of them, so it closes.
+- **The calendar a task leaves.** After a move (and after `remove_copy`) `services/tasks.js` takes the entries of the task out of `tasks/calendar.ics` of that folder with `ics.without`. The file is not made again: that would need every file of the folder to be understood, and would change what the person did not ask for. `repo.saveCalendar` takes a function for this, called with what the file holds, under the same lock. When it fails the task has moved, and `CalendarLeft` says that the calendar still has it.
 
 ## Restricted folders in the shell (M9)
 

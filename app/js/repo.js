@@ -457,7 +457,9 @@
   };
 
   // Write tasks/calendar.ics, which is no record: nothing reads it back, and what it held is not asked about, unless it is
-  // not a calendar of TABS. Returns false, and writes nothing, when `same(what it holds, text)`.
+  // not a calendar of TABS. Returns false, and writes nothing, when `same(what it holds, text)`. `text` may be a function:
+  // given what the calendar holds it returns the new one, or null to leave it; it is not called, and nothing is written,
+  // when there is no calendar of TABS (ALR-0014).
   // @relation(ALR-0011, scope=function)
   Repo.prototype.saveCalendar = function (text, same) { return this._serial(this._saveCalendar.bind(this, text, same)); };
   Repo.prototype._saveCalendar = async function (text, same) {
@@ -473,10 +475,15 @@
       } catch (e) {
         throw RepoError('write', path + ' could not be read to check it before saving, so nothing was saved: ' + reasonOf(e), { paths: [], failed: path, cause: e });
       }
+      if (typeof text === 'function') {
+        if (!now || (now.text !== null && now.text.indexOf('PRODID:-//TABS//') < 0)) return false;
+        if (now.text !== null) text = text(now.text);
+        if (text === null) return false;
+      }
       if (now && (now.text === null || (now.text.trim() && now.text.indexOf('PRODID:-//TABS//') < 0))) {
         throw RepoError('blocked', path + ' is not a calendar that TABS wrote, so it was not written over. Move it away first.', { paths: [path] });
       }
-      if (now && same(now.text, text)) return false;
+      if (now && same && same(now.text, text)) return false;
       try {
         await self.storage.write(path, text);
       } catch (e) {

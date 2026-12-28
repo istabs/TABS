@@ -101,3 +101,22 @@ test('the calendar: downloaded by anyone, saved in the folder by an editor, and 
   await e.send('calendar', { kind: 'todos', to: 'folder' }); await e.send('calendar', { kind: 'todos', to: 'folder' });
   assert.deepEqual(e.said, ['Saved tasks/calendar.ics in the data folder.', 'tasks/calendar.ics already says the same.']);
 });
+
+// @relation(ALR-0013, scope=function)
+test('the calendar with restricted folders: the folder is chosen among those the person may change, and the download is explained', async () => {
+  const f = (key, state, label) => ({ key, state, label: label || key }), folders = [f('a', 'open', HOSTILE), f('b', 'read-only'), f('c', 'unavailable')];
+  const html = async (person, more) => (await centre(TASKS, null, Object.assign({ person, folders }, more))).html;
+  const e = await html('2');
+  clean(assert, e);
+  assert.deepEqual([...e.matchAll(/<select name="folder"[\s\S]*?<\/select>/g)].map((x) => [...x[0].matchAll(/value="([^"]*)"/g)].map((v) => v[1])), [['', 'a']]);
+  assert.match(e, /Save in that folder/); assert.match(e, /restricted folders too: keep it where only you can open it/);
+  assert.doesNotMatch(await html('3'), /value="folder"/);
+  assert.match(await html('2', { readOnly: true }), /<option value="a" selected/, 'only the restricted one can be written');
+  const one = (await centre(TASKS, null, { person: '2' })).html;
+  assert.doesNotMatch(one, /name="folder"|restricted/);
+  const v = await centre(TASKS, null, { person: '2', folders });
+  await v.send('calendar', { kind: 'events', to: 'folder', folder: '' });
+  assert.match(v.said[0], /in the data folder\.$/);
+  await v.send('calendar', { kind: 'events', to: 'folder', folder: 'a' });
+  assert.equal(v.refused.name, 'NotFound', 'the folder chosen is what the service is asked for');
+});

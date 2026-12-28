@@ -9,6 +9,7 @@
  * clock time when the clock changes.
  */
 // @relation(ALR-0005, scope=file)
+// @relation(ALR-0014, scope=file)
 (function (root, factory) {
   var node = typeof module === 'object' && module.exports;
   var api = factory(node ? require('../../util.js') : root.TABS.util, node ? require('../days.js') : root.TABS.days,
@@ -194,6 +195,24 @@
     return lines.concat('END:VCALENDAR').map(fold).join('\r\n') + '\r\n';
   }
 
+  // A calendar of this application without the entries of a task, or null when it has none: what stays is as it was. A
+  // text of a task never starts a line (text, fold), so BEGIN and END are those of the entries.
+  // @relation(ALR-0014, scope=function)
+  function without(s, id) {
+    var out = [], entry = null, end = '', found = false, uids = ['UID:' + id + '@tabs', 'UID:' + id + '.next@tabs'];
+    (String(s).match(/[^\n]*\n|[^\n]+$/g) || []).forEach(function (line) {
+      var bare = line.replace(/\r?\n$/, ''), begins = !entry && /^BEGIN:(VEVENT|VTODO)$/.exec(bare);
+      if (begins) { entry = []; end = 'END:' + begins[1]; }
+      if (!entry) { out.push(line); return; }
+      entry.push(line);
+      if (bare !== end) return;
+      var whole = entry.join('').replace(/\r?\n[ \t]/g, '').split(/\r?\n/); // its folded lines, whole
+      if (whole.some(function (l) { return uids.indexOf(l) >= 0; })) found = true; else out = out.concat(entry);
+      entry = null;
+    });
+    return found && !entry ? out.join('') : null;
+  }
+
   // Do two calendars say the same? Each carries the moment it was made (DTSTAMP), which is no reason to write the file
   // of a shared folder again.
   // @relation(ALR-0005, scope=function)
@@ -202,5 +221,5 @@
     return bare(a) === bare(b);
   }
 
-  return { calendar: calendar, same: same, fold: fold, text: text, duration: duration, timezone: timezone };
+  return { calendar: calendar, without: without, same: same, fold: fold, text: text, duration: duration, timezone: timezone };
 });

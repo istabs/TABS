@@ -51,9 +51,19 @@ In a tab that has been in the background for some minutes, browsers slow the clo
 - A task that repeats from its due date repeats in the calendar on the same dates. One that repeats from its completion shows only the date it has now, and so do all to-dos.
 - A reminder at a moment comes, for a task that repeats, as long before each date.
 - It is not written to the data folder while a file it needs is not understood (*Problems* says which).
-- The file is a picture of the tasks when it was made. Make it again after the tasks change: a task completed later stays in the calendar until then.
+- The file is a picture of the tasks when it was made. Make it again after the tasks change: a task completed later stays in the calendar until then. Only a task that moves to another folder leaves it by itself.
 - Some programs, Google Calendar among them, may leave out the alarms of an imported file and use their own.
 - The alarm of a task without a due time can come one hour early or late on a day when the clock changes.
+
+## Restricted folders
+
+The reminders and the number on the icon are of the data folder and of the [restricted folders](User%20Manual.md#restricted-folders) attached on this computer, together.
+
+- **Attached now:** its reminders come from that moment on. Those that had already passed are not shown.
+- **Not available:** its reminders do not show in the page, but nothing is forgotten. When it is back, what you had dismissed or put off is still so. With TABS closed, its reminders can still come, as they were when it was last read.
+- **Detached:** the titles of its coming reminders are removed from this browser at once, and its notifications close.
+- **Its calendar file is its own.** An editor chooses, beside **Save in that folder**, which folder the file is made for; it has the tasks of that folder only. **Download** has the tasks of every folder that is open: keep that file where only you can open it.
+- **A task that moves to another folder** is taken out of the calendar file of the folder it leaves. A calendar program that already read the file may keep it until it reads it again. It is not added to the calendar of the folder it goes to: save that one again.
 
 ## What stays in the browser
 

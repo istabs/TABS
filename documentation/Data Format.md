@@ -13,7 +13,7 @@ A complete folder that uses every field and relation is in [`example/`](../examp
   tasks/
     tasks.toml             the lists, and the folder's alert defaults
     items/<id>.toml        one task
-    calendar.ics           a calendar for other programs, written only when asked for ([Alerts](Alerts.md)), never read
+    calendar.ics           a calendar for other programs, written only when asked for ([Alerts](Alerts.md)), never read as data; a task that moves to another folder is taken out of it
 ```
 
 `settings.toml` and `people.toml` are declared exactly as ContractMgr2 declares them and everything else is under `tasks/`, so one folder can serve both applications (LNK-0002). TABS ignores ContractMgr2's other files, hidden files (`.DS_Store`), other folders, other files at the top, and the temporary file Chrome or Edge keeps beside a file while writing it (`<name>.crswap`).

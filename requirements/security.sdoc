@@ -51,8 +51,8 @@ STATEMENT: >>>
 For alerts the browser shall keep, on the device, the choices of the person, the ids of the
 tasks with the moments of their reminders shown and put off, and, only where notifications
 are allowed and not for the demonstration, the titles, due days and moments of at most 1 000
-reminders not shown yet of the folder last open. It shall keep no notes, people or other
-content. The service worker shall load only scripts of the application, at fixed addresses,
+reminders not shown yet of the folder last open and of the restricted folders attached to it, those
+of a folder detached no longer (ALR-0015). It shall keep no notes, people or other content. The service worker shall load only scripts of the application, at fixed addresses,
 and follow from a notification only an address of the application.
 <<<
 

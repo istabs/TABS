@@ -1,6 +1,7 @@
 // What a device keeps about alerts (alerts-device.js) and where (idb.js): one that decides of two that ask at once, and
 // what a notification says.
 // @relation(ALR-0004, scope=file)
+// @relation(ALR-0015, scope=file)
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const V = require('../app/js/alerts-device.js');
@@ -108,8 +109,8 @@ test('a notification: the title as text, the due date, its buttons, one tag for 
 
 // @relation(ALR-0004, scope=function)
 test('what was noted while the clock was ahead is brought back to now; a snooze to come stays', () => {
-  const ahead = '2027-01-15T10:00:00Z', state = { since: ahead, shown: { a: ahead, b: SINCE }, dismissed: { a: ahead, constructor: ahead }, snoozed: { a: ahead }, missing: { a: ahead } };
-  for (const now of [NOW, new Date(NOW)]) assert.deepEqual(V.record({ state }, now).state, { since: NOW, shown: { a: NOW, b: SINCE }, dismissed: { a: NOW, constructor: NOW }, snoozed: { a: ahead }, missing: { a: NOW } });
+  const ahead = '2027-01-15T10:00:00Z', state = { since: ahead, shown: { a: ahead, b: SINCE }, dismissed: { a: ahead, constructor: ahead }, snoozed: { a: ahead }, missing: { a: ahead }, folders: { r: ahead, s: SINCE } };
+  for (const now of [NOW, new Date(NOW)]) assert.deepEqual(V.record({ state }, now).state, { since: NOW, shown: { a: NOW, b: SINCE }, dismissed: { a: NOW, constructor: NOW }, snoozed: { a: ahead }, missing: { a: NOW }, folders: { r: NOW, s: SINCE } });
 });
 
 // @relation(ALR-0004, scope=function)
@@ -129,4 +130,39 @@ test('the alert of a notification put off goes back to the snapshot of its folde
   const a = alert('a', NOW), b = alert('b', NOW), kept = { folder: 'f', alerts: [b] };
   assert.deepEqual(V.withAlert(kept, 'f', a), { folder: 'f', alerts: [a, b] });
   for (const args of [[kept, 'f', b], [kept, 'g', a], [kept, 'f', undefined], [null, 'f', a], [{ folder: 'f' }, 'f', a]]) assert.equal(V.withAlert(...args), undefined);
+});
+
+// ---- restricted folders (M9)
+
+test('claim: a folder attached is noted with its moment, once; forgotten only when missing for 30 days', async () => {
+  const s = store(), list = [alert('old', '2027-01-07T00:00:00Z', { folder: 'r' }), alert('now', NOW, { folder: 'r' }), alert('base', '2027-01-07T00:00:00Z')];
+  s.data.set('alerts:f', kept());
+  const got = await V.claim(s.idb, 'f', list, NOW, { can: true, all: list, folders: ['r'] });
+  assert.deepEqual(got.show.map((a) => a.task), ['base', 'now'], 'nothing of the folder from before it was attached');
+  assert.deepEqual(s.data.get('alerts:f').state.folders, { r: NOW });
+  const at = async (now, folders) => { await V.claim(s.idb, 'f', list, now, { can: true, all: list, folders }); return s.data.get('alerts:f').state.folders; };
+  assert.deepEqual(await at('2027-01-09T00:00:00Z', ['r', 's']), { r: NOW, s: '2027-01-09T00:00:00Z' });
+  assert.deepEqual(await at('2027-01-10T00:00:00Z', []), { r: NOW, s: '2027-01-09T00:00:00Z' }, 'another page may have them');
+  assert.deepEqual(await at('2027-02-08T00:00:00Z', ['r']), { r: NOW, s: '2027-01-09T00:00:00Z' });
+  assert.deepEqual(await at('2027-02-10T00:00:00Z', ['r']), { r: NOW });
+  const before = s.data.get('alerts:f');
+  await V.claim(s.idb, 'f', list, '2027-02-10T00:00:00Z', { can: true });
+  assert.deepEqual(s.data.get('alerts:f'), before, 'the worker, which is not told them, notes none');
+});
+
+test('merge: a folder attached counts from the earlier moment', () => {
+  const st = (folders) => Object.assign(P.newState(SINCE), { folders }), rec = (f) => ({ whose: 'mine', state: st(f) });
+  assert.deepEqual(V.merge(rec({ a: NOW, b: SINCE, c: NOW }), rec({ a: SINCE, b: NOW, d: NOW }), NOW, false).state.folders, { a: SINCE, b: SINCE, c: NOW, d: NOW });
+});
+
+// @relation(SEC-0006, scope=function)
+test('the snapshot goes on having the alerts of a folder that is away, in order, and none of one detached', () => {
+  const a = alert('a', '2027-01-10T00:00:00Z'), r = alert('r', '2027-01-09T00:00:00Z', { folder: 'r' }), seen = alert('seen', NOW, { folder: 'r' }), g = alert('g', '2027-01-11T00:00:00Z', { folder: 'gone' });
+  const state = Object.assign(P.newState(SINCE), { dismissed: { seen: NOW } }), was = { folder: 'f', alerts: [r, seen, g, null, alert('b', '2027-01-12T00:00:00Z')] };
+  const got = (...x) => V.snapshot('f', [a], state, ...x).alerts.map((x) => x.task);
+  assert.deepEqual(got(was, ['r']), ['r', 'a']);
+  for (const none of [[was, []], [was, undefined], [null, ['r']], [undefined, ['r']], [{ folder: 'other', alerts: [r] }, ['r']], [{ folder: 'f' }, ['r']]]) assert.deepEqual(got(...none), ['a']);
+  assert.deepEqual(V.snapshot('f', [alert('r', NOW)], state, was, ['r']).alerts.map((x) => x.at), [NOW], 'the copy in the base is shown meanwhile: once');
+  const many = { folder: 'f', alerts: Array.from({ length: 1000 }, (_, i) => alert('m' + i, '2027-01-09T00:00:00Z', { folder: 'r' })) };
+  assert.equal(V.snapshot('f', [a], state, many, ['r']).alerts.length, 1000);
 });

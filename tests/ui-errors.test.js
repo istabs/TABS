@@ -30,6 +30,11 @@ test('several folders: a move is a question; a folder that can\'t be used is sai
   for (const code of ['unavailable', 'folder']) assert.deepEqual(E.describe(RepoError(code, 'msg')), { show: 'message', text: 'msg', links: [], reload: true, keep: true });
 });
 
+test('a task moved whose calendar could not be changed: said, and the view drawn again', () => {
+  const d = E.describe(C.ServiceError('It has moved.', { name: 'CalendarLeft' }));
+  assert.deepEqual([d.show, d.text, d.reload, !!d.keep], ['message', 'It has moved.', true, false]);
+});
+
 test('the other codes of the repository: a message that stays; drawn again when the folder was read or partly written', () => {
   const cases = { stale: false, 'too-large': false, lock: false, 'read-only': false, write: false, twice: false, partial: true, unknown: false };
   for (const [code, reload] of Object.entries(cases)) {
