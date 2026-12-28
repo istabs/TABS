@@ -19,3 +19,5 @@
 | [Plugging into ContractMgr2](Plugging%20into%20ContractMgr2.md) | know the seam that lets TABS join ContractMgr2 |
 
 Outside this folder: `../requirements/*.sdoc`, `../uat/uat-checklist.html`, `../PLAN.md` and `../CLAUDE.md`.
+
+Copyright © 2026 ABS. The documents and the requirements are under [CC BY 4.0](LICENSE-CC-BY-4.0.txt): credit ABS.

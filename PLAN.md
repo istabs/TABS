@@ -2,7 +2,7 @@
 
 ## Context
 
-`/Users/abs/Projects/TABS` is empty (only the workspace file). It is to hold a complete Tasks application, **TABS**, that:
+The project folder is empty (only the workspace file). It is to hold a complete Tasks application, **TABS**, that:
 
 - has the **architecture of ContractMgr2**: a static page, no application server, no database, no build step; classic scripts under one namespace; records as TOML files in a folder the person chooses; `ui → services → repo → model / toml-io / storage`, `domain/*` pure;
 - follows the **development lifecycle of Tertulias2's CLAUDE.md**: never work on `main`, requirements in StrictDoc with `@relation` traceability, technical, installation, user, training and presentation documents, tests of border conditions, a UAT suite, SAST and DAST;
@@ -395,7 +395,7 @@ Branch `feat/folder-time-limit`.
 #### `chore/public-repository` (34, and the holder of 35)
 
 - `git rm --cached TABS.code-workspace` and `*.code-workspace` in `.gitignore`. The owner's local file, with its uncommitted change, is not touched.
-- `PLAN.md` line 5: "The project folder" in place of `/Users/abs/Projects/TABS`. Search the tracked files once more for `/Users/`.
+- `PLAN.md` line 5: "The project folder" in place of its path. Search the tracked files once more for `/Users/`.
 - `example/tasks/items/1.toml`: "o contrato da Adobe" becomes an invented supplier; then `npm run gen-example` (it writes `app/js/example-data.js`) and `npm run stamp`. A test in `tests/audit-m8.test.js` that no tracked file has an absolute path of a person's computer.
 - The holder: "Copyright © 2026 ABS" in `README.md` beside the licences, in `documentation/README.md` for the documents (CC BY 4.0 asks for the name to credit), and `"author": "ABS"` in `package.json`. The text of `LICENSE` itself is not changed.
 

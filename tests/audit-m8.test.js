@@ -191,3 +191,21 @@ test('no role for an id that is no person of the folder, nor from a role that is
   assert.equal(W.roleOf(m, 'ghost'), null);
   assert.equal(W.roleOf(m, '2'), null);
 });
+
+// ---- 34, 35: the public repository, as the owner decided (M10)
+const fs = require('node:fs');
+const path = require('node:path');
+const ROOT = path.join(__dirname, '..');
+const inRepository = () => require('node:child_process').execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' }).split('\0').filter(Boolean);
+const inside = fs.existsSync(path.join(ROOT, '.git'));
+
+test('no tracked file has a path of a person\'s computer, and the workspace file is not tracked', { skip: !inside }, () => {
+  const tracked = inRepository().filter((f) => fs.existsSync(path.join(ROOT, f)));
+  assert.deepEqual(tracked.filter((f) => f.endsWith('.code-workspace')), []);
+  assert.deepEqual(tracked.filter((f) => /(\/Users\/|\/home\/|[A-Z]:\\Users\\)[A-Za-z]/.test(fs.readFileSync(path.join(ROOT, f), 'utf8'))), []);
+});
+
+test('the copyright holder is named beside the licences', () => {
+  for (const f of ['README.md', 'documentation/README.md']) assert.match(fs.readFileSync(path.join(ROOT, f), 'utf8'), /Copyright © 2026 ABS/, f);
+  assert.equal(require('../package.json').author, 'ABS');
+});
