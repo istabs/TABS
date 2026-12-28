@@ -75,7 +75,13 @@ window.UAT_DATA = {
           expected: "The first try is refused and the folder is said to be read only; its tasks then have no control to change them, and it is not offered in New task." },
         { id: "WEB-STO-022", title: "Two copies that differ",
           steps: ["With a restricted folder attached, copy one of its task files into the data folder's tasks/items and change its title there", "Open Problems", "Press Remove the other copy and confirm"],
-          expected: "Problems shows the title of each; after confirming, only the file of the restricted folder remains and the task is as it was." }
+          expected: "Problems shows the title of each; after confirming, only the file of the restricted folder remains and the task is as it was." },
+        { id: "WEB-STO-023", title: "A folder attached or detached in another tab",
+          steps: ["Open the data folder in two tabs", "In the first, attach a restricted folder; go to the second and add a task from the line, with ^ and a list of that folder", "In the first, detach the folder; go to the second"],
+          expected: "The second tab says that the folder was attached in another tab and keeps the task in it; after the detach it says so and shows nothing of the folder. No file of the data folder has the title of that task." },
+        { id: "WEB-STO-024", title: "A form whose folder goes away",
+          steps: ["In New task choose No list under a restricted folder and type a title", "Disconnect or rename the restricted folder, and save", "Save again"],
+          expected: "Both times it is refused; the form still shows the restricted folder, says that it can't be written now, and nothing is written in the data folder." }
       ]
     },
     {

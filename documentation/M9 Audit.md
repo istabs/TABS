@@ -83,7 +83,7 @@ These are choices of the owner, not corrections the fix row can make alone.
 
 - **Markup and scripts from a restricted folder.** A folder named `<img src=x onerror="window.pwn=1">` with hostile list names, titles, tags, notes and checklist lines, and a copy that differs: 22 addresses with their ids, the side panel, the questions of attach, detach and move, the banners and Settings, in Chrome: nothing ran, no element or attribute injected, nothing refused by the policy, no error. The reviewers drew 17 160 more pages from hostile folders and 3 000 hostile workspaces.
 - **Nothing restricted in the base, through the pages.** One session in Chrome through the real controls (the task form, the form of a list, quick add, a move each way, a tick and its Undo, the board, the calendar, tags and links, the calendars saved, another person, Settings, People): no file of the base has an id, a title or a list of the restricted folder; a link from the base to a restricted task is refused. After detaching, nothing of the folder is left in the browser's `localStorage`, `sessionStorage` or IndexedDB of that tab. The reviewers' 588 sends of the form on a current view, 400 random sessions and 1 500 sequences of calendars never put a restricted text in the base.
-- **The pages against the services.** 228 pages with 349 controls compared with what the services allow: no control is offered that the service refuses, except note 27, and every service checks again.
+- **The pages against the services.** 228 pages with 349 controls compared with what the services allow: no control is offered that the service refuses, except note 27 and the arrows of the board beside a task of a folder that can't be written (rule 13 of the plan refuses those before anything is written), and every service checks again.
 - **Removing a copy.** The print the page sends is checked against the two files as they are when the service runs: a copy changed in between is not removed.
 - **Alerts in one tab.** About 6 400 sequences of attach, detach, unavailable, dismiss, later and restart: no title of a detached folder was found in the snapshot, and nothing an unavailable folder had was forgotten, apart from findings 9 to 11, 14 and 15.
 - **Taking a task out of a calendar.** 12 932 files (folded lines, other line ends, hostile texts, other applications' entries): only the entries of that task go, and the rest is kept byte for byte, apart from finding 12.
@@ -102,3 +102,27 @@ These are choices of the owner, not corrections the fix row can make alone.
 - gitleaks and trufflehog are not installed and were not run.
 - The manuals, the training and the presentation were not compared with the behaviour: that is row 7.
 - The reviewers' scripts are not in the repository. Each finding above says how to see it, and its fix begins with a test that shows it.
+
+## What was done about it (M9 row 6, second part, 28 December 2026)
+
+Each fix began with a test that failed. All are on the branch `fix/m9-audit`; the reports are the [SAST](security/sast-report-2026-12-28-m9-fixes.md) and the [DAST report](security/dast-report-2026-12-28-m9-fixes.md) of the fixes. **No high or medium finding is open.** The questions of "To decide" were not answered before the fixes: what was chosen is said below, and can be changed.
+
+| # | State | How |
+|---|---|---|
+| 1 | fixed | the choice typed is always among those of the form, under "can't be written now" when so; the words beside it say the same; the service refuses it. The same for a new list and for "Put back what I typed" |
+| 2 | fixed | the recommendation: each tab reads what the browser remembers again at each look, at each look at the alerts, and before anything is written (STO-0056) |
+| 3 | fixed | chosen: the whole value, in a box that scrolls, with the character where the two part |
+| 4 | fixed | said, and not removed |
+| 5, 6, 7 | fixed | the task's own folder is said, and a list of another folder stays the choice; a list that is not offered is ignored; the file that is not understood is named |
+| 8 | fixed | refused while the lists file of the base is not understood |
+| 9, 10, 11, 14, 15 | fixed | the reminder goes back to the worker's list; a notification of many names its folders; nothing counts as missing while a folder is away; a look waits for the choices; a title that could not be forgotten is said |
+| 12, 13 | fixed | a cut file that may have the task is said; one pass (4 MB in about 0.1 s) |
+| 16, 17 | fixed | the folder stays open; refused, with the tasks that link to it |
+| 18 | in part | chosen: by the ids of the tasks each folder holds, the same on every device. Two folders without lists that hold exactly the same tasks still go by the name, which is each device's own |
+| 19 | **open, to decide** | nothing was changed: a time limit short enough to help would also call unavailable a slow share, or one that fetches its files when they are read. The User Manual says what to do |
+| 20 | fixed | the marks that show nothing are taken out before names are compared |
+| 21 | fixed | the list is asked for twice, and not written over when it is not known |
+| 22 | in part | `NoModificationAllowedError` marks the folder too. What Chrome gives for a real share is **still to be tried by hand** |
+| 24, 27 | fixed | with 10; no button while the folder of the task shown is unavailable |
+| 28 | in part | a folder named "Data folder" becomes "Data folder (2)"; an old address with `?folder=` is as it was |
+| 23, 25, 26, 29 to 33 | noted | nothing was changed |

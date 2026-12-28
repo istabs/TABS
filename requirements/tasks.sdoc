@@ -558,7 +558,7 @@ STATEMENT: >>>
 When a task is moved to another folder, or the copy of a task in a folder is removed, the
 entries of that task shall be taken out of the calendar file kept in the folder it leaves,
 when that is one of the application, and nothing else in that file shall change. If that
-fails the task stays moved, and the system shall say that the calendar still has it.
+fails, or the file was cut short and may have the task, the task stays moved, and the system shall say that the calendar still has it.
 <<<
 
 [REQUIREMENT]
@@ -568,8 +568,9 @@ STATEMENT: >>>
 The alerts, the numbers and what the service worker is left shall be those of the data folder
 and of every restricted folder attached, together. Of a folder attached, no reminder from
 before it was attached shall be shown. While one is unavailable, nothing the device remembers
-of its alerts shall be forgotten, its notifications shall stay, and the service worker shall
+of its alerts shall be forgotten, its notifications shall stay, also one that names it with
+others, a reminder put off from one of them shall come again, and the service worker shall
 go on having its reminders, unless the person chooses anew whose reminders come. Once one is
-detached, its titles shall be taken at once from what is kept for the service worker, and its
-notifications closed.
+detached, its titles shall be taken at once from what is kept for the service worker, or the
+person told that they could not be, and its notifications closed.
 <<<

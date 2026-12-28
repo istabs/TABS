@@ -104,7 +104,7 @@ test('a notification: the title as text, the due date, its buttons, one tag for 
   const n = (k) => V.notices(Array.from({ length: k }, (_, i) => alert('t' + i, NOW)), 'f');
   assert.equal(new Set(n(3).map((x) => x[1].tag)).size, 3);
   assert.equal(n(4).length, 1);
-  assert.deepEqual([n(4)[0][0], n(4)[0][1].body, n(4)[0][1].data], ['4 reminders', 'T t0\nT t1\nT t2\n…', { folder: 'f', demo: false, hash: '#/alerts' }]);
+  assert.deepEqual([n(4)[0][0], n(4)[0][1].body, n(4)[0][1].data], ['4 reminders', 'T t0\nT t1\nT t2\n…', { folder: 'f', demo: false, hash: '#/alerts', folders: [''] }]);
 });
 
 // @relation(ALR-0004, scope=function)

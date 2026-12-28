@@ -363,13 +363,14 @@
   // What names a pair of copies as the person was shown them: both, whole. It is compared, never read back.
   function printOf(a, b) { return JSON.stringify([a, b]); }
 
-  // The copy of the task `id` in `folder`, for the page to show: {differs: [{field, shown, other}], print}. The fields
+  // The copy of the task `id` in `folder`, for the page to show: {differs: [{field, shown, other}], print, whole}; not
+  // `whole`: its file has something that is not understood, which no field shows. The fields
   // are those that differ, but for the list and the place on the board, which follow from the folder.
   // @relation(STO-0050, scope=function)
   function compare_copy(m, id, folder) {
     var self = m.task.get(id), copy = twinOf(m, id, folder);
     if (!self || !copy || !copy.data) return null;
-    return { differs: differing(self, copy.data).map(function (k) { return { field: k, shown: self[k], other: copy.data[k] }; }), print: printOf(self, copy.data) };
+    return { differs: differing(self, copy.data).map(function (k) { return { field: k, shown: self[k], other: copy.data[k] }; }), print: printOf(self, copy.data), whole: copy.whole };
   }
 
   // Removes the other copy of a task that is in two folders, in `folder`, when it says the same as the one shown. Of
@@ -382,6 +383,13 @@
     var m = repo.model, self = taskOf(repo, m, id);
     var copy = twinOf(m, self.id, folder);
     if (!copy) throw C.ServiceError("There is no other copy of '" + self.title + "' there any more.", { name: 'NotFound' });
+    if (!copy.whole) throw C.ServiceError('Not all of ' + copy.path + ' is understood, and what is not would be lost with it, so it was not removed. Compare the two by hand, or fix that file first.', { name: 'TaskError' });
+    // who reads the folder of the copy may not be able to open the one the task is in, as in moveTo
+    // @relation(LNK-0005, scope=line)
+    var own = M.folderOf(m, 'task', self.id), users = own ? m.refs.tasksOfLink.list('task:' + self.id).filter(function (x) { return M.folderOf(m, 'task', x) === folder; }).map(function (x) { return m.task.get(x); }) : [];
+    if (users.length) {
+      throw C.ServiceError("The copy of '" + self.title + "' in " + C.folderLabel(m, folder) + ' is linked from ' + C.count(users.length, 'task', 'tasks') + " there, so it can't be removed. Remove the link first.", { name: 'InUse', blockers: users });
+    }
     var other = differing(self, copy.data);
     if (other.length && agreed !== printOf(self, copy.data)) {
       throw C.ServiceError('The copy in ' + C.folderLabel(m, folder) + ", " + copy.path + ", is not the same as '" + self.title + "': it differs in " + other.join(', ') +

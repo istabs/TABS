@@ -77,7 +77,7 @@
   // What to show now, counted as shown in the same step: {show, next, record}. opts.can: something can be shown now
   // (else nothing is counted, and it is shown later); opts.all: every alert of the folder, to forget what is no longer
   // needed (absent in the worker, which does not know them, and while a restricted folder is unavailable: its alerts are
-  // not gone); opts.folders: the keys of the restricted folders attached.
+  // not gone); opts.away: one is unavailable; opts.folders: the keys of the restricted folders attached.
   // @relation(ALR-0004, scope=function)
   async function claim(store, folder, alerts, now, opts) {
     var out = {};
@@ -88,6 +88,7 @@
       out.next = c.next;
       if (opts.can && keys.length) r.state = P.shown(r.state, keys, now);
       if (opts.all) r.state = P.prune(r.state, opts.all, now, opts.folders);
+      else if (opts.away) r.state = P.unsure(r.state);
       return r;
     });
     return out;
@@ -124,14 +125,24 @@
     return { folder: folder, alerts: [a].concat(kept.alerts) };
   }
 
+  // The snapshot without what it has of the restricted folder `key`: for idb.update.
+  // @relation(SEC-0006, scope=function)
+  function withoutFolder(kept, key) {
+    if (!kept || !Array.isArray(kept.alerts)) return undefined;
+    var left = kept.alerts.filter(function (a) { return a && a.folder !== key; });
+    return left.length === kept.alerts.length ? undefined : Object.assign({}, kept, { alerts: left });
+  }
+
   // The notifications for the alerts `list`: [[title, options]]. One for each, or one for all when they are many. The
   // tag makes a second notification of the same alert take the place of the first.
   // @relation(ALR-0008, scope=function)
   function notices(list, folder, demo) {
     var icon = 'assets/icons/icon-192.png';
     if (list.length > MANY) {
+      // `folders`: those of its reminders, so that it closes with one of them and with no other
+      var folders = Array.from(new Set(list.map(function (a) { return a.folder || ''; })));
       return [[list.length + ' reminders', { body: list.slice(0, 3).map(titleOf).join('\n') + '\n…', tag: 'tabs:' + folder, renotify: true, icon: icon,
-        data: { folder: folder, demo: !!demo, hash: '#/alerts' } }]];
+        data: { folder: folder, demo: !!demo, hash: '#/alerts', folders: folders } }]];
     }
     return list.map(function (a) {
       return [titleOf(a), { body: P.dueText(a), tag: 'tabs:' + folder + ':' + a.key, renotify: true, icon: icon, timestamp: Date.parse(a.at),
@@ -141,6 +152,6 @@
   }
   function titleOf(a) { return a.title || '(no title)'; }
 
-  return { SNAPSHOT: SNAPSHOT, SYNC: SYNC, WHOSE: WHOSE, SNOOZE: SNOOZE, MANY: MANY, keyOf: keyOf, record: record, merge: merge, withAlert: withAlert, change: change, claim: claim, putOff: putOff,
+  return { SNAPSHOT: SNAPSHOT, SYNC: SYNC, WHOSE: WHOSE, SNOOZE: SNOOZE, MANY: MANY, keyOf: keyOf, record: record, merge: merge, withAlert: withAlert, withoutFolder: withoutFolder, change: change, claim: claim, putOff: putOff,
     snapshot: snapshot, notices: notices, titleOf: titleOf };
 });

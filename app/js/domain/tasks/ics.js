@@ -196,21 +196,24 @@
   }
 
   // A calendar of this application without the entries of a task, or null when it has none: what stays is as it was. A
-  // text of a task never starts a line (text, fold), so BEGIN and END are those of the entries.
+  // text of a task never starts a line (text, fold), so BEGIN and END are those of the entries. It throws for one cut
+  // short that has the task, or whose last entry may be of it: null would say that the task is not in it.
   // @relation(ALR-0014, scope=function)
   function without(s, id) {
     var out = [], entry = null, end = '', found = false, uids = ['UID:' + id + '@tabs', 'UID:' + id + '.next@tabs'];
+    var lines = function (e) { return e.join('').replace(/\r?\n[ \t]/g, '').split(/\r?\n/); }; // its folded lines, whole
+    var its = function (e) { return lines(e).some(function (l) { return uids.indexOf(l) >= 0; }); };
     (String(s).match(/[^\n]*\n|[^\n]+$/g) || []).forEach(function (line) {
       var bare = line.replace(/\r?\n$/, ''), begins = !entry && /^BEGIN:(VEVENT|VTODO)$/.exec(bare);
       if (begins) { entry = []; end = 'END:' + begins[1]; }
       if (!entry) { out.push(line); return; }
       entry.push(line);
       if (bare !== end) return;
-      var whole = entry.join('').replace(/\r?\n[ \t]/g, '').split(/\r?\n/); // its folded lines, whole
-      if (whole.some(function (l) { return uids.indexOf(l) >= 0; })) found = true; else out = out.concat(entry);
+      if (its(entry)) found = true; else entry.forEach(function (l) { out.push(l); });
       entry = null;
     });
-    return found && !entry ? out.join('') : null;
+    if (entry && (found || its(entry) || !lines(entry.slice(0, -1)).some(function (l) { return l.indexOf('UID:') === 0; }))) throw new Error('that file was cut short, and it is not known what it lacks.');
+    return found ? out.join('') : null;
   }
 
   // Do two calendars say the same? Each carries the moment it was made (DTSTAMP), which is no reason to write the file

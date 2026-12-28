@@ -87,11 +87,12 @@
 
     // folder: {repo, key, demo, person() (the id of "Who am I?" or null)}
     async function open(folder) {
-      cur = Object.assign({}, folder, { record: V.record(null, env.now()), waiting: [], coming: [], waited: new Set(), snapshot: null, badge: null });
+      cur = Object.assign({}, folder, { ready: false, record: V.record(null, env.now()), waiting: [], coming: [], waited: new Set(), snapshot: null, badge: null });
       var me = cur;
       me.store = folder.demo ? I.memory() : keeper(me);
       try { me.record = V.record(await me.store.get(V.keyOf(me.key)), env.now()); } catch (e) { /* in memory for now */ }
       if (cur !== me) return;
+      me.ready = true;
       await look();
       await register();
     }
@@ -125,8 +126,12 @@
     // Look for what came due and show it, then wait for the next. Called again while it runs, each call looks: what is
     // kept is read and written in one step, so nothing is shown twice. A look that fails is said in the console and
     // tried again in a minute: one that stopped here would lose every reminder after it without a word.
+    // First what another tab attached or detached (env.follow): a hidden tab looks too, and would put back for the worker
+    // the titles of a folder that is no longer attached.
+    // @relation(ALR-0015, scope=function)
     // @relation(ALR-0008, scope=function)
     async function look() {
+      if (env.follow) { try { await env.follow(); } catch (e) { root.console.error(e); } }
       try { await once(); } catch (e) {
         root.console.error(e);
         if (cur) wait(null);
@@ -134,9 +139,9 @@
     }
     async function once() {
       var me = cur;
-      if (!me) return;
+      if (!me || !me.ready) return; // the choices of this device are being read: open() looks then
       var p = planned(me), now = env.now(), how = way(), f = folders(me);
-      var out = await V.claim(me.store, me.key, p.mine, now, { can: !!how, all: f.away.length ? undefined : p.all, folders: f.all });
+      var out = await V.claim(me.store, me.key, p.mine, now, { can: !!how, all: f.away.length ? undefined : p.all, away: f.away.length > 0, folders: f.all });
       if (cur !== me) return; // what was counted as shown still waits under the bell
       me.record = out.record;
       if (planned(me) !== p) { // another tab changed the choices, or the tasks changed
@@ -194,13 +199,16 @@
     // @relation(ALR-0008, scope=function)
     async function tidy(me) {
       if (permission() === 'none') return;
-      var hidden = doc.visibilityState !== 'visible', away = folders(me).away, regroup = me.regroup;
+      var hidden = doc.visibilityState !== 'visible', all = folders(me).all, away = folders(me).away, regroup = me.regroup;
       me.regroup = false;
       try {
         (await reg.getNotifications()).forEach(function (n) {
           if (!n.data || n.data.folder !== me.key || n.data.test) return;
           if (n.data.alert && away.indexOf(n.data.alert.folder) >= 0) return; // whether it still waits is not known
-          if (regroup && !n.data.key) { n.close(); return; } // it may name tasks of a folder that was detached
+          var named = !n.data.key && Array.isArray(n.data.folders) ? n.data.folders.filter(Boolean) : null;
+          if (named && named.some(function (k) { return all.indexOf(k) < 0; })) { n.close(); return; } // it names tasks of a folder that was detached
+          if (named && named.some(function (k) { return away.indexOf(k) >= 0; })) return;
+          if (regroup && !n.data.key && !named) { n.close(); return; } // of an earlier version: it may
           if (hidden && (n.data.key ? !me.waited.has(n.data.key) : !me.waited.size)) return;
           if (n.data.key ? !me.waiting.some(function (x) { return x.alert.key === n.data.key; }) : !me.waiting.length) n.close();
         });
@@ -241,7 +249,16 @@
       if (!d || typeof d !== 'object') return;
       if (d.tabs === 'which' && ev.ports && ev.ports[0]) ev.ports[0].postMessage(!cur ? 'none' : cur.key === d.folder ? 'here' : 'other');
       else if (d.tabs === 'open' && typeof d.hash === 'string' && d.hash.indexOf('#/') === 0) env.open(d.hash);
-      else if (d.tabs === 'snooze' && typeof d.key === 'string') snooze(d.key, new Date(Date.parse(env.now()) + V.SNOOZE * MINUTE));
+      else if (d.tabs === 'snooze' && typeof d.key === 'string') putOff(d.key, d.alert, new Date(Date.parse(env.now()) + V.SNOOZE * MINUTE));
+    }
+    // From a notification: one of a folder that is away is given back to the worker, for this page can't plan it.
+    // @relation(ALR-0015, scope=function)
+    async function putOff(key, alert, until) {
+      var me = cur;
+      if (me && alert && typeof alert === 'object' && folders(me).away.indexOf(alert.folder) >= 0) {
+        try { await me.store.update(V.SNAPSHOT, function (kept) { return V.withAlert(kept, me.key, alert); }); } catch (e) { /* it waits under the bell once the folder is back */ }
+      }
+      await snooze(key, until);
     }
     if (worker && root.location && /^https?:$/.test(root.location.protocol)) {
       worker.addEventListener('message', told);
@@ -267,6 +284,13 @@
       // detached. What this device keeps about its alerts is under the same key.
       // @relation(STO-0053, scope=function)
       use: function (repo) { if (cur) { cur.repo = repo; cur.regroup = true; } },
+      // The restricted folder `key` is detached: its titles go from what is kept for the worker, now. False when the
+      // browser could not.
+      // @relation(SEC-0006, scope=function)
+      forget: async function (key) {
+        if (!cur || cur.demo || !I.here()) return true; // nothing is kept
+        try { await I.update(V.SNAPSHOT, function (kept) { return V.withoutFolder(kept, key); }); return true; } catch (e) { return false; }
+      },
       // {waiting, coming: [{alert, at}], whose, before, permission, periodic}
       view: function () {
         return { waiting: cur ? cur.waiting : [], coming: cur ? cur.coming : [], whose: cur ? cur.record.whose : 'mine', before: cur ? cur.record.before : undefined,

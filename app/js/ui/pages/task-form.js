@@ -114,38 +114,56 @@
 
   function errorsOf(errors, k) { return (errors[k] || []).map(function (e) { return html`<span class="field-error">${e}</span>`; }); }
 
-  // The folder a choice of the list keeps the task in.
-  function chosenFolder(m, value) {
+  // The folder a choice of the list keeps the task `t` (null: a new one) in: the list it already has does not move it,
+  // also when that is a list of another folder.
+  function chosenFolder(m, value, t) {
     var v = str(value);
-    return v.indexOf(NO_LIST) === 0 ? v.slice(NO_LIST.length) : TV.folderKey(m, 'list', v);
+    if (v.indexOf(NO_LIST) === 0) return v.slice(NO_LIST.length);
+    return t && t.list === v ? TV.folderKey(m, 'task', t.id) : TV.folderKey(m, 'list', v);
   }
-  function keptIn(m, value) { return 'Kept in ' + TV.folderWords(m, chosenFolder(m, value)) + '.'; }
+  // Can a task be written in the folder `key` now?
+  function writable(ctx, key) { return !key || (ctx.folders || []).some(function (f) { return f.key === key && f.state === 'open'; }); }
+  // Where the task will be kept, or that it can't be saved with this choice: a form drawn again after a refusal has what
+  // was typed, and the folder may be gone since. Another folder is never said, nor sent, in its place (SEC-0008).
+  // @relation(UI-0039, scope=function)
+  function keptIn(ctx, value, t) {
+    var m = ctx.model, v = str(value), key = chosenFolder(m, v, t);
+    if (v && v.indexOf(NO_LIST) !== 0 && !m.list.has(v) && !(t && t.list === v)) return 'That list can\'t be found now, so the task can\'t be saved in it.';
+    if (key && !m.labels.has(key)) return 'The restricted folder chosen is not open now, so the task can\'t be saved in it.';
+    return writable(ctx, key) ? 'Kept in ' + TV.folderWords(m, key) + '.' : 'To be kept in ' + TV.folderWords(m, key) + ', which can\'t be written now.';
+  }
 
   // The choices of the list. With restricted folders they are under the folder they keep the task in, and only the
-  // folders that can be written are offered (a task of one that can't is not edited at all).
+  // folders that can be written are offered (a task of one that can't is not edited at all). `value`: the one the form
+  // shows; it is always among them, or the browser would show, and send, the first one instead.
   // @relation(UI-0039, scope=function)
-  function listChoices(ctx, t) {
+  // @relation(SEC-0008, scope=function)
+  function listChoices(ctx, t, value) {
     var m = ctx.model, lists = m.lists.slice().sort(B.compare).filter(function (l) { return !l.archived || (t && t.list === l.id); });
-    if (!m.folders.length) return F.keepStored(lists.map(function (l) { return { value: l.id, label: l.name }; }), t && t.list);
-    var keys = [''].concat(m.folders.map(function (f) { return f.key; })).filter(function (key) {
-      return !key || (ctx.folders || []).some(function (f) { return f.key === key && f.state === 'open'; });
+    var out = [], v = str(value), mine = t ? TV.folderKey(m, 'task', t.id) : '';
+    var groupOf = function (key) { return key ? 'Restricted: ' + m.labels.get(key) : 'Data folder'; };
+    if (!m.folders.length) out = lists.map(function (l) { return { value: l.id, label: l.name }; });
+    else [''].concat(m.folders.map(function (f) { return f.key; })).filter(function (key) { return writable(ctx, key); }).forEach(function (key) {
+      out.push({ value: NO_LIST + key, label: 'No list', group: groupOf(key) });
+      lists.forEach(function (l) {
+        var its = TV.folderKey(m, 'list', l.id), stored = !!t && t.list === l.id; // a list of another folder that the task has already
+        if ((stored ? mine : its) === key) out.push({ value: l.id, label: l.name + (stored && its !== mine ? ' (of another folder)' : ''), group: groupOf(key) });
+      });
     });
-    var out = [];
-    keys.forEach(function (key) {
-      var group = key ? 'Restricted: ' + m.labels.get(key) : 'Data folder';
-      out.push({ value: NO_LIST + key, label: 'No list', group: group });
-      lists.forEach(function (l) { if (TV.folderKey(m, 'list', l.id) === key) out.push({ value: l.id, label: l.name, group: group }); });
-    });
-    return F.keepStored(out, t && t.list && !m.list.has(t.list) ? t.list : null);
+    out = F.keepStored(out, t && t.list && !m.list.has(t.list) ? t.list : null);
+    if (!v || out.some(function (o) { return str(o.value) === v; })) return out;
+    var key = chosenFolder(m, v, t), none = v.indexOf(NO_LIST) === 0;
+    return out.concat({ value: v, label: none ? 'No list' : m.list.has(v) ? m.list.get(v).name : v + ' (not found)',
+      group: none || key ? (m.labels.has(key) ? groupOf(key) + ' (can\'t be written now)' : 'A restricted folder that is not open') : '' });
   }
 
   function fieldsOf(ctx, t, value) {
-    var m = ctx.model, folders = m.folders.length > 0;
+    var m = ctx.model, folders = m.folders.length > 0 || str(value).indexOf(NO_LIST) === 0;
     var people = m.people.slice().sort(function (a, b) { return N.compare_lower_icu(a.ref, b.ref); }).map(function (p) { return { value: p.id, label: TV.personName(m, p.id) }; });
     return [
       { name: 'title', label: 'Title', max: 300, required: true },
-      { name: 'list', label: 'List', type: 'select', blank: 'No list', noBlank: folders, options: listChoices(ctx, t),
-        action: folders ? 'kept' : null, help: folders ? html`<span data-kept>${keptIn(m, value)}</span>` : '' },
+      { name: 'list', label: 'List', type: 'select', blank: 'No list', noBlank: folders, options: listChoices(ctx, t, value),
+        action: folders ? 'kept' : null, help: folders ? html`<span data-kept>${keptIn(ctx, value, t)}</span>` : '' },
       { name: 'status', label: 'Status', type: 'select', required: true, options: IO.STATUSES.map(function (s) { return { value: s, label: TV.STATUS[s] }; }) },
       { name: 'priority', label: 'Priority', type: 'select', required: true, options: IO.PRIORITIES.map(function (p) { return { value: p, label: TV.PRIORITY[p] }; }) },
       { name: 'assignee', label: 'Assignee', type: 'select', blank: 'Nobody', options: F.keepStored(people, t && t.assignee) },
@@ -161,7 +179,12 @@
   // The form of a task, new (t null) or changed.
   function formOf(ctx, t) {
     var m = ctx.model, stored = valuesOf(m, t, ctx.route.query);
+    // an address may ask for a list that is not offered (deleted, archived, of a folder that is away)
+    if (!t && stored.list && !listChoices(ctx, null, '').some(function (o) { return o.value === stored.list; })) stored.list = m.folders.length ? NO_LIST : '';
     var values = ctx.fill('task', stored), errors = ctx.errors('task');
+    // typed before the first folder was attached, or after the last one was detached: "No list" of the data folder is
+    // written in two ways
+    if (m.folders.length ? !values.list : values.list === NO_LIST) values = Object.assign({}, values, { list: m.folders.length ? NO_LIST + (t ? TV.folderKey(m, 'task', t.id) : '') : '' });
     var fields = fieldsOf(ctx, t, values.list);
     return html`<form method="post" class="stack" id="record-form" data-form="task">
   ${fields.map(function (f) { return F.field(f, has(values, f.name) ? values[f.name] : '', errors); })}
@@ -192,7 +215,7 @@
   // @relation(UI-0039, scope=function)
   function kept(ctx, el) {
     var at = el.closest('form').querySelector('[data-kept]');
-    if (at) at.textContent = keptIn(ctx.model, el.value);
+    if (at) at.textContent = keptIn(ctx, el.value, ctx.model.task.get(ctx.route.params.id) || null);
   }
 
   // Action "add-line": one more empty row under those of its kind.

@@ -11,7 +11,7 @@
  * Pure (tested in Node): remember(list, handle, same, newKey) -> {list, key}: the folder first, with the key and the
  * restricted folders it had when `same(a, b)` (handle.isSameEntry) finds it in the list, or a new key; at most MAX
  * folders. restrictedOf(entry): those that can be used. place(base, restricted, handle): what a folder chosen is.
- * Browser: load(), save(list), pick(), reopen(entry), pickRestricted(), change(key, fn), allow(entries) over IndexedDB
+ * Browser: load(), save(list), pick(), reopen(entry), pickRestricted(), change(key, fn), attached(key), allow(entries) over IndexedDB
  * (idb.js) and the File System Access API.
  */
 // @relation(STO-0003, scope=file)
@@ -74,8 +74,22 @@
   /* ---------- browser only ---------- */
 
   // The folders remembered, newest first ([] where IndexedDB can't be used: a private window, file:// in some browsers).
-  async function load() {
-    try { var list = await I.get(KEY); return Array.isArray(list) ? list : []; } catch (e) { return []; }
+  async function load() { return (await known()) || []; }
+  // The same, or null when it can't be read, asked twice: a list that is not known is never written over, or one reading
+  // that fails would make the browser forget every folder.
+  // @relation(STO-0056, scope=function)
+  async function known() {
+    for (var i = 0; i < 2; i++) {
+      try { var list = await I.get(KEY); return Array.isArray(list) ? list : []; } catch (e) { /* once more */ }
+    }
+    return null;
+  }
+  // The restricted folders attached to the base `key` as the browser has them now: another tab may have attached or
+  // detached one. Null when the base is not remembered. Throws when the browser does not answer.
+  // @relation(STO-0056, scope=function)
+  async function attached(key) {
+    var list = await I.get(KEY), e = Array.isArray(list) ? list.filter(function (x) { return x && x.key === key; })[0] : null;
+    return e ? restrictedOf(e) : null;
   }
   async function save(list) {
     try { await I.put(KEY, list); } catch (e) { /* not remembered: the chooser still works */ }
@@ -84,8 +98,8 @@
   // Choose a folder with the chooser (needs a click) and remember it: its entry.
   async function pick() {
     var handle = await root.showDirectoryPicker({ mode: 'readwrite', id: 'tabs-data' });
-    var r = await remember(await load(), handle, function (a, b) { return a.isSameEntry(b); }, newKey);
-    await save(r.list);
+    var list = await known(), r = await remember(list, handle, function (a, b) { return a.isSameEntry(b); }, newKey);
+    if (list) await save(r.list);
     return r.list[0];
   }
 
@@ -128,11 +142,11 @@
     if ((await entry.handle.requestPermission({ mode: 'readwrite' })) !== 'granted') {
       throw new Error('The browser was not allowed to use the folder "' + entry.name + '". Choose it again to give the permission.');
     }
-    var list = await load(), kept = list.filter(function (e) { return e && e.key === entry.key; })[0];
+    var list = await known(), kept = (list || []).filter(function (e) { return e && e.key === entry.key; })[0];
     if (kept) entry = Object.assign({}, entry, { restricted: restrictedOf(kept) }); // another tab may have attached one
-    await save([entry].concat(list.filter(function (e) { return e && e.key !== entry.key; })).slice(0, MAX));
+    if (list) await save([entry].concat(list.filter(function (e) { return e && e.key !== entry.key; })).slice(0, MAX));
     return entry;
   }
 
-  return { MAX: MAX, remember: remember, restrictedOf: restrictedOf, place: place, pickRestricted: pickRestricted, change: change, allow: allow, newKey: newKey, load: load, save: save, pick: pick, permission: permission, reopen: reopen };
+  return { MAX: MAX, remember: remember, restrictedOf: restrictedOf, place: place, pickRestricted: pickRestricted, change: change, attached: attached, allow: allow, newKey: newKey, load: load, save: save, pick: pick, permission: permission, reopen: reopen };
 });

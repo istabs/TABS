@@ -61,5 +61,8 @@
     };
   }
 
-  return { get: get, put: put, update: update, memory: memory };
+  // Does this browser keep anything here?
+  function here() { return !!root.indexedDB; }
+
+  return { here: here, get: get, put: put, update: update, memory: memory };
 });

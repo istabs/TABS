@@ -66,7 +66,8 @@
       folders: folders || [], labels: new Map(), folderOf: { task: new Map(), list: new Map() },
       // folder -> what its tasks/tasks.toml gives, as the file does: what a save of its lists must keep
       listsOf: new Map(),
-      // id -> [{folder, path, data}]: the copies left out of a task that is in more than one folder (STO-0050)
+      // id -> [{folder, path, data, whole}]: the copies left out of a task that is in more than one folder (STO-0050);
+      // `whole`: all that the file says is understood
       twins: new Map(),
       settings: emptySettings(), titles: [], people: [], defaults: { remind_at: REMIND_AT, remind_before: null }, lists: [], tasks: [],
       remind_at_given: null, // as the file gives it: a save of the lists must not write the 09:00 it does not
@@ -119,14 +120,17 @@
   // Which folder each task is of. One found in more than one, as a move that was not finished leaves it, is of a
   // restricted folder and not of the base, whether or not its file can be read now: to show the copy of the base while
   // the other is held by another program would let two versions grow apart. Of two restricted folders it is of the one
-  // that comes first by what the folders themselves hold (the lowest id of their lists; without lists, their names),
+  // that comes first by what the folders themselves hold (the lowest id of their lists; without lists, the ids of their
+  // tasks; only two that hold the same tasks go by their names, which are each device's own),
   // and not by the order they were attached in, which differs from one device to another: two people would each be
   // shown another copy, change it, and remove "the other" (Gate C). A file that holds nothing is no record (STO-0038),
   // so it is the task of nobody.
   // @relation(STO-0050, scope=function)
   function owners(m, files) {
-    var rank = new Map(), whole = new Set();
-    m.folders.forEach(function (f) { rank.set(f.key, '1' + String(f.label).toLowerCase()); });
+    var rank = new Map(), whole = new Set(), held = new Map();
+    // in the order of their ids, as build() sorts the files
+    files.forEach(function (f) { if (f.folder && f.kind === 'task') { if (!held.has(f.folder)) held.set(f.folder, []); held.get(f.folder).push(f.id); } });
+    m.folders.forEach(function (f) { rank.set(f.key, '1' + (held.get(f.key) || []).join(' ') + '\n' + String(f.label).toLowerCase()); });
     files.forEach(function (f) {
       if (!f.folder || f.kind !== 'lists' || !f.data || !f.data.lists.length) return;
       rank.set(f.folder, '0' + f.data.lists.map(function (l) { return l.id; }).sort()[0]);
@@ -144,7 +148,7 @@
   function leftOut(m, file, folder, path, shown) {
     var id = file.data.id;
     if (!m.twins.has(id)) m.twins.set(id, []);
-    m.twins.get(id).push({ folder: folder, path: path, data: file.data });
+    m.twins.get(id).push({ folder: folder, path: path, data: file.data, whole: !file.blocked });
     m.blocked.add(path); m.unread.add(path);
     m.problems.push({ level: 'error', file: path, where: '', message: 'is also in another folder, as ' + pathOf(m, 'task', id) + (shown
       ? ', which is the one shown: a move between folders may not have finished. Compare the two, then remove the one that is not needed'

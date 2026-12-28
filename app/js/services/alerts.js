@@ -34,7 +34,7 @@
     var m = repo.model;
     folder = folder === undefined || folder === null ? '' : folder;
     if (folder !== '' && !m.labels.has(folder)) throw C.ServiceError('That folder is not open, so its calendar was not saved.', { name: 'NotFound' });
-    var files = C.blockedFiles(m, ['task', 'lists'], undefined, folder).concat(C.blockedFiles(m, ['settings']));
+    var files = C.blockedFiles(m, ['task', 'lists'], undefined, folder).concat(C.blockedFiles(m, ['settings']), folder ? C.blockedFiles(m, ['lists'], undefined, '') : []); // the defaults are the base's
     C.waitFor(repo, m, files.filter(function (p) { return m.unread.has(p) && C.isRecord(m, p); }), "The calendar can't be saved",
       function (n) { return 'it would lack what ' + (n === 1 ? 'that file holds' : 'those files hold'); });
     return { written: await repo.saveCalendar(calendar(repo, actor, { kind: kind, whose: 'all', folder: folder }), I.same, folder) };

@@ -41,7 +41,7 @@ async function world(opts = {}) {
   w.repo = { model: model(opts.tasks || [], { people: opts.people || [] }) };
   w.set = (tasks) => { w.repo.model = model(tasks, { people: opts.people || [] }); };
   w.root = root;
-  w.a = A.create({ root, now: () => w.clock, say: (text, tag, links, choose, button) => w.said.push([text, tag, button]), open: (h) => w.opened.push(h), changed: (k) => w.changed.push(k), minute: () => { w.minutes++; } });
+  w.a = A.create({ root, now: () => w.clock, say: (text, tag, links, choose, button) => w.said.push([text, tag, button]), open: (h) => w.opened.push(h), changed: (k) => w.changed.push(k), minute: () => { w.minutes++; }, follow: async () => { if (w.follow) await w.follow(); } });
   w.folder = { repo: w.repo, key: 'f', demo: !!opts.demo, person: () => w.person };
   w.at = async (s) => { w.clock = later(s); };
   w.fire = async () => { const all = [...w.timers.values()]; w.timers.clear(); all.forEach(([fn]) => fn()); await tick(); };
@@ -422,4 +422,94 @@ test('a folder attached reminds from then on, and the number on the icon counts 
   assert.deepEqual([w.said, w.a.view().waiting, w.badges.at(-1)], [[], [], 2]);
   await w.at(120); await w.fire();
   assert.deepEqual(texts(w), ['Reminder: T r2']);
+});
+
+// ---- the M9 audit (documentation/M9 Audit.md), by number
+
+// @relation(SEC-0006, scope=function)
+test('audit 2: another tab detached the folder: known before the look, so its titles are not put back', async () => {
+  const w = await two([task('r1', 90), task('b', 100), task('c', 50)]);
+  w.follow = async () => { w.a.use({ model: model([task('b', 100), task('c', 50)]) }); };
+  w.db.data.get('alerts').alerts = w.db.data.get('alerts').alerts.filter((a) => a.task !== 'r1');
+  await w.at(50); await w.fire();
+  assert.deepEqual(w.kept(), ['b']);
+  w.follow = async () => { throw new Error('no'); }; await w.look();
+  assert.deepEqual(w.kept(), ['b'], 'a look goes on whatever happens');
+});
+
+// @relation(ALR-0015, scope=function)
+test('audit 9: a reminder of a folder that is away, put off from its notification, is kept for the worker', async () => {
+  const w = await two([task('r1', 5), task('b', 100)]);
+  w.focused = false; await w.at(5); await w.fire(); w.focused = true;
+  const n = w.notices.find((x) => x.data.key.startsWith('r1'));
+  await w.away(true); assert.deepEqual(w.kept(), ['b']);
+  await w.tell({ tabs: 'snooze', key: n.data.key, alert: n.data.alert });
+  assert.deepEqual(w.kept().sort(), ['b', 'r1']);
+  await w.at(20); await w.look(); assert.deepEqual(w.kept().sort(), ['b', 'r1']);
+  // one of no folder, or not of this shape, adds nothing
+  for (const alert of [undefined, null, 5, { key: 'z@1', task: 'z', folder: 'Q' }]) {
+    const kept = JSON.stringify(w.db.data.get('alerts')), writes = []; const set = w.db.data.set;
+    w.db.data.set = function (k, v) { if (k === 'alerts') writes.push(v.alerts.map((a) => a.task)); return set.call(this, k, v); };
+    await w.tell({ tabs: 'snooze', key: 'z@1', alert }); delete w.db.data.set;
+    assert.equal(JSON.stringify(w.db.data.get('alerts')), kept); assert.deepEqual(writes, []);
+  }
+});
+
+// @relation(ALR-0015, scope=function)
+test('audit 10, 24: a notification of many stays while a folder it names is away, and when another folder comes or goes', async () => {
+  const w = await two([task('r1', 5), task('r2', 5), task('r3', 5), task('r4', 5)]);
+  w.focused = false; await w.at(5); await w.fire(); w.focused = true;
+  assert.equal(w.notices.length, 1); assert.deepEqual(w.notices[0].data.folders, ['R']);
+  await w.away(true); assert.equal(w.notices.length, 1, 'away');
+  await w.away(false);
+  const folders = w.repo.folders;
+  w.repo.folders = () => folders().concat({ key: 'S', shown: true }); w.a.use(w.repo); await w.look();
+  assert.equal(w.notices.length, 1, 'another was attached');
+  await w.detach(); assert.equal(w.notices.length, 0);
+  // also while a reminder of the base waits
+  const x = await two([task('r1', 5), task('r2', 5), task('r3', 5), task('b', 5)]);
+  x.focused = false; await x.at(5); await x.fire(); x.focused = true;
+  assert.deepEqual(x.notices.map((n) => n.data.folders.slice().sort()), [['', 'R']]);
+  await x.look(); assert.equal(x.notices.length, 1);
+  await x.detach(); assert.equal(x.notices.length, 0);
+});
+
+// @relation(ALR-0004, scope=function)
+test('audit 11: a reminder missing for a moment before a folder went away is not forgotten when it comes back', async () => {
+  const all = [task('r1', 5), task('b', 5)], w = await two(all);
+  await w.at(5); await w.fire(); assert.equal(w.said.length, 2);
+  await w.a.dismiss(['b']);
+  const b = all.pop(); await w.away(false); // its file is missing for a moment
+  assert.ok(w.db.data.get('alerts:f').state.missing.b);
+  all.push(b); await w.away(true);
+  await w.at(31 * 86400); await w.look();
+  all.pop(); await w.away(false); // missing again for a moment, as the folder comes back
+  assert.ok(w.db.data.get('alerts:f').state.dismissed.b);
+  all.push(b); await w.away(false);
+  assert.equal(w.said.length, 2, 'not shown again');
+});
+
+// @relation(ALR-0015, scope=function)
+test('audit 14: a look while the choices are being read waits for them', async () => {
+  const first = await two([task('r1', 90), task('b', 100)]); await first.a.choose('all'); await tick();
+  assert.deepEqual(first.kept(), ['r1', 'b']);
+  const w = await two([task('r1', 90), task('b', 100)], { db: first.db, open: false });
+  await w.a.close();
+  w.repo.folders = () => [{ key: 'R', shown: false }]; w.set([task('b', 100)]);
+  const opening = w.a.open(w.folder), looks = w.a.look();
+  await opening; await looks; await tick();
+  assert.deepEqual(w.kept(), ['r1', 'b']);
+});
+
+// @relation(SEC-0006, scope=function)
+test('audit 15: forgetting a folder takes its titles at once, and says when the browser could not', async () => {
+  const w = await two([task('r1', 90), task('b', 100)]);
+  w.db.fail = 'write'; assert.equal(await w.a.forget('R'), false); assert.deepEqual(w.kept(), ['r1', 'b']);
+  w.db.fail = null; assert.equal(await w.a.forget('R'), true); assert.deepEqual(w.kept(), ['b']);
+  assert.equal(await w.a.forget('R'), true, 'nothing of it');
+  w.db.data.set('alerts', { folder: 'f', alerts: [null, 5, { folder: 'R' }] }); assert.equal(await w.a.forget('R'), true);
+  w.db.data.delete('alerts'); assert.equal(await w.a.forget('R'), true);
+  w.db.fail = 'write'; w.db.data.set('alerts', { folder: 'f', alerts: [{ folder: 'R' }] });
+  globalThis.indexedDB = undefined; assert.equal(await w.a.forget('R'), true, 'a browser that keeps nothing');
+  const d = await world({ demo: true }); d.db.fail = 'open'; assert.equal(await d.a.forget('R'), true, 'the demonstration');
 });
