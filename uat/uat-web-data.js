@@ -234,7 +234,10 @@ window.UAT_DATA = {
           expected: "Each file has only the tasks of its own folder." },
         { id: "WEB-ALR-014", title: "A task that moves leaves the calendar",
           steps: ["Save the calendar of the data folder, with a task that has a due date", "Move that task to a list of the restricted folder", "Open tasks/calendar.ics of the data folder in a text editor"],
-          expected: "The task is no longer in it; the others are as they were." }
+          expected: "The task is no longer in it; the others are as they were." },
+        { id: "WEB-ALR-015", title: "A task whose file is called constructor",
+          steps: ["In a copy of the example folder, add by hand tasks/items/constructor.toml, a task with a reminder two minutes ahead", "Dismiss its reminder when it comes, then complete the task", "Dismiss or put off a reminder of another task and reload the page"],
+          expected: "What was dismissed or put off after the task was completed is still so after the reload." }
       ]
     },
     {
