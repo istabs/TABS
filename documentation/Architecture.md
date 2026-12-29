@@ -50,6 +50,7 @@ A static page: HTML, CSS and classic scripts in the namespace `TABS`, no build s
 | `toml-io.js` (M7) | a file with git's merge marks is reported and blocked; a line of a text that looks like one is written with its first character escaped (SYN-0002) |
 | `ui/pages/settings.js`, `serve.js`, `pages.yml` (M10) | the licence and the source in Settings; the licence is served and published as `LICENSE.txt`. ContractMgr2 has no such notice to copy |
 | `main.js` (M7) | the folder is read again each minute, standing aside while the person is busy; an action waits for a reading under way; a failed reading is said once. Since M10 also while the page is hidden, which ContractMgr2's `main.js` does not do: there the reminders need it. A hidden page reads even with the keyboard left in a box, and only the drawing waits; what changed is kept (`tell`) and said when the page is seen (`seenAgain`) |
+| `ui/detail-panel.js` (M11) | `wire` takes a `guard`, asked before the panel is closed, shows another item or is given up for pages: the box of a journal in it may hold something typed |
 | `domain/days.js` (M6) | `plain`, a day as people read it ("Fri 8 Jan 2027"), from `task-views.js`: the worker needs it too |
 | `ui/folders.js` (M6) | its IndexedDB code is now `idb.js`, shared with the alerts |
 | `main.js`, `ui/folders.js`, `ui/who.js`, `ui/errors.js`, `storage.js`, `tools/gen-example.js` (M9) | restricted folders: attach, detach, reopen and their states; `canEdit`; the question of a move; `demoStorage` takes a name; the example has a restricted folder |
@@ -104,19 +105,22 @@ Pure: they are given the model, the moment and the person, and change neither th
 
 A moment is always compared as UTC text to the second; a day is always that of the organisation's time zone.
 
-### The journal of a task (M11, TSK-0016 to TSK-0020)
+### The journal of a task (M11, TSK-0016 to TSK-0022)
 
 A file of its own, `tasks/journal/<id>.toml`, as the owner decided, and not a list inside the task's file as ContractMgr2's journals of contracts are: the task's file keeps its format, so other versions go on writing it, and two people who change one task in two git clones merge the task cleanly.
 
 - **What changed is compared, not told.** A change given to `repo.save` may carry `note(before, after)`; `before` is the task as the folder had it at the moment of writing, `after` as it was written, so after "Overwrite" the journal says what was really replaced. `changesOf` compares the two versions, and a test fails when a field of the task is neither noted nor in `SILENT`.
 - **The task first, then its journal**, under the same lock and in the same turn of the queue. The journal is read then, the lines are added, and it is written: read and written in one go, it is never in conflict, so it is not in `repo.files` and has no "seen".
-- **It never makes a save fail.** What can't be written waits in `repo.unnoted` and is tried again with each save and each refresh; only what the journal does not have yet is added then, as a write may fail after it was done, and only while the file of the task is there, so that a task deleted elsewhere gets no journal again (Gate D). A restricted folder is read into a copy that may end late, so there the workspace has the lines written in its own turn, and carries them from one reading to the next. The page is to say it (row 3). The alternative, the journal first, could note what was never saved.
+- **It never makes a save fail.** What can't be written waits in `repo.unnoted` and is tried again with each save and each refresh; only what the journal does not have yet is added then, as a write may fail after it was done, and only while the file of the task is there, so that a task deleted elsewhere gets no journal again (Gate D). A restricted folder is read into a copy that may end late, so there the workspace has the lines written in its own turn, and carries them from one reading to the next. The shell says it above every page for as long as it waits (`paintUnnoted`). The alternative, the journal first, could note what was never saved.
 - **Known by name, not read** (`roleOf` gives `journal`): `repo.journals` holds the ids, `model.js` warns of those without their task, `repo.journal(id)` reads one.
 - **No action says what it did.** `services/tasks.js` gives every task it saves its `note` (`services/journal.js`, `noteOf`). The entries people write go through `repo.changeJournal`, which first sees that the task is still there.
 - **It goes where its task goes** (TSK-0020). `ws.move`, and `ws.save` that removes a copy, are told what becomes of the journal, 'with' or 'without', and do it in the same turn of the queue: both journals are read before anything is written, the task moves, the journal is written and read back, and the old one is removed if it is still what was read. The workspace holds the rule whatever the service says: out of a restricted folder nothing said is a refusal when there is a journal that holds something (a file with nothing in it is not asked about, and goes: Gate D), and 'without' leaves only the line `folder`, without its values. A failure after the task moved is the RepoError `journal`, which the service tells as `JournalLeft`, after it has seen to the calendar.
 - **What [Gate D](Gate%20D%20Review.md) added.** A journal says nothing of its folder: a write of one that the browser refuses does not make the folder "read only" (`_toldOfJournal`), a `tasks/journal` that can't be listed is a problem and not a failed reading (`_scan`), and `ws.journal` refuses at once a folder that can't be read, so that nothing waits for it. A task whose write failed is read back: found as it was to be written, it is noted; one that can't be read then waits in `repo.unsure` and is looked at once (`_settle`), by the next reading, which asks the folder itself since a reading may keep a file as it was read before, or by the next save of that task, which would else note the same change again. Lines that wait for a task of the base follow it into the restricted folder another tab moved it to (`ws._noteAgain`; the base is read "quiet" for that, and they are dropped if that folder can't be read just then), and those of a task that left a restricted folder are dropped, as whether its journal went along was another person's answer. While `people.toml` can't be read, a line names who the page said acts.
 - **A copy in a restricted folder asks too**, which the plan did not have: joining its journal to the task of another restricted folder shows it to others, as a move does.
 - From ContractMgr2: the name of the author kept beside the id (`author_name`), changes apart from entries, and the order of its `rows`. Its entries are formatted text with pictures and todos; these are plain text, as the notes of a task.
+
+- **On the page** (`ui/pages/journal.js`, TSK-0021, TSK-0022). The section is drawn with the task and filled when the journal was read. The last five readings are kept in that file, the one place of a page that holds a state: a view drawn again shows at once what it showed, and a deletion gives the service the entry as the person saw it, by the number of the reading it was drawn from. An answer that comes after that of a later question is dropped. The page of an entry (`tasks:journal`) keeps the entry its form was drawn from, and starts from the newer one only after the person was told of it.
+- **What is typed in the box is not a form of the record**: it says so with `data-apart`. The view is drawn again around it, and the folder goes on being read, where a form of a record that was changed keeps the page as it is (`apart` in `main.js`).
 
 ### What a person does (`app/js/services/`, M3)
 
@@ -198,7 +202,7 @@ A page is an object in `TABS.pages`, under the name of its route in `ui/router.j
 | `render(ctx)` | the markup, made with `html` of `ui/html.js`, which escapes every value |
 | `actions` | name → `async (ctx, element, event)`, for `data-action="name"`: a click on a button or link, a change of a box or select. `data-confirm="question"` asks first |
 | `forms` | name → `async (ctx, values, form)`, for `<form data-form="name">` |
-| `mount(view, ctx)` | only for a page that wires its own markup; returns what undoes it |
+| `mount(view, ctx)` | for a page that wires its own markup, or reads what the model does not have; also in the side panel. Returns what undoes it, or `{undo, read}`: `read` is called after a reading of the folder that did not draw the view again |
 
 What `ctx` gives:
 
@@ -211,7 +215,7 @@ What `ctx` gives:
 | `seen(kind, id)` | the text of the file the form is drawn from. Ask for it in `render`, and give it to the save with the same words; asked for only when the form is sent, it throws |
 | `shown(kind, id)` | the text of the file the view was drawn from. An action of a row gives it to the service as the last argument (`complete_task`, `reopen_task`, `check_item`, `move_task`, `move_to_day`, the deletes) |
 | `fill(name, stored)`, `errors(name)` | the values and messages a form shows: the record's, or what was typed when it was refused |
-| `run(fn, {form, values, fields})` | calls `fn(repo)` and shows any refusal. A task that would go to another folder is asked about first, then `fn(repo, to)` is called: give `to` to the service as `move`. Gives the result, or `false` when it was refused |
+| `run(fn, {form, values, fields, keep})` | calls `fn(repo)` and shows any refusal. A task that would go to another folder is asked about first, then `fn(repo, to)` is called: give `to` to the service as `move`. Gives the result, or `false` when it was refused |
 | `done(text, hash, tag, {label, run})` | the confirmation, the view to go to (none: this one, drawn again) and what it may offer, such as Undo; `run(ctx)` receives a new `ctx` |
 | `href`, `withQuery`, `back`, `backTo` | addresses |
 | `alerts` | the alerts of the shell (`app/js/alerts.js`): `view()`, `dismiss`, `snooze`, `choose`, `ask`, `test`, `download`. Only the page of alerts uses it |
@@ -233,11 +237,13 @@ forms: { task: async function (ctx, values) {
 - **`values` in `run` are those of the form as sent**, not what the page made of them: they are what the form shows again.
 - **Several forms on a page** (Settings): give each its own `data-form`, and its name to `run`, so that the shell knows which one is done and keeps what is typed in the others.
 - **A filter** is `<form data-form="table-filter">`: the shell puts its fields in the address.
+- **`keep: true` in `run`** keeps what was typed after any refusal, also one after which the view is drawn again: for a long text.
+- **A box beside the record** (an entry of its journal) has `data-apart` on its form: something to lose, but no reason to leave the view as it was.
 - **Quick add** has `data-keep` on its form: it is not something to lose, and it survives the view being drawn again. Empty it with `form.reset()` once the task is added.
 - **Give an `id` to what may have the focus** when the view is drawn again (the button that completes a task), so that the keyboard stays there.
 - **Today** must list what the menubar counts: overdue or due today, `taskStatus.concerns(…, 'mine')` (UI-0031).
 
-The pages: `task-lists.js` (Today, Upcoming, Overdue, Done, Tasks), `task-form.js` (a task, new, edit), `task-views.js` (what they share: dates, rows, quick add, filters, the tick and Undo), `board.js`, `calendar.js`, `lists.js` (with tags), `people.js` (with titles) and `settings.js`. The form of a task has flat values (`check_text_<id>`, `rem_n_<id>`, …; a new row is `n_<number>`), so that a refused form keeps what was typed. What was not changed is given back to the service as it is stored (STO-0040).
+The pages: `task-lists.js` (Today, Upcoming, Overdue, Done, Tasks), `task-form.js` (a task, new, edit), `journal.js` (the journal of a task, and the page of an entry), `task-views.js` (what they share: dates, rows, quick add, filters, the tick and Undo), `board.js`, `calendar.js`, `lists.js` (with tags), `people.js` (with titles) and `settings.js`. The form of a task has flat values (`check_text_<id>`, `rem_n_<id>`, …; a new row is `n_<number>`), so that a refused form keeps what was typed. What was not changed is given back to the service as it is stored (STO-0040).
 
 ## From the folder to the page
 

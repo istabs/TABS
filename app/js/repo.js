@@ -532,7 +532,8 @@
   // @relation(TSK-0018, scope=function)
   Repo.prototype._note = async function (written) {
     var self = this;
-    this.unnoted.forEach(function (x, id) { if (!x.lines.length) self.unnoted.delete(id); }); // see below: said since
+    // a reason without lines was said since; a reading of the folder (nothing written) leaves it for the page to say
+    if (written.length) this.unnoted.forEach(function (x, id) { if (!x.lines.length) self.unnoted.delete(id); });
     written.forEach(function (x) {
       if (!x.note) return;
       var had = self.unnoted.get(x.id), waiting = had ? had.lines : [], lines = [], why = '';

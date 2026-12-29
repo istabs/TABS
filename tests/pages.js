@@ -20,7 +20,7 @@ async function pages(table, files, tasks) {
       const m = w.repo.model, actor = W.actor(m, opts.person === undefined ? '1' : opts.person);
       return {
         repo: w.repo, model: m, route, actor, can: W.permissions(actor, !!opts.readOnly), canEdit: (r) => W.canEdit(m, actor, !!opts.readOnly, opts.folders || (w.repo.folders ? w.repo.folders() : []), r), readOnly: !!opts.readOnly, demo: false,
-        folderName: opts.folderName || 'data', folderKey: 'f', folders: opts.folders || [], canAttach: !!opts.canAttach, version: '0.0.0', panel: !!opts.panel, redraw: false,
+        folderName: opts.folderName || 'data', folderKey: 'f', folders: opts.folders || [], canAttach: !!opts.canAttach, version: '0.0.0', panel: !!opts.panel, redraw: !!view.redraw,
         now: Date.parse(NOW), today: () => '2027-01-05', form: typed,
         fill: (name, stored) => !typed || typed.name !== name ? stored : typed.values,
         errors: (name) => typed && typed.name === name ? typed.errors : {},
@@ -36,12 +36,13 @@ async function pages(table, files, tasks) {
           try { const r = await fn(w.repo); return r === undefined ? true : r; } catch (e) {
             const d = E.describe(e, w.repo.model);
             if (e.name === 'FormError') typed = { name: o.form, values: o.values, errors: d.errors };
+            else if (o.keep && o.form) typed = { name: o.form, values: o.values, errors: {} };
             view.said.push(d.text); view.refused = e;
             return false;
           }
         },
         done: (text, to, tag, button) => { if (text) view.said.push(text); if (to) view.went.push(to); view.button = button; view.tag = tag; view.over = new Map(w.repo.files); /* the shell draws again */ },
-        say: (t) => view.said.push(t), go: (h) => view.went.push(h), render: () => {}
+        say: (t) => view.said.push(t), go: (h) => view.went.push(h), render: () => { view.redrawn = (view.redrawn || 0) + 1; }
       };
     };
     view.page = table[route.name];

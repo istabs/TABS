@@ -52,7 +52,7 @@ Each started with a test that failed (`tests/gate-d.test.js`).
 
 | Row | To do |
 |---|---|
-| 3 (the page) | `ws.journal` is refused (`unavailable`) for a folder that can't be read: the section says so and does not wait. After each action and each reading, say what is in `repo.unnoted`: lines that wait with their reason, and an entry without lines, which is the reason why a change could not be told and is gone with the next save. Say that lines that wait are lost when the page is closed. Show who corrected an entry when it is not its author, and escape `edited_by_name` as `by_name`. A line or an entry with `by` and no `by_name` shows the person's reference of now |
+| 3 (the page) | `ws.journal` is refused (`unavailable`) for a folder that can't be read: the section says so and does not wait. After each action and each reading, say what is in `repo.unnoted`: lines that wait with their reason, and an entry without lines, which is the reason why a change could not be told and is gone with the next save (it was gone with the next reading; mended with row 3). Say that lines that wait are lost when the page is closed. Show who corrected an entry when it is not its author, and escape `edited_by_name` as `by_name`. A line or an entry with `by` and no `by_name` shows the person's reference of now |
 | 4 (manual, UAT) | The limits above: what is not noted, lines that wait, three equal changes in a second, a journal left behind by a move, a journal is no proof. UAT by hand: a journal held by another program in a shared folder, and two computers |
 
 ## Decided by the owner after the gate

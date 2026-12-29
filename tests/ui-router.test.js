@@ -7,9 +7,9 @@ const R = require('../app/js/ui/router.js');
 
 test('every route is found by its own address, and names a milestone', () => {
   for (const r of R.ROUTES) {
-    const hash = R.href(r.name, { id: 'n1' });
+    const hash = R.href(r.name, { id: 'n1', entry: 'e1' });
     assert.equal(R.parse(hash).name, r.name, hash);
-    assert.match(r.milestone, /^M\d$/);
+    assert.match(r.milestone, /^M\d+$/);
   }
 });
 
@@ -18,10 +18,11 @@ test('an empty address is Today; a trailing slash is accepted; "new" is not an i
   assert.equal(R.parse('#/tasks/').name, 'tasks:list');
   assert.equal(R.parse('#/tasks/new').name, 'tasks:create');
   assert.deepEqual(R.parse('#/tasks/n1/edit').params, { id: 'n1' });
+  assert.deepEqual(R.parse('#/tasks/n1/journal/e1').params, { id: 'n1', entry: 'e1' });
 });
 
 test('an unknown path, a bad id and a malformed escape are not found', () => {
-  for (const hash of ['#/nothing', '#tasks', '#/tasks/A1', '#/tasks/-a', '#/tasks/' + 'a'.repeat(41), '#/tasks/%E0%A4%A', '#/tasks/n1/other'])
+  for (const hash of ['#/nothing', '#tasks', '#/tasks/A1', '#/tasks/-a', '#/tasks/' + 'a'.repeat(41), '#/tasks/%E0%A4%A', '#/tasks/n1/other', '#/tasks/n1/journal', '#/tasks/n1/journal/E1', '#/tasks/n1/journal/e1/x'])
     assert.equal(R.parse(hash).name, 'notfound', hash);
 });
 

@@ -47,7 +47,7 @@
   // `visit` counts the views reached by navigation: an action that ends after the person left its view knows it.
   var shell = {
     repo: null, storage: null, folder: null, demo: false, readOnly: false, who: null, route: null, page: null, visit: 0, day: null,
-    reading: null, drawn: null, formState: null, refused: null, submitted: null, busy: false, idle: null, dirty: false, chosen: false, panel: null, remembered: null, title: 'TABS', waiting: 0, alertsShown: '', foldersShown: '', stale: false, apart: false, following: null
+    reading: null, drawn: null, formState: null, refused: null, submitted: null, busy: false, idle: null, dirty: false, chosen: false, panel: null, remembered: null, title: 'TABS', waiting: 0, alertsShown: '', foldersShown: '', unnotedShown: '[]', stale: false, apart: false, following: null
   };
   TABS.shell = shell; // for the console and the tests in a browser
 
@@ -134,6 +134,7 @@
   // @relation(STO-0034, scope=function)
   function paintBar() {
     paintFolders();
+    paintUnnoted();
     var open = !!shell.repo, nav = $('main-nav'), tenant = $('tenant'), who = $('who'), problems = $('problems-link');
     nav.hidden = tenant.hidden = who.hidden = $('bell').hidden = !open;
     problems.hidden = true;
@@ -203,6 +204,22 @@ Chrome or Edge.</p>`);
 <button type="button" data-action="retry-folder" data-key="${f.key}" aria-label="Try the folder ${f.label} again">Try again</button>${f.emptied
         ? html` <button type="button" data-action="empty-folder" data-key="${f.key}" aria-label="Go on with the folder ${f.label} empty">It is empty</button>` : ''}</p>`;
     })}`);
+  }
+
+  // What could not be written in the journal of a task that was saved (TSK-0018) is said above every page for as long as it
+  // waits: it is only in the memory of this page. Drawn only when what it says changed.
+  // @relation(TSK-0018, scope=function)
+  function paintUnnoted() {
+    var list = shell.repo ? Array.from(shell.repo.unnoted) : [], m = shell.repo ? shell.repo.model : null;
+    var now = list.map(function (x) { var t = m.task.get(x[0]); return { id: x[0], title: t ? t.title : x[0], n: x[1].lines.length, why: x[1].why }; });
+    var key = JSON.stringify(now), wait = now.filter(function (x) { return x.n; }), rest = now.length - 10;
+    if (key === shell.unnotedShown) return;
+    shell.unnotedShown = key;
+    H.put($('journal-states'), now.length ? html`<div class="banner read-only" role="status">${now.slice(0, 10).map(function (x) {
+      var name = html`<a href="${R.href('tasks:detail', { id: x.id })}">${x.title}</a>`;
+      return x.n ? html`<p>“${name}” is saved, but ${x.n === 1 ? 'one line of its journal' : x.n + ' lines of its journal'} could not be written${x.why ? ': ' + x.why.replace(/\.$/, '') : ''}.</p>`
+        : html`<p>“${name}” is saved, but what changed could not be noted in its journal: ${x.why.replace(/\.$/, '')}.</p>`;
+    })}${rest > 0 ? html`<p>And ${rest} more.</p>` : ''}${wait.length ? html`<p>This is tried again with each save and each minute. Closing this page before then loses it.</p>` : ''}</div>` : html``);
   }
 
   // Which restricted folders have files, kept for the next time: one that then has none was lost, and is not a new one.
@@ -467,16 +484,22 @@ Chrome or Edge.</p>`);
   }
 
   // A page that wires its own markup (drag and drop) has `mount(view, ctx)`: called once its markup is in the document,
-  // it returns what undoes it, called before the view is drawn again or left.
-  var unmountPage = null;
-  function unmount() {
-    var fn = unmountPage;
-    unmountPage = null;
+  // it returns what undoes it, called before the view is drawn again or left; or {undo, read}, `read` being called after a
+  // reading of the folder that did not draw the view again: for what a page shows and the model does not have. The side
+  // panel has its own.
+  // @relation(TSK-0021, scope=function)
+  var mounted = { view: null, panel: null };
+  function unmountOne(where) {
+    var x = mounted[where], fn = x && (typeof x === 'function' ? x : x.undo);
+    mounted[where] = null;
     if (fn) { try { fn(); } catch (e) { console.error(e); } }
   }
+  function unmount() { unmountOne('panel'); unmountOne('view'); }
+  function readAgain() { ['view', 'panel'].forEach(function (k) { if (mounted[k] && mounted[k].read) mounted[k].read(); }); }
 
   function draw(target, route, inPanel, redraw) {
     var page = pageOf(route), ctx = context(route, inPanel, redraw), body, form = ctx.form;
+    if (inPanel) unmountOne('panel');
     if (!inPanel) { shell.drawn = shell.repo.model; shell.stale = false; shell.refused = null; }
     if (form) shell.refused = form; // its fields are drawn as typed: only `changed` says that they were
     // a form shown again is still the one drawn from the older text
@@ -496,8 +519,8 @@ Chrome or Edge.</p>`);
     }
     ctx.drawing = false;
     H.put(target, inPanel ? html`${DP.bar('#' + route.url)}${body}` : body);
-    if (!inPanel && page.mount) {
-      try { unmountPage = page.mount(target, ctx) || null; } catch (e) { console.error(e); H.put(target, html`<h1>This page could not be drawn</h1><p class="msg error">${e && e.message ? e.message : String(e)}</p>`); }
+    if (page.mount) {
+      try { mounted[inPanel ? 'panel' : 'view'] = page.mount(target, ctx) || null; } catch (e) { console.error(e); H.put(target, html`<h1>This page could not be drawn</h1><p class="msg error">${e && e.message ? e.message : String(e)}</p>`); }
     }
     // errors of a refused form that none of its fields shows
     if (form && !form.shown) {
@@ -541,7 +564,10 @@ Chrome or Edge.</p>`);
     unmount();
     markNav(route);
     shell.page = draw(view, route, false, !isNew);
-    shell.panel = DP.wire(view, function (panel, hash) { draw(panel, R.parse(hash), true); }, before);
+    shell.panel = DP.wire(view, function (panel, hash) { draw(panel, R.parse(hash), true); }, before, function (next) {
+      if (!shell.dirty) { next(); return; } // at once: a click that loses nothing waits for nothing
+      mayLose('leaving the panel').then(function (yes) { if (yes) next(); });
+    });
     // what was typed and refused is still not saved
     shell.dirty = !!(typedAt(route.url) || (before && typedAt(before.url)));
     arrived(route, isNew);
@@ -567,6 +593,18 @@ Chrome or Edge.</p>`);
     });
   }
 
+  // Is what is typed only in a box beside the record (`data-apart`: an entry of a journal)? It holds no version of the
+  // record, so the view is drawn again around it, which keeps what is typed (`again`).
+  // @relation(TSK-0022, scope=function)
+  function apart() {
+    var form = shell.refused, some = false;
+    var others = Array.prototype.some.call(view.querySelectorAll('form[data-form]:not([data-form="table-filter"]):not([data-keep])'), function (f) {
+      if (f.hasAttribute('data-apart')) { some = true; return false; }
+      return Object.keys(F.changes(f, form && form.name === f.getAttribute('data-form') ? form.changed : [])).length > 0;
+    });
+    return some && !others;
+  }
+
   function go(hash) {
     if (hash === null || hash === undefined) { rerender(); return; }
     if (location.hash === hash || (hash === '#/' && !location.hash)) rerender(); else location.hash = hash;
@@ -583,7 +621,7 @@ Chrome or Edge.</p>`);
     if (moved(at)) { if (!shell.dirty) rerender(); return; }
     if (!hash) {
       // an action beside a form being typed in (Undo in a message): the form stays as it is
-      if (shell.dirty && !(at && at.form)) return;
+      if (shell.dirty && !(at && at.form) && !apart()) return;
       if (!at || !shell.formState || shell.formState.name === at.form) shell.formState = null;
       again(at && at.form);
       return;
@@ -615,7 +653,10 @@ Chrome or Edge.</p>`);
   // Returns the service's result (true when it gives none), or false when it was refused.
   // @relation(STO-0006, scope=function)
   // @relation(UI-0003, scope=function)
-  function run(fn, opts, at) { return exclusively(async function () { await follow(true); return attempt(fn, shell.repo, opts || {}, at); }); }
+  function run(fn, opts, at) { return exclusively(async function () {
+    await follow(true);
+    try { return await attempt(fn, shell.repo, opts || {}, at); } finally { paintUnnoted(); }
+  }); }
 
   // One thing at a time, after a reading under way.
   async function exclusively(fn) {
@@ -686,7 +727,7 @@ Chrome or Edge.</p>`);
       return false;
     }
     say(d.text, 'error', d.links, d.gone);
-    if (d.keep && opts.form && !moved(at)) typed({});
+    if ((d.keep || opts.keep) && opts.form && !moved(at)) typed({}); // opts.keep: a text too long to be typed again
     // read again, or written in part: show it as it is
     if (d.reload) { paintBar(); if (!moved(at) || !shell.dirty) again(opts.form); } else asSaved(opts);
     return false;
@@ -700,7 +741,7 @@ Chrome or Edge.</p>`);
 
   // An action refused from a box or a choice of the page (not a form of a record) leaves it as the person set it: it
   // is drawn again, so that the page shows what is saved.
-  function asSaved(opts) { if (!opts.form && !shell.dirty) rerender(); }
+  function asSaved(opts) { if (!opts.form && (!shell.dirty || apart())) again(); }
 
   // "Reload" after a conflict: the folder as it is now, and what the person had changed one click away.
   // @relation(UI-0032, scope=function)
@@ -732,7 +773,7 @@ Chrome or Edge.</p>`);
     if (shell.following) { await shell.following; return await refreshNow(); }
     paintCounts(); // a due time, or midnight, may have passed
     // a form being typed in keeps the page as it is: its save finds a change made elsewhere and asks
-    if (shell.dirty) { ALERTS.look(); return; }
+    if (shell.dirty && !apart()) { ALERTS.look(); return; }
     var repo = shell.repo, before = repo.model, done;
     shell.reading = new Promise(function (resolve) { done = resolve; });
     try {
@@ -742,15 +783,19 @@ Chrome or Edge.</p>`);
       if (shell.repo !== repo) return; // another folder was opened meanwhile
       if (out && out.folders) shell.stale = true; // a restricted folder went away or came back
       paintFolders();
+      paintUnnoted(); // what waited may have been written now
       if (refreshError) { refreshError.remove(); refreshError = null; }
       var changed = repo.model !== before;
-      if (!changed && !shell.stale && repo.model === shell.drawn) { if (shell.day !== today() && !shell.dirty && !handling()) rerender(); return; }
+      if (!changed && !shell.stale && repo.model === shell.drawn) {
+        if (shell.day !== today() && !shell.dirty && !handling()) rerender(); else readAgain();
+        return;
+      }
       paintBar();
       // drawing the view ends a drag and closes a choice: it is drawn at a later look
       if (handling()) return;
       var states = shell.stale;
-      if (shell.dirty) tell('Files of the data folder changed outside the application. The page shows them once this form is saved or left.');
-      else { rerender(); tell(states ? 'A restricted folder went away or came back; the page shows what can be read now.' : 'The data folder changed outside the application; the page shows it now.'); }
+      if (shell.dirty && !apart()) tell('Files of the data folder changed outside the application. The page shows them once this form is saved or left.');
+      else { again(); tell(states ? 'A restricted folder went away or came back; the page shows what can be read now.' : 'The data folder changed outside the application; the page shows it now.'); }
     } catch (e) {
       if (shell.repo !== repo) return;
       // @relation(STO-0037, scope=line)
