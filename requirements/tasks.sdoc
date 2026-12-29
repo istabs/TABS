@@ -47,6 +47,7 @@ A change to one field of a task shall change only the lines of that field in the
 file, and the file shall hold no value that every save rewrites (such as the moment of the
 last change), so that changes two people make to different fields of one task, each in a
 copy of the folder, can be merged line by line.
+What happened to the task shall be kept in a file of its own (TSK-0016).
 <<<
 
 [REQUIREMENT]
@@ -242,7 +243,8 @@ STATEMENT: >>>
 TABS shall keep everything it adds to a data folder under tasks/, declare settings.toml
 and people.toml exactly as ContractMgr2 does, and neither read, change nor report
 ContractMgr2's other files, so that each application opens the same folder without a
-problem.
+problem. A version of either that does not know the journals of the tasks shall go on reading
+and writing the tasks, and may report the folder that holds the journals.
 <<<
 
 [REQUIREMENT]
@@ -592,4 +594,42 @@ STATEMENT: >>>
 The page of a task shall show each of its links as the link resolver names it: a link to the
 record where it can be opened, its text where it cannot, and text marked as missing where the
 resolver knows that the record does not exist.
+<<<
+
+[REQUIREMENT]
+UID: TSK-0016
+TITLE: The journal of a task
+STATEMENT: >>>
+A task may have a journal: what people wrote about it, each entry with its text, author and
+moment and when it was last corrected, and what was changed in it, each change with its
+moment, its author, what changed and the values before and after. It shall be one file for
+each task (tasks/journal/), beside the task's own, which shall hold nothing of it. The
+journals shall not be read when the folder is read. A journal shall be written as the folder
+holds it at that moment with what is new in it, so that what others added is kept and no
+question is asked; one that is not understood shall not be written. The system shall warn of
+a journal whose task is not in the folder, or is in another one.
+<<<
+
+[REQUIREMENT]
+UID: TSK-0017
+TITLE: What the journal notes of a change
+STATEMENT: >>>
+What a save changed in a task shall be told by comparing the task as the folder had it with
+the task as saved, whatever action made it: a line for each field changed, with its values
+in words before and after (of tags, links and reminders, what was removed and what was
+added); a line for each item of the checklist added, removed, changed, ticked or cleared; of
+the notes, only that they changed. A repeating task that is completed and goes on to its next
+date shall give one line, and one more when that is undone, and none for what moved with the
+date. The place of a task on the board, the order of its checklist and the creation of a task
+shall give none. A text longer than 300 characters shall be cut.
+<<<
+
+[REQUIREMENT]
+UID: TSK-0018
+TITLE: A journal that cannot be written
+STATEMENT: >>>
+When a task was saved and its journal can't be written, the task shall stay saved. The lines
+not written shall be kept while the application is open, with the reason, and written with
+the next save or reading of the folder that allows it, before any newer line of that task.
+Those of a task that is no longer in the folder shall be dropped.
 <<<

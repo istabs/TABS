@@ -49,6 +49,10 @@
   var UNITS = ['days', 'weeks', 'months', 'years'];
   var WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
   var MOST = Number.MAX_SAFE_INTEGER;
+  // What a line of a journal says was changed: the fields of a task, and what is more than one field (JOURNAL)
+  // @relation(TSK-0017, scope=line)
+  var NOTED = ['title', 'list', 'status', 'priority', 'start', 'due', 'due_time', 'repeat', 'assignee', 'tags', 'links', 'archived', 'notes',
+    'checklist', 'ticked', 'unticked', 'reminders', 'completed', 'undone', 'folder'];
   var LINK = /^[a-z]{1,20}:[a-z0-9][a-z0-9-]{0,39}$/; // kind:id (LNK-0001)
 
   /* ---------------------------------- schemas ---------------------------------- */
@@ -119,6 +123,18 @@
         // @relation(REC-0002, scope=line)
         { name: 'completions', sort: byMoment, fields: [f('at', 'datetime', { required: true }), f('by', 'id'), f('due', 'date')] }
       ]
+    },
+    // What happened to a task, in a file of its own, so that the task's file keeps to what the task is: what people
+    // wrote, and the changes, which the application notes. Not read with the folder (roleOf).
+    // @relation(TSK-0016, scope=line)
+    journal: {
+      path: 'tasks/journal/<id>.toml',
+      arrays: [
+        { name: 'entries', sort: byTime, fields: [id, f('at', 'datetime', { required: true }), f('by', 'id'), str('by_name', { max: 200 }),
+          str('text', { required: true, max: 5000, nonblank: true }), f('edited_at', 'datetime')] },
+        { name: 'changes', sort: byAt, fields: [f('at', 'datetime', { required: true }), f('by', 'id'), str('by_name', { max: 200 }),
+          f('field', 'enum', { required: true, values: NOTED }), str('from', { max: 300 }), str('to', { max: 300 })] }
+      ]
     }
   };
 
@@ -136,6 +152,9 @@
     for (var i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
     return 0;
   }
+  // the changes of one second stay in the order they were noted: sort() is stable
+  function byAt(a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; }
+  function byTime(a, b) { return byAt(a, b) || U.compareIds(a.id, b.id); }
   function byIdField(a, b) { return U.compareIds(a.id, b.id); }
 
   /* ---------------------------------- reading ---------------------------------- */
@@ -302,6 +321,8 @@
     }
   }
 
+  function one(name) { return name.replace(/ies$/, 'y').replace(/s$/, ''); } // the name of a list, of one of it
+
   function readDoc(raw, schema, report) {
     var data = {}, top = schema.top || [], reserved = new Set(['schema']);
     (schema.maps || []).forEach(function (m) { reserved.add(m.name); });
@@ -339,7 +360,7 @@
         var value = readFields(item, a.fields, report, name);
         if (!value) return; // reported: missing or unreadable required field
         if (hasId) {
-          if (seen.has(value.id)) { report('error', name, 'has the same id as another ' + a.name.replace(/s$/, '') + ' of this file'); return; }
+          if (seen.has(value.id)) { report('error', name, 'has the same id as another ' + one(a.name) + ' of this file'); return; }
           seen.add(value.id);
         }
         out.push(value);
@@ -389,8 +410,8 @@
     return null;
   }
 
-  var TASK_FILE = /^tasks\/items\/([^/]+)\.toml$/;
-  var FOLDERS = ['tasks', 'tasks/items']; // the folders the application reads, besides the top
+  var TASK_FILE = /^tasks\/(items|journal)\/([^/]+)\.toml$/;
+  var FOLDERS = ['tasks', 'tasks/items', 'tasks/journal']; // the folders the application reads, besides the top
   var CALENDAR = 'tasks/calendar.ics'; // the calendar the application writes when asked and never reads
   // Chrome and Edge write a file aside, as "<name>.crswap" in the same folder, and swap it in when it is complete: seen
   // by another tab or another person of a shared folder while a save is under way, it is no problem to report (Gate A)
@@ -405,10 +426,11 @@
   function kindOf(path) {
     for (var kind in SCHEMAS) if (SCHEMAS[kind].path === path && ONLY.indexOf(path) >= 0) return { kind: kind, id: null };
     var m = TASK_FILE.exec(path);
-    return m ? { kind: 'task', id: m[1] } : null;
+    return m ? { kind: m[1] === 'items' ? 'task' : 'journal', id: m[2] } : null;
   }
 
-  // Should the loader read `path`, and how? 'toml' (read and parsed), 'report' (its size only: what is wrong with it
+  // Should the loader read `path`, and how? 'toml' (read and parsed), 'journal' (known by its name, and read only when
+  // its task is shown or changed: repo.journal), 'report' (its size only: what is wrong with it
   // depends on its path alone, see pathFile) or 'ignore' (not listed, no problem).
   // @relation(STO-0028, scope=function)
   // @relation(STO-0029, scope=function)
@@ -417,8 +439,8 @@
     var name = path.split('/').pop();
     if (!name || name.charAt(0) === '.' || path === CALENDAR || SWAP.test(name)) return 'ignore';
     var what = kindOf(path);
-    if (what) return what.id === null || U.isId(what.id) ? 'toml' : 'report';
-    if (/^tasks\/(items\/)?[^/]+$/.test(path)) return 'report';
+    if (what) return what.id !== null && !U.isId(what.id) ? 'report' : what.kind === 'journal' ? 'journal' : 'toml';
+    if (/^tasks\/((items|journal)\/)?[^/]+$/.test(path)) return 'report';
     return path.indexOf('/') < 0 && copyOf(path) ? 'report' : 'ignore';
   }
 
@@ -443,7 +465,7 @@
     var what = kindOf(path), original = what ? null : copyOf(path), message;
     if (what && what.id !== null && !U.isId(what.id)) {
       // e.g. "12 (conflicted copy).toml" left by a synchronisation client
-      message = 'has a name that is not an id: compare it with the task it copies, then remove or rename it';
+      message = 'has a name that is not an id: compare it with the ' + what.kind + ' it copies, then remove or rename it';
     } else if (original && path.toLowerCase() === original) {
       // the same name on a disk that ignores capitals: the application would write over it (Gate B)
       message = 'is ' + original + ' written with other capitals, so it is not read: rename it to ' + original.split('/').pop();
@@ -675,7 +697,7 @@
       list.forEach(function (item, i) {
         var where = a.name + '[' + (item.id ? 'id ' + item.id : '#' + (i + 1)) + ']';
         onlyFields(item, a.fields, where);
-        if (hasId && seen.has(item.id)) throw new Error(where + ' has the same id as another ' + a.name.replace(/s$/, '') + ' of this file');
+        if (hasId && seen.has(item.id)) throw new Error(where + ' has the same id as another ' + one(a.name) + ' of this file');
         seen.add(item.id);
         blocks.push(['[[' + a.name + ']]'].concat(lines(a.fields, item, where)).join('\n'));
       });
@@ -694,7 +716,7 @@
 
   return {
     SCHEMAS: SCHEMAS, DEFAULT_TIME_ZONE: DEFAULT_TIME_ZONE, ROLES: ROLES, STATUSES: STATUSES, PRIORITIES: PRIORITIES, COLOURS: COLOURS,
-    UNITS: UNITS, WEEKDAYS: WEEKDAYS, LINK: LINK, FOLDERS: FOLDERS, CALENDAR: CALENDAR, MAX_FILE: MAX_FILE, impossibleDate: impossibleDate,
+    UNITS: UNITS, WEEKDAYS: WEEKDAYS, NOTED: NOTED, LINK: LINK, FOLDERS: FOLDERS, CALENDAR: CALENDAR, MAX_FILE: MAX_FILE, impossibleDate: impossibleDate,
     parseFile: parseFile, roleOf: roleOf, serialize: serialize, pathOf: pathOf, kindOf: kindOf, emptyOf: emptyOf, pathFile: pathFile,
     unreadableFile: unreadableFile, notTextFile: notTextFile, problemList: problemList, overLimit: overLimit
   };

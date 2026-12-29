@@ -146,12 +146,13 @@
 
   // The joint model, built again only when something of it changed: a save compares the model it was made from (STO-0006).
   Workspace.prototype._join = function () {
-    var was = this.parts, parts = [this.base.model], lists = new Set(), files = [], problems = [], shown = [];
+    var was = this.parts, parts = [this.base.model], lists = new Set(), files = [], problems = [], shown = [], journals = [];
     var add = function (key, repo) {
       repo.files.forEach(function (x) {
         files.push(key ? Object.assign({}, x.parsed, { folder: key }) : x.parsed);
         if (x.parsed.kind === 'lists' && x.parsed.data) x.parsed.data.lists.forEach(function (l) { lists.add(l.id); });
       });
+      repo.journals.forEach(function (id) { journals.push({ folder: key, id: id }); });
       problems.push([key, repo.folderProblems]);
     };
     add('', this.base);
@@ -163,7 +164,7 @@
       add(f.key, f.repo);
     });
     if (was && was.length === parts.length && was.every(function (x, i) { return x === parts[i]; })) return this.model;
-    var m = M.build(files, shown);
+    var m = M.build(files, shown, journals);
     problems.forEach(function (x) {
       x[1].forEach(function (p) { m.problems.push(x[0] ? Object.assign({}, p, { file: M.place(m, x[0], p.file) }) : p); });
     });

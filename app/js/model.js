@@ -60,8 +60,8 @@
 
   // The model of the files read by toml-io.parseFile (any order). Files that could not be read are skipped; their
   // problems are kept. `folders`: the restricted folders, [{key, label}], in the order they come after the base; a file
-  // of one has its key in `folder`.
-  function build(files, folders) {
+  // of one has its key in `folder`. `journals`: the journals the folders hold, [{folder, id}], known by their names only.
+  function build(files, folders, journals) {
     var m = {
       folders: folders || [], labels: new Map(), folderOf: { task: new Map(), list: new Map() },
       // folder -> what its tasks/tasks.toml gives, as the file does: what a save of its lists must keep
@@ -113,6 +113,7 @@
     deriveTags(m, warn);
     checkLookups(m, warn);
     m.tasks.forEach(function (t) { checkTask(m, t, pathOf(m, 'task', t.id), warn); });
+    (journals || []).forEach(function (j) { checkJournal(m, j.folder || '', j.id, warn); });
     found.close();
     return m;
   }
@@ -297,6 +298,17 @@
     // @relation(STO-0029, scope=line)
     var copy = COPY.exec(t.id);
     if (copy && m.task.has(copy[1]) && folderOf(m, 'task', copy[1]) === folderOf(m, 'task', t.id)) warn(file, '', 'looks like a copy of ' + pathOf(m, 'task', copy[1]) + ', such as a synchronisation client leaves: compare the two, then remove the one that is not needed');
+  }
+
+  // A journal is of the task of its name, in the same folder. One left behind by a move that did not finish, or by a
+  // version that does not know journals, says things of a task that the folder no longer has, to whoever reads it. That
+  // of a task that is in both folders waits for the two copies (STO-0050).
+  // @relation(TSK-0016, scope=function)
+  function checkJournal(m, folder, id, warn) {
+    var file = place(m, folder, IO.pathOf('journal', id)), of = m.folderOf.task.get(id);
+    if (of === folder || (m.twins.get(id) || []).some(function (x) { return x.folder === folder; })) return;
+    if (of === undefined) warn(file, '', 'is the journal of a task that is not here: the task may have been deleted, or its file not be synchronised yet. Remove it if the task is gone');
+    else warn(file, '', 'is the journal of a task that is in ' + (of ? 'the restricted folder ' + m.labels.get(of) : 'the base folder') + ', so who can open this folder can read what happened to it: remove it, or put it beside its task');
   }
 
   return { build: build, place: place, folderOf: folderOf, pathOf: pathOf, fileOf: fileOf, emptySettings: emptySettings, LINK_KINDS: LINK_KINDS, REMIND_AT: REMIND_AT };

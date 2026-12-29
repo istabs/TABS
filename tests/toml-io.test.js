@@ -235,11 +235,11 @@ test('the rule of each field is a warning and the value is kept: maximum length 
   for (const [kind, schema] of Object.entries(io.SCHEMAS)) {
     const groups = [{ fields: schema.top || [], array: null }].concat((schema.arrays || []).map((a) => ({ fields: a.fields, array: a.name })));
     for (const { fields, array } of groups) {
-      const sample = { id: '"1"', str: '"x"', datetime: '2026-01-01T00:00:00Z' };
+      const sample = { id: '"1"', str: '"x"', datetime: '2026-01-01T00:00:00Z', enum: '"title"' };
       const read = (name, value) => parse(schema.path.replace('<id>', '9'), 'schema = 1\n' + (array && kind === 'task' ? 'title = "x"\n' : '') + (array ? '[[' + array + ']]\n' : '') +
         fields.filter((f) => f.required && f.name !== name).map((f) => f.name + ' = ' + sample[f.type] + '\n').join('') + name + ' = ' + value + '\n');
       for (const f of fields.filter((x) => x.max || x.nonblank)) {
-        const list = f.type === 'strs', value = (s) => (list ? '["' + s + '"]' : '"' + s + '"'), at = (array ? array + '[id 1].' : '') + f.name + (list ? '[1]' : '');
+        const list = f.type === 'strs', value = (s) => (list ? '["' + s + '"]' : '"' + s + '"'), at = (array ? array + (fields[0].name === 'id' ? '[id 1].' : '[#1].') : '') + f.name + (list ? '[1]' : '');
         assert.deepEqual(read(f.name, value('é'.repeat(f.max))).problems, [], kind + ' ' + at + ' at the maximum');
         const over = read(f.name, value('😀'.repeat(f.max + 1)));
         assert.deepEqual(warnings(over), [at + ' is longer than ' + f.max + ' characters']);
@@ -249,7 +249,7 @@ test('the rule of each field is a warning and the value is kept: maximum length 
       }
     }
   }
-  assert.equal(checked, 11, 'every field with a rule');
+  assert.equal(checked, 16, 'every field with a rule');
 });
 
 // @relation(LNK-0001, scope=function)

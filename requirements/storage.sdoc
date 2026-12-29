@@ -182,6 +182,8 @@ and shall write nothing if any check fails. If a write fails after another succe
 system shall say which files were saved and which was not, and shall show what was saved.
 A file the failed write created and left empty shall be removed again (STO-0038).
 A file whose text was written is saved, even when its time can't be read right after it.
+The journal of a task is the exception: it is written after its task, and what keeps it from
+being written shall not keep the task from being saved (TSK-0018).
 <<<
 
 [REQUIREMENT]
@@ -273,7 +275,8 @@ beside the tasks), and a task file whose name is not an id, shall be reported fr
 name and size without its content being read or kept in memory. Changing such a file
 elsewhere shall not count as a change of the records. The calendar the application writes,
 tasks/calendar.ics, shall not be reported, nor the temporary file a browser keeps beside a
-file while it writes it (its name followed by .crswap).
+file while it writes it (its name followed by .crswap). The journal of a task shall be known
+from its name, and read only when its task is shown or changed (TSK-0016).
 <<<
 
 [REQUIREMENT]

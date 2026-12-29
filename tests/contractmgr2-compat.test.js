@@ -42,14 +42,20 @@ test('TABS opens the example of ContractMgr2 with no problem, and reads only the
 
 test('ContractMgr2 opens a folder that also has the tasks of TABS with no problem', opts, async () => {
   const cmRepo = require(path.join(CM, 'app/js/repo.js')), cmStorage = require(path.join(CM, 'app/js/storage.js'));
-  const m = await new cmRepo.Repo(new cmStorage.MemoryStorage(Object.assign({}, texts(), { 'tasks/calendar.ics': 'x' }))).load();
-  assert.deepEqual(m.problems.filter((p) => /tasks/.test(p.file) || p.level === 'error'), []);
+  const storage = new cmStorage.MemoryStorage(Object.assign({}, texts(), { 'tasks/calendar.ics': 'x' })), repo = new cmRepo.Repo(storage), m = await repo.load();
+  const found = m.problems.filter((p) => /tasks/.test(p.file) || p.level === 'error');
+  // until it knows the journals (TSK-0016) it says that it leaves their folder out, once, and goes on writing the tasks
+  if (found.length) assert.deepEqual(found.map((p) => [p.file, /is a folder: the application reads no folder inside tasks\//.test(p.message)]), [['tasks/journal', true]]);
+  const task = m.task.get('1'), journal = storage.files['tasks/journal/1.toml'].text;
+  await repo.save([{ kind: 'task', id: '1', data: Object.assign({}, task, { title: 'Changed there' }) }]);
+  assert.match(storage.files['tasks/items/1.toml'].text, /^title = "Changed there"$/m);
+  assert.ok(storage.files['tasks/journal/1.toml'].text.startsWith(journal.trimEnd()), 'what the journal said stays');
 });
 
 // What "Plugging into ContractMgr2" says is to be carried over: when it changes, so does that page.
 const MISSING = {
   'util.js': [], 'domain/days.js': [], 'domain/names.js': [], 'ui/html.js': [], 'ui/forms.js': [], 'ui/router.js': [],
-  'ui/table.js': [], 'ui/detail-panel.js': [], 'ui/errors.js': [], 'ui/who.js': [], 'toml-io.js': [], 'model.js': [],
+  'ui/table.js': [], 'ui/detail-panel.js': [], 'ui/errors.js': [], 'ui/who.js': [], 'toml-io.js': ['NOTED'], 'model.js': [],
   'services/common.js': ['MESSAGES', 'uniqueName', 'count', 'given', 'lookup', 'seenOf', 'unchanged', 'blank', 'int', 'oneOf', 'personLabel', 'actorId', 'isRecord', 'needFolders', 'folderLabel']
 };
 
@@ -63,6 +69,7 @@ test('the helpers the task code borrows: ContractMgr2 has them all but those the
   const taskCommon = require(path.join(CM, 'app/js/services/task-common.js'));
   assert.deepEqual(MISSING['services/common.js'].filter((k) => !(k in taskCommon)), []);
   assert.ok(guide.includes('`services/task-common.js`'), 'the guide names the file');
+  assert.ok(MISSING['toml-io.js'].every((k) => guide.includes('`' + k + '`')), 'and what toml-io.js brings');
 });
 
 test('the example of ContractMgr2 with tasks added: each application opens it with no error, TABS with no problem', opts, async () => {
