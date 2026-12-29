@@ -603,13 +603,15 @@ UID: TSK-0016
 TITLE: The journal of a task
 STATEMENT: >>>
 A task may have a journal: what people wrote about it, each entry with its text, author and
-moment and when and by whom it was last corrected, and what was changed in it, each change with its
-moment, its author, what changed and the values before and after. It shall be one file for
+moment and when and by whom it was last corrected, and what was changed in it, each change
+with its moment, its author, what changed and the values before and after. It shall be one file for
 each task (tasks/journal/), beside the task's own, which shall hold nothing of it. The
 journals shall not be read when the folder is read. A journal shall be written as the folder
 holds it at that moment with what is new in it, so that what others added is kept and no
 question is asked; one that is not understood shall not be written. The system shall warn of
-a journal whose task is not in the folder, or is in another one.
+a journal whose task is not in the folder, or is in another one. A folder of journals that
+can't be listed shall be a problem of the data folder, which is read and written without it.
+The journal of a task of a restricted folder that can't be read shall be refused at once.
 <<<
 
 [REQUIREMENT]
@@ -623,7 +625,10 @@ added); a line for each item of the checklist added, removed, changed, ticked or
 the notes, only that they changed. A repeating task that is completed and goes on to its next
 date shall give one line, and one more when that is undone, and none for what moved with the
 date. The place of a task on the board, the order of its checklist and the creation of a task
-shall give none. A text longer than 300 characters shall be cut.
+shall give none. A text longer than 300 characters shall be cut. A task whose write failed
+shall be noted, once, when the folder is found to hold it as it was to be written: then, at
+the next reading of the folder, or at the next save of that task. While the file of the
+people can't be read, a line shall name the person the page said acts, without the reference.
 <<<
 
 [REQUIREMENT]
@@ -633,7 +638,11 @@ STATEMENT: >>>
 When a task was saved and its journal can't be written, the task shall stay saved. The lines
 not written shall be kept while the application is open, with the reason, and written with
 the next save or reading of the folder that allows it, before any newer line of that task.
-Those of a task that is no longer in the folder shall be dropped.
+Those of a task whose file is not in the folder shall not be written, and shall be dropped
+when a reading of the folder finds the task gone; those of a task of the base that is found
+in a restricted folder shall follow it there. A journal that can't be written or removed
+shall not change the state of its folder. The reason why a change could not be told shall be
+kept until the next save.
 <<<
 
 [REQUIREMENT]
@@ -664,5 +673,6 @@ each entry and change once. That a task came from another folder shall be noted 
 naming a folder. The old journal shall be removed only after the task is in its new folder and
 the new journal was read back, and only while it is what was read. One that can't be read
 shall hold the task back, with nothing written; one that could not follow after the task moved
-shall be said, with the file that is left.
+shall be said, with the file that is left. A journal with no entry and no change shall not be
+asked about and shall not hold the task back: its file is removed once the task has moved.
 <<<

@@ -77,8 +77,8 @@
   // {due: the date it was completed for, moved: by how many days its dates moved}, or null when it is not that.
   function completion(from, to, timeZone) {
     if (!to.repeat || from.status === 'done' || to.status === 'done' || to.completions.length <= from.completions.length) return null;
-    var key = function (c) { return JSON.stringify([c.at, c.by || null, c.due || null]); }, had = from.completions.map(key);
-    var made = to.completions.filter(function (c) { return had.indexOf(key(c)) < 0; }).pop() || to.completions[to.completions.length - 1];
+    var key = function (c) { return JSON.stringify([c.at, c.by || null, c.due || null]); }, had = new Set(from.completions.map(key)); // a set: a file may hold very many
+    var made = to.completions.filter(function (c) { return !had.has(key(c)); }).pop() || to.completions[to.completions.length - 1];
     return { due: made.due || null, moved: to.due ? D.between(made.due || D.parts(made.at, timeZone).date, to.due) : 0 };
   }
 

@@ -15,7 +15,8 @@
  *   repo.changeJournal(id, fn)  write it as fn(what it holds now) returns it; a journal with nothing left is removed
  *   repo.removeJournal(id)    removes the journal of a task that was deleted, whatever it holds
  *   repo.unnoted              Map id -> {lines, why, tried: how many of them were tried before}: what could not be written in the journal of a task that was saved;
- *                             tried again with every save and refresh (TSK-0018)
+ *                             tried again with every save and refresh (TSK-0018). With no lines: the reason why a
+ *                             change could not be told, kept until the next save
  *
  * A change of save() may have `note`: a function that is given the task as the folder had it when it was written (null
  * for a new one) and returns the lines for its journal. The journal is written after the task, as the folder has it at
@@ -112,6 +113,7 @@
     this.folderProblems = [];
     this.journals = new Set(); // the ids of the tasks that have a journal: their files are known by name, and not read
     this.unnoted = new Map();
+    this.unsure = new Map(); // id -> what was to be written of a task whose write failed and that could not be read back: see _write
     this.model = M.build([]);
     this.queue = Promise.resolve();
   }
@@ -166,7 +168,17 @@
           if (IO.FOLDERS.indexOf(p) >= 0) problems.push({ level: 'error', file: p, where: '', message: 'is a file, not a folder: the ' + (p === 'tasks/journal' ? 'journals' : 'tasks') + ' can\'t be kept here until it is moved away' });
           else if (IO.roleOf(p) === 'journal') journals.add(IO.kindOf(p).id);
           else if (IO.roleOf(p) !== 'ignore') paths.push(p);
-        } else if (IO.FOLDERS.indexOf(p) >= 0) await walk(p, await s.list(p));
+        } else if (IO.FOLDERS.indexOf(p) >= 0) {
+          var inside;
+          try { inside = await s.list(p); } catch (x) {
+            // the journals are known by their names alone, and no task waits for them: the folder is read without (Gate D)
+            // @relation(TSK-0016, scope=line)
+            if (p !== 'tasks/journal' || (x && x.code === 'gone')) throw x;
+            problems.push({ level: 'error', file: p, where: '', message: 'could not be listed (' + reasonOf(x) + '): the journals are not read or written until it can be' });
+            continue;
+          }
+          await walk(p, inside);
+        }
         else if (IO.kindOf(p) && (IO.kindOf(p).id === null)) problems.push({ level: 'error', file: p, where: '', message: 'is a folder, not a file' });
         // "Tasks" for "tasks": a file system that ignores case would write into it what this reading never lists
         else if (IO.FOLDERS.indexOf(p.toLowerCase()) >= 0) problems.push({ level: 'error', file: p, where: '', message: 'is the folder ' + p.toLowerCase() + ' written with other capitals, so what it holds is not read: rename it to ' + p.toLowerCase() });
@@ -402,6 +414,7 @@
         throw RepoError('write', plan[i].path + ' could not be read to check it before saving, so nothing was saved: ' + reasonOf(e), { paths: [], failed: plan[i].path, cause: e });
       }
       if (!now && !known) created = true;
+      this._settle(plan[i].id, now ? now.text : null);
       var knownText = known ? known.text : null, nowText = now ? now.text : null;
       if (plan[i].note) plan[i].was = !now || now.text === null ? null : known && nowText === knownText ? known.parsed.data : IO.parseFile(plan[i].path, now.text).data;
       if ((now && now.text === null) || nowText !== knownText) {
@@ -474,7 +487,12 @@
         written.push(x.path);
       }
     } catch (e) {
-      await this._note(plan.slice(0, written.length));
+      // a write may fail after it was done: a task found as it was to be written did change, and that is noted. One
+      // that can't be read now (the share is gone for a moment) is looked at by the next reading (Gate D)
+      var done = plan.slice(0, written.length), cut = plan[written.length], held = cut.note ? await this._holds(cut) : false;
+      if (held) done.push(Object.assign({}, cut, { now: IO.parseFile(cut.path, cut.text).data }));
+      else if (held === null) this.unsure.set(cut.id, cut);
+      await this._note(done);
       this._rebuild();
       var failed = plan[written.length].path;
       throw RepoError(written.length ? 'partial' : 'write', (written.length ? written.join(', ') + ' saved, but ' : '') + failed +
@@ -484,36 +502,72 @@
     return this._rebuild();
   };
 
+  // A task whose write failed and that could not be read back then (`unsure`) is read now, and holds `text`: as it was
+  // to be written, it did change then, and its lines wait to be written; otherwise it did not, or somebody changed it
+  // since, which is a change made elsewhere. Looked at once: by the next reading of the folder, or by the next save of
+  // that task, which would else note the same change again.
+  // @relation(TSK-0017, scope=function)
+  Repo.prototype._settle = function (id, text) {
+    var x = this.unsure.get(id), had = this.unnoted.get(id), lines = [];
+    if (!x) return;
+    this.unsure.delete(id);
+    if (text !== x.text) return;
+    try { lines = x.note(x.was, IO.parseFile(x.path, x.text).data) || []; } catch (e) { /* as if it had not changed */ }
+    if (lines.length) this.unnoted.set(id, { lines: (had ? had.lines : []).concat(lines), why: had ? had.why : '', tried: had ? had.lines.length : 0 });
+  };
+
+  // Does the folder hold the file of `x` as it was to be written? Null when it can't be read: it is not taken for written.
+  // @relation(TSK-0017, scope=function)
+  Repo.prototype._holds = async function (x) {
+    try { var back = await this.storage.read(x.path, IO.MAX_FILE); return !!back && back.text === x.text; } catch (e) { return null; }
+  };
+
   /* ---------- the journals of the tasks ---------- */
 
   // Notes what the tasks of `written` changed, each in its journal, with what an earlier save could not write. Under the
   // lock of the tabs, after the tasks: a line never says what was not saved. Never throws: the tasks are saved, and what
-  // can't be noted waits in `unnoted`.
+  // can't be noted waits in `unnoted`. What waits for a task that this save did not write is tried only while the file of
+  // that task is there: one deleted or moved elsewhere gets no journal again (Gate D); the next reading drops its lines,
+  // or finds the file, which was only late.
   // @relation(TSK-0018, scope=function)
   Repo.prototype._note = async function (written) {
     var self = this;
     this.unnoted.forEach(function (x, id) { if (!x.lines.length) self.unnoted.delete(id); }); // see below: said since
     written.forEach(function (x) {
       if (!x.note) return;
-      var waiting = self.unnoted.has(x.id) ? self.unnoted.get(x.id).lines : [], lines = [], why = '';
+      var had = self.unnoted.get(x.id), waiting = had ? had.lines : [], lines = [], why = '';
       // what changed could not be told: a defect, which is said and holds nothing back
-      try { lines = x.note(x.was, self.files.get(x.path).parsed.data) || []; } catch (e) { why = reasonOf(e); }
-      if (lines.length || why) self.unnoted.set(x.id, { lines: waiting.concat(lines), why: why, tried: waiting.length });
+      try { lines = x.note(x.was, x.now || self.files.get(x.path).parsed.data) || []; } catch (e) { why = reasonOf(e); }
+      // `untold`: that reason, kept to be said once the older lines it is with are written
+      var untold = why && waiting.length ? why : had && had.untold;
+      if (lines.length || why) self.unnoted.set(x.id, Object.assign({ lines: waiting.concat(lines), why: why, tried: waiting.length }, untold ? { untold: untold } : {}));
     });
+    var saved = new Set(written.map(function (x) { return x.id; })); // a removal has no id here
     for (var id of Array.from(this.unnoted.keys())) {
-      var lines = this.unnoted.get(id).lines, tried = this.unnoted.get(id).tried || 0;
-      if (!lines.length) continue;
+      var lines = this.unnoted.get(id).lines, tried = this.unnoted.get(id).tried || 0, untold = this.unnoted.get(id).untold;
+      if (!lines.length || !(saved.has(id) || await this._taskThere(id))) continue;
       try {
         await this._changeJournal(id, function (j) { return { entries: j.entries, changes: J.resumed(j.changes, lines.slice(0, tried)).concat(lines.slice(tried)) }; });
-        this.unnoted.delete(id);
-      } catch (e) { this.unnoted.set(id, { lines: lines, why: reasonOf(e), tried: lines.length }); }
+        if (untold) this.unnoted.set(id, { lines: [], why: untold }); else this.unnoted.delete(id);
+      } catch (e) { this.unnoted.set(id, Object.assign({ lines: lines, why: reasonOf(e), tried: lines.length }, untold ? { untold: untold } : {})); }
     }
+  };
+
+  // Is the file of the task `id` in the folder now? One that can't be asked for is not taken for one that is.
+  Repo.prototype._taskThere = async function (id) {
+    try { return !!(await this.storage.read(IO.pathOf('task', id), 0)); } catch (e) { return false; }
   };
 
   // The lines that wait, tried again after a reading of the folder; those of a task that is gone go with it.
   // @relation(TSK-0018, scope=function)
   Repo.prototype._noteAgain = async function () {
     var self = this;
+    // asked of the folder itself: a reading may keep a file as it was read before (opts.hold)
+    for (var x of Array.from(this.unsure.values())) {
+      var now;
+      try { now = await this.storage.read(x.path, IO.MAX_FILE); } catch (e) { continue; } // one that can't be read yet waits
+      this._settle(x.id, now ? now.text : null);
+    }
     this.unnoted.forEach(function (x, id) { if (!self.model.folderOf.task.has(id)) self.unnoted.delete(id); });
     if (!this.unnoted.size || this.readOnly) return;
     try { await this._locked(function () { return self._note([]); }); } catch (e) { /* the other tabs could not be held back: next time */ }
