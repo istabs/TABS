@@ -34,7 +34,7 @@
     var t = { id: repo.newId() };
     IO.SCHEMAS.task.top.forEach(function (f) { t[f.name] = IO.emptyOf(f); });
     IO.SCHEMAS.task.arrays.forEach(function (a) { t[a.name] = []; });
-    return Object.assign(t, { created_at: repo.instant(), created_by: C.actorId(m, actor) });
+    return Object.assign(t, { created_at: repo.instant(), created_by: J.acting(m, actor) });
   }
 
   // The task a service was given the id of; refused when it is gone. One whose file is there and not understood (a
@@ -215,7 +215,7 @@
   // @relation(TSK-0011, scope=function)
   function withStatus(repo, m, actor, t, to) {
     if (to === t.status) return { task: t, next: null };
-    if (to === 'done') return R.complete(t, repo.instant(), C.actorId(m, actor), m.timeZone);
+    if (to === 'done') return R.complete(t, repo.instant(), J.acting(m, actor), m.timeZone);
     if (t.status !== 'done') return { task: Object.assign({}, t, { status: to }), next: null };
     // the last date of a repetition is kept among its completions: taken back, it is not one. It is the one made at
     // the moment the task was done, wherever the clock of another computer put the others

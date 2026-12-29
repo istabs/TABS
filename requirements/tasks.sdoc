@@ -71,14 +71,16 @@ sent, or sent without a value (undefined), staying as they are. The system shall
 blank or too long title, a value that does not exist, a link to a record that does not
 exist, a start after the due date, and a due time, a repetition or a reminder that counts
 from a due date the task does not have. A rule already broken in the file shall not prevent
-changing other fields. A new task shall go last in its column.
+changing other fields. A new task shall go last in its column. It shall say who created it; while
+the file of the people can't be read, that is who the page says acts, as in its journal.
 <<<
 
 [REQUIREMENT]
 UID: TSK-0011
 TITLE: Completing, reopening and taking back
 STATEMENT: >>>
-Completing a task shall record when and by whom, or move a repeating task to its next date
+Completing a task shall record when and by whom (while the file of the people can't be read,
+who the page says acts), or move a repeating task to its next date
 (REC-0004), the same wherever it is done: a button, the form or the board. A task already
 done shall not be completed again. A task that is done can be opened again. While the page
 is open a completion can be taken back whole, checklist and dates included, unless the task

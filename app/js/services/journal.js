@@ -7,6 +7,7 @@
  *   delete_entry(repo, actor, id, entry, shown)           the same
  *   noteOf(repo, m, actor, folder)      what a change of a task kept in `folder` gives the repository as its `note`
  *   movedNote(repo, m, actor, to)       the same for a task that goes to the folder `to`
+ *   acting(m, actor)                   the id of who acts, as a task and its journal keep it
  *   leaving(repo, m, task, from)        what the journal of a task that leaves a folder holds: {entries, changes} (numbers)
  *
  * `shown`: the entry as the page showed it; one that is no longer so is not changed (STO-0047). An entry is written in the
@@ -25,14 +26,22 @@
 
   var MAX = 5000; // characters of an entry, as in toml-io.js
 
+  // The id of who acts, as a record keeps it: a person of the folder, or null. While the file of the people can't be
+  // read (held by another program for a moment, when a save reads the folder again), nobody is known: who acts is then
+  // who the page said, and not nobody (Gate D). The same in a journal and in the task (created_by, done_by).
+  // @relation(TSK-0017, scope=function)
+  // @relation(TSK-0010, scope=function)
+  // @relation(TSK-0011, scope=function)
+  function acting(m, actor) {
+    var id = C.actorId(m, actor);
+    return id === null && actor && U.isId(actor.person) && m.unread.has('people.toml') ? actor.person : id;
+  }
+
   // Who acts, and when, as every line and entry says it: the reference too, which stays when the person is deleted.
-  // While the file of the people can't be read (held by another program for a moment, when a save reads the folder
-  // again), nobody is known: who acts is then who the page said, without the reference, and not nobody (Gate D).
   // @relation(TSK-0017, scope=function)
   function who(repo, m, actor) {
-    var id = C.actorId(m, actor);
-    if (id === null && actor && U.isId(actor.person) && m.unread.has('people.toml')) return { at: repo.instant(), by: actor.person, by_name: '' };
-    return { at: repo.instant(), by: id, by_name: id ? m.person.get(id).ref || '' : '' };
+    var id = acting(m, actor), p = id ? m.person.get(id) : null;
+    return { at: repo.instant(), by: id, by_name: (p && p.ref) || '' };
   }
 
   /* ---------- what people write ---------- */
@@ -122,5 +131,5 @@
     return { entries: j.data.entries.length, changes: j.data.changes.length + j.waiting.length };
   }
 
-  return { add_entry: add_entry, edit_entry: edit_entry, delete_entry: delete_entry, may_change: may_change, noteOf: noteOf, movedNote: movedNote, leaving: leaving };
+  return { add_entry: add_entry, edit_entry: edit_entry, delete_entry: delete_entry, may_change: may_change, acting: acting, noteOf: noteOf, movedNote: movedNote, leaving: leaving };
 });
