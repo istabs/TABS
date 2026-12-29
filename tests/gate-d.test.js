@@ -364,6 +364,11 @@ test('the reason of a change that could not be told stays to be said, also when 
   v.storage.fail = null;
   await v.repo.refresh();
   assert.deepEqual([short(read(v.storage, 'a')), v.repo.unnoted.get('a')], [['title|Task a|One', 'title|Two|Three'], { lines: [], why: 'what changed could not be told' }]);
+  // and further readings leave it for the page to say, until the next save (found while the page was built)
+  await v.repo.refresh(); await v.repo.refresh();
+  assert.deepEqual(v.repo.unnoted.get('a'), { lines: [], why: 'what changed could not be told' });
+  await put('Four', good);
+  assert.equal(v.repo.unnoted.size, 0);
 });
 
 /* ---------- a line that names nobody ---------- */

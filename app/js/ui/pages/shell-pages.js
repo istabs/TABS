@@ -28,7 +28,7 @@
 
   var TITLES = {
     today: 'Today', upcoming: 'Upcoming', overdue: 'Overdue', done: 'Done', 'tasks:list': 'Tasks', 'tasks:create': 'New task',
-    'tasks:detail': 'Task', 'tasks:edit': 'Edit task', board: 'Board', calendar: 'Calendar', 'lists:list': 'Lists', 'lists:create': 'New list',
+    'tasks:detail': 'Task', 'tasks:edit': 'Edit task', 'tasks:journal': 'Edit an entry of the journal', board: 'Board', calendar: 'Calendar', 'lists:list': 'Lists', 'lists:create': 'New list',
     'lists:edit': 'Edit list', 'people:list': 'People', 'people:create': 'New person', 'people:edit': 'Edit person', 'titles:list': 'Titles',
     'titles:create': 'New title', 'titles:edit': 'Edit title', alerts: 'Alerts', settings: 'Settings', problems: 'Problems of the data folder'
   };

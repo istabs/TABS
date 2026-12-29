@@ -90,3 +90,19 @@ main:has(.board), main:has(.calendar) { max-width: none; }
   table.alerts td.row-actions { display: block; }
   .filters label { white-space: normal; }
 }
+
+/* The journal of a task (TSK-0021): what people wrote stands out from what was noted by itself */
+.journal { max-width: 60rem; }
+.journal form.stack { max-width: none; }
+.journal form.stack .field { display: block; }
+.journal textarea { width: 100%; box-sizing: border-box; }
+.journal-show { display: flex; gap: .3rem; margin: .6rem 0 .3rem; }
+.journal-show button { padding: .2rem .6rem; }
+.journal-show button[aria-pressed="true"] { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.journal-rows > li { padding: .3rem 0; overflow-wrap: anywhere; }
+.journal-rows ul { margin: .1rem 0; padding-left: 1.4rem; }
+.journal-rows > li.entry { border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 4px; padding: .4rem .6rem; margin: .4rem 0; }
+.entry-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .5rem; }
+.entry-actions { margin-left: auto; display: inline-flex; align-items: baseline; gap: .5rem; }
+.entry-actions button { padding: 0 .5rem; line-height: 1.5; }
+#journal-states p { margin: .15rem 0; }

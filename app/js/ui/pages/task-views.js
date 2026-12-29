@@ -13,10 +13,11 @@
     node ? require('../../domain/tasks/status.js') : root.TABS.taskStatus, node ? require('../../services/tasks.js') : root.TABS.services.tasks,
     node ? require('../router.js') : root.TABS.router, node ? require('../../domain/tasks/filters.js') : root.TABS.taskFilters,
     node ? require('../../domain/tasks/board.js') : root.TABS.taskBoard, node ? require('../../toml-io.js') : root.TABS.tomlIo,
-    node ? require('../../domain/names.js') : root.TABS.names);
+    node ? require('../../domain/names.js') : root.TABS.names,
+    node ? require('../../domain/tasks/links.js') : root.TABS.taskLinks);
   if (node) module.exports = api;
   else (root.TABS = root.TABS || {}).taskViews = api;
-})(typeof self !== 'undefined' ? self : globalThis, function (H, D, S, V, R, F, B, IO, N) {
+})(typeof self !== 'undefined' ? self : globalThis, function (H, D, S, V, R, F, B, IO, N, K) {
   'use strict';
 
   var html = H.html, attr = H.attr;
@@ -75,6 +76,20 @@
   // The name of a list in a choice, which holds no markup.
   function listLabel(m, l) { var key = folderKey(m, 'list', l.id); return key ? l.name + ' (' + m.labels.get(key) + ')' : l.name; }
   function folderWords(m, key) { return key ? 'the restricted folder “' + m.labels.get(key) + '”' : 'the data folder'; }
+
+  function linkHtml(ctx, kind, key, label) {
+    var x = K.target(ctx.model, kind, key);
+    if (!x || x.external) return html`<span class="${x ? '' : 'jlink-missing'}">${label || kind + ':' + key}</span>`;
+    // who can't open the form of a person is shown the list of people
+    var to = x.name === 'people:edit' && !ctx.can.edit ? ctx.href('people:list') : ctx.href(x.name, x.params);
+    return html`<a href="${to}">${label || x.title}</a>`;
+  }
+
+  // The notes, with their [[links]]; nothing of them is markup.
+  // @relation(LNK-0003, scope=function)
+  function notesHtml(ctx, text) {
+    return H.join(K.parse(text).map(function (p) { return p.kind ? linkHtml(ctx, p.kind, p.key, p.label) : html`${p.text}`; }), '');
+  }
 
   function dot(m, id) { var l = id ? m.list.get(id) : null; return l ? html`<span class="dot colour-${l.colour}" aria-hidden="true"></span>` : ''; }
 
@@ -205,5 +220,5 @@
 
   return { SORTS: SORTS, GROUPS: GROUPS, quickAdd: quickAdd, addQuick: addQuick, queryOf: queryOf, select: select, picks: picks, picked: picked,
     keepFocus: keepFocus, plainDay: D.plain, MONTHS: D.MONTHS, DAYS: D.DAYS, STATUS: STATUS, PRIORITY: PRIORITY, WEEKDAY: WEEKDAY, dayText: dayText, momentText: momentText, repeatText: repeatText,
-    personName: personName, listName: listName, listLabel: listLabel, folderKey: folderKey, folderBadge: folderBadge, folderWords: folderWords, dot: dot, tick: tick, dueCell: dueCell, table: table, completed: completed, toggle: toggle };
+    personName: personName, listName: listName, listLabel: listLabel, folderKey: folderKey, folderBadge: folderBadge, folderWords: folderWords, dot: dot, tick: tick, linkHtml: linkHtml, notesHtml: notesHtml, dueCell: dueCell, table: table, completed: completed, toggle: toggle };
 });

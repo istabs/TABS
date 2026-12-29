@@ -61,9 +61,11 @@
   // state() of the wiring it replaces): the same view drawn again (a refresh, a change made in the panel, "Who am I?")
   // keeps its panel open on the same item, scrolled as it was, as the original swaps only the panel's content; the
   // event says `restore`, so the Gantt marks the item without scrolling to it (UI-0026, GNT-0008).
+  // `guard(go)`: calls `go`, or first asks the person, when what is typed in the panel would be lost by it (UI-0032).
   // Returns {reopen(url, opts), close(), state()}.
   // @relation(UI-0026, scope=function)
-  function wire(view, show, previous) {
+  function wire(view, show, previous, guard) {
+    guard = guard || function (go) { go(); };
     var layoutEl = view.querySelector('#split-layout'), panel = view.querySelector('#detail-panel');
     if (!layoutEl || !panel) return null;
     var buttons = view.querySelectorAll('[data-detail-mode]'), current = mode();
@@ -104,13 +106,13 @@
       open(link || null, hash, !!(opts && opts.restore));
       return true;
     }
-    buttons.forEach(function (b) { b.addEventListener('click', function () { setMode(b.getAttribute('data-detail-mode'), true); }); });
+    buttons.forEach(function (b) { b.addEventListener('click', function () { guard(function () { setMode(b.getAttribute('data-detail-mode'), true); }); }); });
     layoutEl.addEventListener('click', function (ev) {
-      if (ev.target.closest && ev.target.closest('[data-panel-close]')) { close(); return; }
+      if (ev.target.closest && ev.target.closest('[data-panel-close]')) { guard(close); return; }
       var link = ev.target.closest && ev.target.closest('a[data-detail]');
       if (!link || panel.contains(link) || !opensInPanel(current, ev, root.innerWidth)) return;
       ev.preventDefault();
-      open(link, link.getAttribute('href'));
+      guard(function () { open(link, link.getAttribute('href')); });
     });
     setMode(current, false);
     if (previous && previous.url && reopen(previous.url, { restore: true })) panel.scrollTop = previous.scroll || 0;

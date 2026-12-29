@@ -15,6 +15,8 @@
 // @relation(STO-0055, scope=file)
 // @relation(ALR-0014, scope=file)
 // @relation(ALR-0015, scope=file)
+// @relation(TSK-0021, scope=file)
+// @relation(TSK-0022, scope=file)
 'use strict';
 const fs = require('node:fs');
 const os = require('node:os');
@@ -49,6 +51,7 @@ async function main() {
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data), p = m.params;
       if (m.id) { waiting.get(m.id)(m.result || m.error); waiting.delete(m.id); return; }
+      if (m.method === 'Page.javascriptDialogOpening') { problems.push('the browser asks before leaving: something is not saved'); send('Page.handleJavaScriptDialog', { accept: true }); }
       if (m.method === 'Input.dragIntercepted') dragged = p.data;
       if (m.method === 'Runtime.exceptionThrown') problems.push(p.exceptionDetails.text + ' ' + ((p.exceptionDetails.exception || {}).description || ''));
       if (m.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(p.type)) problems.push(p.args.map((a) => a.value || a.description).join(' '));
@@ -101,7 +104,7 @@ async function main() {
 
     for (const theme of ['light', 'dark']) {
       await val(`(() => { const s = document.querySelector('[data-theme-select]'); s.value = '${theme}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-      const bad = await val(`(async () => { const out = []; for (const r of TABS.router.ROUTES) { location.hash = r.path.replace(':id', '1'); await new Promise((x) => setTimeout(x, 60));
+      const bad = await val(`(async () => { const out = []; for (const r of TABS.router.ROUTES) { location.hash = r.path.replace(':id', '1').replace(':entry', 'n0mj8e1a4k3w9pz'); await new Promise((x) => setTimeout(x, 60));
         const h = document.querySelector('#view h1'); if (!h || /could not|Not found/.test(h.textContent)) out.push(r.name); } return out; })()`);
       ok('every address is drawn, ' + theme, bad, []);
       for (const p of ['board', 'calendar']) { await go('#/' + p); await shot(p + '-' + theme); }
@@ -170,6 +173,67 @@ async function main() {
     ok('moved with the panel open', [await task(b, 'status'), await val("document.querySelector('#detail-panel').hidden")], ['doing', false]);
     await click('[data-detail-mode="page"]');
 
+    // the journal of a task: what changed, an entry written, corrected and deleted, and a draft that stays
+    const journalOf = () => val("document.querySelector('#view [data-journal]').innerText"), type = async (sel, text) => { await val(`document.querySelector('${sel}').focus()`); await send('Input.insertText', { text }); };
+    const answer = async (label) => { await val(`[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent === '${label}').click()`); await sleep(400); };
+    const said = () => val("[...document.querySelectorAll('dialog[open] button')].map((b) => b.textContent)");
+    await go('#/tasks/' + b);
+    await sleep(200);
+    ok('the changes are noted', [/Status: To do → Doing/.test(await journalOf()), /Created/.test(await journalOf())], [true, true]);
+    await type('#id_text', 'An <b>entry</b> of [[task:1]]');
+    await click('#entry-add');
+    await sleep(200);
+    ok('an entry, as text, with its link', [/An <b>entry<\/b> of /.test(await journalOf()), await val("!!document.querySelector('[data-journal] .entry a[href=\"#/tasks/1\"]')"), await val("document.querySelector('#id_text').value"), await val('TABS.shell.dirty')], [true, true, '', false]);
+    await type('#id_text', 'A draft');
+    await click('[data-action="archive"]');
+    await click('[data-action="archive"]');
+    ok('a draft stays while the task is changed', [await val("document.querySelector('#id_text').value"), await val('TABS.shell.dirty'), /Archived/.test(await journalOf())], ['A draft', true, true]);
+    await val("document.querySelector('.journal').scrollIntoView()");
+    await shot('journal');
+    await click('[data-back]');
+    ok('and is asked about before it is lost', (await said()).includes('Lose them'), true);
+    await answer('Lose them');
+    await go('#/tasks/' + b);
+    await sleep(200);
+    await click('[data-journal] .entry a[id^="entry-edit-"]');
+    ok('its page', [await val("location.hash.includes('/journal/')"), await val("document.querySelector('#view textarea').value")], [true, 'An <b>entry</b> of [[task:1]]']);
+    await val("document.querySelector('#view textarea').value = ''");
+    await type('#view textarea', 'Corrected');
+    await click('#view .form-actions button');
+    await sleep(300);
+    ok('corrected', [await val('location.hash'), /edited Today/.test(await journalOf()), /Corrected/.test(await journalOf())], ['#/tasks/' + b, true, true]);
+    await click('#journal-written');
+    ok('only what people wrote, the keyboard staying', [/Created/.test(await journalOf()), await focus()], [false, 'journal-written']);
+    await click('#journal-both');
+    await click('[data-action="delete-entry"]');
+    await answer('OK');
+    ok('deleted', /Corrected/.test(await journalOf()), false);
+    // in the side panel, which asks before it is closed over a draft
+    await go('#/board');
+    await click('[data-detail-mode="panel"]');
+    await click('#card-' + b);
+    await sleep(200);
+    ok('the journal in the panel', /Status: To do → Doing/.test(await journalOf()), true);
+    await type('#id_text', 'In the panel');
+    await click('#right-' + a);
+    ok('a draft in the panel stays while another task is moved', [await val("document.querySelector('#id_text').value"), await val('TABS.shell.dirty')], ['In the panel', true]);
+    await click('[data-panel-close]');
+    ok('the panel asks', [(await said()).includes('Lose them'), await val("document.querySelector('#detail-panel').hidden")], [true, false]);
+    await shot('journal-panel');
+    await answer('Lose them');
+    ok('and closes', [await val("document.querySelector('#detail-panel').hidden"), await val('TABS.shell.dirty')], [true, false]);
+    await click('[data-detail-mode="page"]');
+    // one that can't be written: said above every page, and written once it can
+    await val(`(() => { const s = TABS.shell.storage, w = s.write; s.write = async function (p, t) { if (/journal/.test(p)) throw new Error('in use'); return w.call(this, p, t); }; window.mend = () => { s.write = w; }; })()`);
+    await go('#/tasks/' + b);
+    await click('[data-action="archive"]');
+    ok('a journal that can\'t be written is said', [await val(`TABS.shell.repo.model.task.get('${b}').archived`), /is saved, but one line of its journal could not be written: .*in use\./.test(await val("document.getElementById('journal-states').innerText"))], [true, true]);
+    await shot('journal-waits');
+    await val('mend(); smokeMinute()');
+    await sleep(300);
+    ok('and no longer once it was', await val("document.getElementById('journal-states').innerText"), '');
+    await click('[data-action="archive"]');
+
     // a reminder comes due: a toast in the page looked at, a notification while another tab is in front
     await go('#/alerts');
     const remind = (title) => val(`(async () => { const at = new Date(Date.now() + 2500).toISOString().slice(0, 19) + 'Z';
@@ -202,10 +266,11 @@ async function main() {
     ok('said once the page is seen', await waits("[...document.querySelectorAll('.toast span')].filter((t) => /changed outside/.test(t.textContent)).length"), 1);
 
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
-    for (const hash of ['#/', '#/tasks', '#/tasks/1/edit', '#/board', '#/calendar', '#/calendar?week=' + today, '#/people', '#/settings', '#/alerts']) {
+    for (const hash of ['#/', '#/tasks', '#/tasks/1', '#/tasks/1/journal/n0mj8e1a4k3w9pz', '#/tasks/1/edit', '#/board', '#/calendar', '#/calendar?week=' + today, '#/people', '#/settings', '#/alerts']) {
       await go(hash);
       ok('390 points wide, ' + hash, await val('document.documentElement.scrollWidth <= 390'), true);
       if (hash === '#/calendar') ok('month and week on a phone', await val("document.querySelectorAll('.calendar-span a').length && document.querySelector('.calendar-span').getClientRects().length > 0"), true);
+      if (hash === '#/tasks/1') { await val("document.querySelector('.journal').scrollIntoView()"); await shot('narrow-journal'); }
       if (/board|calendar$|alerts/.test(hash)) await shot('narrow-' + hash.slice(2));
     }
     await send('Emulation.clearDeviceMetricsOverride');
@@ -231,7 +296,7 @@ async function main() {
     await send('Page.navigate', { url: url + '&restricted' });
     await sleep(1500);
     ok('the demonstration with a restricted folder', [await titles(), await val('TABS.shell.repo.folders().map((f) => f.state)'), await val('TABS.shell.repo.model.problems.length')], [13, ['open'], 0]);
-    ok('every address is drawn with a task of the restricted folder', await val(`(async () => { const out = []; for (const r of TABS.router.ROUTES) { const list = /lists/.test(r.path); if (/people|titles/.test(r.path)) continue;
+    ok('every address is drawn with a task of the restricted folder', await val(`(async () => { const out = []; for (const r of TABS.router.ROUTES) { const list = /lists/.test(r.path); if (/people|titles|entry/.test(r.path)) continue;
       location.hash = r.path.replace(':id', list ? 'n0mj5d3k0r1a2b3' : 'n0mj5d3k3u1g2h3'); await new Promise((x) => setTimeout(x, 60)); const h = document.querySelector('#view h1'); if (!h || /could not|Not found/.test(h.textContent)) out.push(r.name); } return out; })()`), []);
     await go('#/settings');
     await shot('restricted-settings');
@@ -296,6 +361,30 @@ async function main() {
     await yes();
     ok('moved: its file is in the restricted folder only', await val(`navigator.storage.getDirectory().then(async (r) => { const has = async (n) => !!(await new TABS.storage.FolderStorage(await r.getDirectoryHandle(n)).read('tasks/items/9.toml')); return [await has('Base'), await has('Board')]; })`), [false, true]);
     ok('taken out of the calendar of the data folder, and nothing else', [nine, (await cal()).split('BEGIN:VEVENT').length], [true, calendar.split('BEGIN:VEVENT').length - 1]);
+    // out again, with its journal and without it: three answers, and what the base then has of it
+    const base = (p) => val(`navigator.storage.getDirectory().then(async (r) => ((await new TABS.storage.FolderStorage(await r.getDirectoryHandle('Base')).read('${p}')) || {}).text || '')`);
+    const to = async (list, label) => {
+      await go('#/tasks/9/edit');
+      await val(`(() => { const e = document.querySelector('#view [name=list]'); e.value = '${list}'; e.dispatchEvent(new Event('input', { bubbles: true })); e.form.requestSubmit(); })()`);
+      await sleep(400);
+      const labels = await said();
+      await answer(label);
+      return labels;
+    };
+    const write = async (text) => { await go('#/tasks/9'); await type('#id_text', text); await click('#entry-add'); await sleep(300); };
+    const RESTRICTED = 'n0mj5d3k0r1a2b3';
+    await write('Restricted words');
+    ok('asked what becomes of the journal', await to('in:', 'Cancel'), ['Move without the journal', 'Move with the journal', 'Cancel']);
+    ok('cancelled: nothing moved', await base('tasks/items/9.toml'), '');
+    await val('TABS.shell.dirty = false');
+    await to('in:', 'Move without the journal');
+    ok('without it: the base has only that it came', [/Restricted words/.test(await base('tasks/journal/9.toml')), (await base('tasks/journal/9.toml')).split('[[').length], [false, 2]);
+    await to(RESTRICTED, 'Move');
+    await write('Public words');
+    await to('in:', 'Move with the journal');
+    ok('with it: the base has it', /Public words/.test(await base('tasks/journal/9.toml')), true);
+    await to(RESTRICTED, 'Move');
+    ok('back in the restricted folder, nothing left to lose', [await base('tasks/items/9.toml'), await val('TABS.shell.dirty'), await val('location.hash'), await val("document.querySelector('#messages').innerText")], ['', false, '#/tasks', '']);
     // what is left for the worker has the restricted reminders while the folder is there or away, and none once detached
     await val(`(async () => { const at = new Date(Date.now() + 36e5).toISOString().slice(0, 19) + 'Z';
       await TABS.services.tasks.save_task(TABS.shell.repo, { person: '1', role: 'admin' }, null, { title: 'Smoke secret', list: 'n0mj5d3k0r1a2b3', reminders: [{ at }] }); window.dispatchEvent(new Event('focus')); })()`);

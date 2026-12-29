@@ -678,3 +678,30 @@ shall hold the task back, with nothing written; one that could not follow after 
 shall be said, with the file that is left. A journal with no entry and no change shall not be
 asked about and shall not hold the task back: its file is removed once the task has moved.
 <<<
+
+[REQUIREMENT]
+UID: TSK-0021
+TITLE: The journal shown with its task
+STATEMENT: >>>
+The page of a task, and its side panel, shall show its journal after the notes: what people
+wrote and what was noted by itself, the newest first and the creation of the task last, each
+with its moment and who did it, by the reference that person had then; the changes of one
+save together; an entry that was corrected with when, and by whom when that is not its author.
+It shall be read when it is shown, and again after each reading of the folder, the page being
+drawn without waiting for it. The person can see only what people wrote; the first 50 rows
+are shown, and the rest when asked. A journal that can't be read or is not understood shall be
+said there, with its problems, and shall not keep the task from being shown. A value or a text
+of a journal shall never be read as markup; the links of an entry are those of the notes.
+<<<
+
+[REQUIREMENT]
+UID: TSK-0022
+TITLE: Writing in the journal on the page
+STATEMENT: >>>
+Who can change a task shall write entries in its journal from its page or panel, and correct
+or delete those they may (TSK-0019), a deletion being asked about. What is typed and not
+saved shall stay while the page is drawn again, by another action on the task or by a reading of
+the folder, and the person shall be asked before it is lost, also by closing the panel or
+showing another task in it. A correction of an entry that was changed elsewhere meanwhile shall be
+refused, keeping what was typed and showing what the entry now says.
+<<<

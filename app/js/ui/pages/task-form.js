@@ -26,7 +26,8 @@
     node ? require('../../toml-io.js') : root.TABS.tomlIo, node ? require('../../domain/days.js') : root.TABS.days,
     node ? require('../../domain/names.js') : root.TABS.names, node ? require('../../domain/tasks/links.js') : root.TABS.taskLinks,
     node ? require('../../domain/tasks/board.js') : root.TABS.taskBoard, node ? require('../../domain/tasks/status.js') : root.TABS.taskStatus,
-    node ? require('./shell-pages.js') : root.TABS.pages, node ? require('../../services/tasks.js') : root.TABS.services.tasks);
+    node ? require('./shell-pages.js') : root.TABS.pages, node ? require('../../services/tasks.js') : root.TABS.services.tasks,
+    node ? require('./journal.js') : root.TABS.journalViews);
   if (node) module.exports = api;
   else {
     var pages = (root.TABS = root.TABS || {}).pages = root.TABS.pages || {};
@@ -34,7 +35,7 @@
     pages['tasks:create'] = api.create;
     pages['tasks:edit'] = api.edit;
   }
-})(typeof self !== 'undefined' ? self : globalThis, function (H, F, R, TV, IO, D, N, K, B, S, P, V) {
+})(typeof self !== 'undefined' ? self : globalThis, function (H, F, R, TV, IO, D, N, K, B, S, P, V, JV) {
   'use strict';
 
   var html = H.html, attr = H.attr;
@@ -287,14 +288,6 @@
     if (ok) ctx.done("Deleted '" + title + "'.", to);
   }
 
-  function linkHtml(ctx, kind, key, label) {
-    var x = K.target(ctx.model, kind, key);
-    if (!x || x.external) return html`<span class="${x ? '' : 'jlink-missing'}">${label || kind + ':' + key}</span>`;
-    // who can't open the form of a person is shown the list of people
-    var to = x.name === 'people:edit' && !ctx.can.edit ? ctx.href('people:list') : ctx.href(x.name, x.params);
-    return html`<a href="${to}">${label || x.title}</a>`;
-  }
-
   // A link of the task's own list, `kind:id` (a person by id here, by reference in the notes). What names another kind
   // is K.target's to say: an application this one is part of knows its own records (LNK-0006).
   // @relation(LNK-0001, scope=function)
@@ -303,15 +296,9 @@
     var at = link.indexOf(':'), kind = link.slice(0, at), id = link.slice(at + 1);
     if (kind === 'person') {
       var p = ctx.model.person.get(id);
-      return p ? linkHtml(ctx, 'person', p.ref) : html`<span class="jlink-missing">${link}</span>`;
+      return p ? TV.linkHtml(ctx, 'person', p.ref) : html`<span class="jlink-missing">${link}</span>`;
     }
-    return K.KINDS.indexOf(kind) < 0 ? html`<span>${link}</span>` : linkHtml(ctx, kind, id);
-  }
-
-  // The notes, with their [[links]]; nothing of them is markup.
-  // @relation(LNK-0003, scope=function)
-  function notesHtml(ctx, text) {
-    return H.join(K.parse(text).map(function (p) { return p.kind ? linkHtml(ctx, p.kind, p.key, p.label) : html`${p.text}`; }), '');
+    return K.KINDS.indexOf(kind) < 0 ? html`<span>${link}</span>` : TV.linkHtml(ctx, kind, id);
   }
 
   function reminderText(m, x, now) {
@@ -351,7 +338,8 @@
 ${t.checklist.length ? html`<h2>Checklist</h2><ul class="plain checklist">${t.checklist.map(function (x) {
     return html`<li><label><input type="checkbox" id="${prefix + 'item:' + x.id}" data-action="check" data-id="${t.id}" data-item="${x.id}"${attr('checked', x.done)}${attr('disabled', !edit)}> ${x.text}</label></li>`;
   })}</ul>` : ''}
-${t.notes ? html`<h2>Notes</h2><div class="notes">${notesHtml(ctx, t.notes)}</div>` : ''}
+${t.notes ? html`<h2>Notes</h2><div class="notes">${TV.notesHtml(ctx, t.notes)}</div>` : ''}
+${JV.section(ctx, t)}
 ${t.completions.length ? html`<h2>Past completions</h2><ul class="plain">${t.completions.slice().reverse().slice(0, 50).map(function (c) {
     return html`<li>${TV.momentText(m, c.at, ctx.now)}${c.by ? ' by ' + TV.personName(m, c.by) : ''}${c.due ? ', was due ' + TV.dayText(c.due, today) : ''}</li>`;
   })}</ul>` : ''}`;
@@ -360,7 +348,9 @@ ${t.completions.length ? html`<h2>Past completions</h2><ul class="plain">${t.com
   var detail = {
     title: function (ctx) { var t = ctx.model.task.get(ctx.route.params.id); return t ? t.title : 'Not found'; },
     render: renderDetail,
-    actions: {
+    mount: JV.mount,
+    forms: JV.forms,
+    actions: Object.assign({}, JV.actions, {
       toggle: TV.toggle,
       check: async function (ctx, el) {
         var id = el.getAttribute('data-id'), item = el.getAttribute('data-item');
@@ -373,7 +363,7 @@ ${t.completions.length ? html`<h2>Past completions</h2><ul class="plain">${t.com
         if (saved) ctx.done((saved.archived ? "Archived '" : "Unarchived '") + saved.title + "'.");
       },
       delete: function (ctx) { return remove(ctx, ctx.panel ? null : ctx.backTo(ctx.href('tasks:list'))); }
-    }
+    })
   };
 
   var create = {
@@ -402,5 +392,5 @@ ${formOf(ctx, t)}${F.actions({ canDelete: true, deleteMessage: 'Delete this task
     forms: { task: save, delete: function (ctx) { return remove(ctx, ctx.href('tasks:list')); } }
   };
 
-  return { detail: detail, create: create, edit: edit, valuesOf: valuesOf, fieldsFrom: fieldsFrom, amount: amount, keys: keys, notesHtml: notesHtml };
+  return { detail: detail, create: create, edit: edit, valuesOf: valuesOf, fieldsFrom: fieldsFrom, amount: amount, keys: keys, notesHtml: TV.notesHtml };
 });

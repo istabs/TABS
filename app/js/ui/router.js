@@ -28,6 +28,7 @@
     ['tasks:create', '/tasks/new', 'M4'],
     ['tasks:detail', '/tasks/:id', 'M4'],
     ['tasks:edit', '/tasks/:id/edit', 'M4'],
+    ['tasks:journal', '/tasks/:id/journal/:entry', 'M11'],
     ['board', '/board', 'M5'],
     ['calendar', '/calendar', 'M5'],
     ['lists:list', '/lists', 'M4'],

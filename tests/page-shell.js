@@ -63,7 +63,7 @@ function formEl(name, fields, more) {
 // The shell started over `files` ({path: text}), as a demonstration when `demo`, else on the start view.
 async function shell(files, opts = {}) {
   const ids = {};
-  for (const id of ['view', 'messages', 'banner', 'update', 'version', 'main-nav', 'tenant', 'who', 'problems-link', 'nav-today', 'bell', 'bell-count', 'folder-states']) ids[id] = new El('div', id);
+  for (const id of ['view', 'messages', 'banner', 'update', 'version', 'main-nav', 'tenant', 'who', 'problems-link', 'nav-today', 'bell', 'bell-count', 'folder-states', 'journal-states']) ids[id] = new El('div', id);
   const told = [], append = ids.messages.appendChild; // every message, also those taken away since
   ids.messages.appendChild = function (n) { told.push(n.outerHTML); return append.call(this, n); };
   const header = new El('header');
