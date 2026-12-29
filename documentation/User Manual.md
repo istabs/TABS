@@ -9,6 +9,7 @@ TABS keeps your tasks as text files in a folder you choose. There is no account 
 - [The lists of tasks](#the-lists-of-tasks)
 - [A task](#a-task)
 - [Tasks that repeat](#tasks-that-repeat)
+- [The journal of a task](#the-journal-of-a-task)
 - [Links between records](#links-between-records)
 - [The board](#the-board)
 - [The calendar](#the-calendar)
@@ -47,7 +48,7 @@ Choose yourself at the right of the header. TABS then knows which tasks are your
 | Role | May |
 |---|---|
 | Viewer | read |
-| Editor | also add, change and complete tasks, and add and change lists, people and titles |
+| Editor | also add, change and complete tasks, write in their journals, and add and change lists, people and titles |
 | Administrator | also delete lists, people and titles, and change the organisation, the reminder defaults and the roles |
 
 In a folder that gives no roles, everyone is an administrator. A person without a role in a folder that gives some is a viewer.
@@ -84,7 +85,7 @@ Tick the box beside a task to complete it; untick it to reopen it. The message t
 
 ## A task
 
-Its page shows everything about it. There you can tick the lines of its checklist, and **Edit**, **Archive** or **Delete** it. A task that others link to cannot be deleted: archive it, or remove the links first.
+Its page shows everything about it, and below the notes its [journal](#the-journal-of-a-task). There you can tick the lines of its checklist, and **Edit**, **Archive** or **Delete** it. A task that others link to cannot be deleted: archive it, or remove the links first. Deleting a task deletes its journal too.
 
 In the form, a title is the only field needed.
 
@@ -102,6 +103,23 @@ In the form, under **Repeats**, write how often in **Every** and choose days, we
 - **Until** ends the repetition. When no date is left, the task is done.
 
 Completing a repeating task moves the same task to its next date: the checklist is cleared, the start date and the fixed reminders move with it, and the page of the task keeps the **Past completions**. **Undo** puts back the old date.
+
+## The journal of a task
+
+Below the notes, on the page of a task and in the panel, is what happened to it: what people wrote, and what was changed. The newest is first and the creation of the task last. The changes made in one save are one entry, each line saying who and when.
+
+- **Written by people:** type in **Write in the journal** and press **Add**. Any editor or administrator can. The text is plain, up to 5000 characters, and `[[task:3]]` or `[[person:CSA]]` are links as in the notes. Its author and administrators can **Edit** or **Delete** it; a corrected entry says when, and by whom if it was not its author. An entry nobody signed can only be changed by an administrator.
+- **Noted by itself:** every change of title, list, status, priority, start, due date and time, repetition, assignee, tags, links, reminders, checklist and archive. Of the notes it says only that they changed, not what they said. It cannot be changed or deleted in TABS.
+- **Written only** hides what was noted by itself; **All** shows it again. Only the first 50 rows show until you press **Show all**.
+- What you are writing is kept while the page redraws, and you are asked before it is lost. If someone changed an entry while you were correcting it, yours is refused: your text stays, and the page shows what the entry says now.
+
+**The journal is not proof.** **Who am I?** is a choice, and whoever can write in the folder can edit the file. It helps people remember.
+
+**What is not in it:** changes made by hand in a file, by an older version of TABS or by ContractMgr2; dragging a task up or down within its column; and anything before version 1.5.0 (the **Past completions** of a repeating task still cover earlier completions).
+
+**When it can't be written** (a file another program holds, a disk that is full, a share that refuses), the task is saved all the same, and a notice above every page says so and why. The lines are kept and tried again with each save and each minute. **Closing the page before then loses them.** Three changes that are exactly equal within one second may be kept as fewer.
+
+**Two people who change one task in two git clones** get the conflict in its journal too; resolve it as in [Shared Folder and Git](Shared%20Folder%20and%20Git.md). A journal that is not understood is said in its section and does not stop the task from being shown.
 
 ## Links between records
 
@@ -156,10 +174,11 @@ A restricted folder keeps lists and tasks that only some people can open. It is 
 Do step 2 on each computer of each of those people. Its tasks then show together with the others. Nothing in the data folder says that it exists: someone without it sees no trace. A folder inside the data folder can be attached too, but whoever opens the data folder can open it, unless it has permissions of its own.
 
 - **What is kept in it is marked** with the folder's name in the lists of tasks, the board, the calendar, the alerts and the task's page, and the filter **Every folder** shows the tasks of one folder only. **Lists and tags** shows the lists of each folder apart; a new list is kept in the folder you choose in its form.
-- **To put a task in it,** choose one of its lists, or its **No list**, in the task's form: the lists are under the folder each keeps the task in, and the form says **Kept in…** below them. TABS says who will be able to open the task and asks before moving it. You need to be allowed to change both folders. A task links to tasks of its own folder or of the data folder: a move that would break that is refused, naming the tasks. What was once in the data folder stays in the old versions the share keeps.
+- **To put a task in it,** choose one of its lists, or its **No list**, in the task's form: the lists are under the folder each keeps the task in, and the form says **Kept in…** below them. TABS says who will be able to open the task and asks before moving it. A journal always goes along into a restricted folder. You need to be allowed to change both folders. A task links to tasks of its own folder or of the data folder: a move that would break that is refused, naming the tasks. What was once in the data folder stays in the old versions the share keeps.
+- **Moving a task out of a restricted folder**, when it has a journal, asks whether the journal goes along. **Move without the journal** (the usual) loses it: the new one says only that the task came from another folder. **Move with the journal** lets whoever can open the new folder read all of it, including what people wrote. A journal that can't be read holds the move back.
 - **Adding a task in one line** says where it was kept. If `^list` is unknown, or names lists of two folders, nothing is added.
 - **A folder that can only be read** shows its tasks but nothing of them can be changed, and it is not offered for new ones.
-- **A task in two folders** (a move that did not finish) is listed in **Problems**, with what differs between the two copies. Look at it, then press **Remove the other copy**: the one shown stays. A long text is shown whole, with the place where the two part. The button is not there while one of the two can't be read or is not understood whole, and a copy that other tasks of its folder link to stays until those links are removed.
+- **A task in two folders** (a move that did not finish) is listed in **Problems**, with what differs between the two copies. Look at it, then press **Remove the other copy**: the one shown stays. The journal of the copy is joined to that of the task; when the copy is in a restricted folder and has a journal, you are asked first whether to keep it. A long text is shown whole, with the place where the two part. The button is not there while one of the two can't be read or is not understood whole, and a copy that other tasks of its folder link to stays until those links are removed.
 - **Two tabs:** what you attach or detach in one tab is done in the others when you go to them, and before they save anything.
 - **A form whose folder went away** keeps the folder you chose and can't be saved until the folder is back or you choose another.
 - **A share that does not answer at all** (a network drive that hangs, without an error) is waited for 30 seconds. Then TABS goes on without it, and the notice above the page says that it did not answer. It is used again within a minute or two of answering; **Try again** asks it at once and waits another 30 seconds. While TABS waits, what you save waits too. The data folder itself has no such limit, nor has a change being saved: if one of these hangs, reconnect the network, or disconnect the drive, and reload.
@@ -173,6 +192,7 @@ Do step 2 on each computer of each of those people. Its tasks then show together
 The permissions of the share are what keeps others out; TABS only avoids writing restricted text where they read.
 
 - What was once in the data folder stays in the share's old versions and in copies people already have. Create a sensitive task directly in the restricted folder.
+- What was **written in a journal** and moved with a task out of the folder is read by whoever can open the new one.
 - What **you type** in the title, notes or tags of a task of the data folder is read by everybody: TABS does not look for restricted names in it.
 - A computer that attached the folder keeps the titles of its coming reminders, and its notifications show them: on a shared or locked screen others can read them.
 - Someone with only the data folder can delete a person or a task that a restricted task names. The restricted task then shows it as not found.
@@ -186,6 +206,7 @@ When a file of the folder has something wrong, the header shows how many problem
 - An **error** means part of the file was not understood. TABS does not write that file until you correct it, so nothing in it is lost.
 - A **warning** is a rule not followed, such as a start after the due date. The value is kept.
 - A **copy** left by OneDrive, Dropbox or a similar program is not read: compare it with the original, move over what is missing, and remove it.
+- A **journal left behind**, whose task is gone or is in another folder, is listed here: it says what happened to the task, to whoever can open the folder. Remove it, or put it beside its task.
 
 Files can be corrected in any text editor ([Data Format](Data%20Format.md)).
 
@@ -197,4 +218,5 @@ Opened from an address, the browser's address bar offers to install TABS as an a
 
 - It sends nothing from a server: no e-mail, no push to your phone. With TABS closed, use the calendar file.
 - It does not protect the files: roles decide what the pages show, not who can read or write a folder. Use the permissions of your drive for that, and [restricted folders](#restricted-folders) for what only some may see.
+- A journal is not an audit trail: see [its limits](#the-journal-of-a-task).
 - It keeps no backup: keep the folder in something that does (a drive with versions, a sync client, git).

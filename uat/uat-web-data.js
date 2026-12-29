@@ -56,7 +56,7 @@ window.UAT_DATA = {
           steps: ["Attach a restricted folder of a share where you may only read, and complete one of its tasks"],
           expected: "The change is refused with a message; Settings then says that the folder can only be read, and the data folder can still be changed." },
         { id: "WEB-STO-016", title: "A task moved to a restricted folder and back",
-          steps: ["In the form of a task of the data folder choose a list of the restricted folder and save", "Answer Cancel, save again and answer Move", "Look for the task's file in both folders, then move it back to a list of the data folder"],
+          steps: ["In the form of a task of the data folder choose a list of the restricted folder and save", "Answer Cancel, save again and answer Move", "Look for the task's file in both folders, then move it back to a list of the data folder and answer Move without the journal"],
           expected: "The question says who will be able to open it. After Cancel nothing changed and the form is as typed. After Move the file is only in the restricted folder, and then only in the data folder." },
         { id: "WEB-STO-017", title: "Detach a restricted folder",
           steps: ["In Settings press Detach and confirm", "Reload the page"],
@@ -84,7 +84,13 @@ window.UAT_DATA = {
           expected: "Both times it is refused; the form still shows the restricted folder, says that it can't be written now, and nothing is written in the data folder." },
         { id: "WEB-STO-025", title: "A share that does not answer",
           steps: ["Attach a restricted folder that is on a network drive, close the page and make the drive hang: suspend the computer that shares it, or drop its packets in a firewall", "Open TABS and press Reopen folder", "Complete a task of the data folder", "Bring the share back and wait two minutes, or press Try again"],
-          expected: "After some seconds the page says that it waits; within about half a minute it opens with the data folder, and a notice says that the restricted folder did not answer. The task is completed. Once the share is back, its tasks show again without reloading." }
+          expected: "After some seconds the page says that it waits; within about half a minute it opens with the data folder, and a notice says that the restricted folder did not answer. The task is completed. Once the share is back, its tasks show again without reloading." },
+        { id: "WEB-STO-026", title: "The journal of a task that leaves a restricted folder",
+          steps: ["With the two example folders attached, open a task of the restricted folder that has a journal and write in it the word ZEBRA", "Edit it, choose a list of the data folder, save and read the question; answer Cancel", "Save again and answer Move without the journal, then search the files of the data folder for ZEBRA", "On a fresh copy of both folders, do the same and answer Move with the journal"],
+          expected: "The question says how many entries and changes the journal has and offers Move without the journal first. After Cancel nothing changed. Without it, the journal says only that the task came from another folder, and ZEBRA is nowhere in the data folder. With it, the whole journal is in the data folder and no longer in the restricted one." },
+        { id: "WEB-STO-027", title: "A task deleted takes its journal",
+          steps: ["In a copy of the example folder, with no restricted folder attached, open a task with a file in tasks/journal and press Delete", "Read the question and confirm"],
+          expected: "The question says the journal goes too; neither the task file nor its journal is left." }
       ]
     },
     {
@@ -147,7 +153,19 @@ window.UAT_DATA = {
           expected: "The task opens beside the list; the tick changes both and the panel stays open." },
         { id: "WEB-TSK-007", title: "A viewer only reads",
           steps: ["In the demonstration choose a viewer (RMS) in Who am I?", "Open Tasks, a task, and type #/tasks/new in the address"],
-          expected: "No box to add, no enabled tick and no Edit or Delete; the address of the form says it is not allowed." }
+          expected: "No box to add, no enabled tick and no Edit or Delete; the address of the form says it is not allowed." },
+        { id: "WEB-TSK-008", title: "The journal notes what changes",
+          steps: ["In a copy of the example folder, edit a task: change its due date, its assignee and its list, and save", "Read the journal below the notes, on the page and in the panel", "Complete a repeating task, then press Undo, and read its journal"],
+          expected: "The three changes are one entry, with who and when, newest first. The repetition shows Completed and then Completion taken back." },
+        { id: "WEB-TSK-009", title: "Writing in the journal",
+          steps: ["Choose an editor in Who am I?, write an entry with [[person:CSA]] in it and press Add", "Press Edit on it, change the text and save", "Choose another editor and look at the entry; then choose an administrator", "Write something in the box without pressing Add and go to another page"],
+          expected: "The entry shows with its author and the link works. After the correction it says edited. The other editor has no Edit or Delete; the administrator has both. Leaving with something written asks first." },
+        { id: "WEB-TSK-010", title: "A correction of an entry changed elsewhere",
+          steps: ["Open one folder in two windows and, in both, press Edit on the same entry", "Save a different text in the first, then save in the second"],
+          expected: "The second is refused; its text stays in the box and the page shows what the entry now says." },
+        { id: "WEB-TSK-011", title: "A journal that cannot be written",
+          steps: ["In a copy of the example folder, make tasks/journal read only (on a Mac: chmod a-w tasks/journal)", "Change the due date of a task with a journal and save", "Give the permission back and wait a minute"],
+          expected: "The task is saved, and a notice above every page names it, says why and says that closing the page loses the lines. After the permission is back the notice goes and the line is in the file." }
       ]
     },
     {
@@ -276,7 +294,16 @@ window.UAT_DATA = {
           expected: "With the folder attached both tasks show; without it neither does. A task may be listed twice in Problems for a moment, then once." },
         { id: "WEB-SYN-007", title: "Restricted text stays out of the data folder",
           steps: ["After WEB-SYN-006, search every file of the data folder, including the share's copies of removed files, for the titles of the restricted tasks"],
-          expected: "No current file of the data folder has them. A task that was moved in from the data folder may be found in old versions of the share." }
+          expected: "No current file of the data folder has them. A task that was moved in from the data folder may be found in old versions of the share." },
+        { id: "WEB-SYN-008", title: "Two people write in one journal",
+          steps: ["Open one folder on two computers, or in two browsers", "Add an entry to the same task in each, and wait a minute"],
+          expected: "Both entries are in the journal; neither is lost." },
+        { id: "WEB-SYN-009", title: "A journal with a merge left unfinished",
+          steps: ["In a text editor, add a line <<<<<<< HEAD and a line >>>>>>> other to a journal file, and open its task", "Remove the two lines and save"],
+          expected: "The section says that the journal cannot be shown, and the task still shows and can be changed. After removing the lines the journal is back." },
+        { id: "WEB-SYN-010", title: "A journal held by another program on a real share",
+          steps: ["On a shared or synchronised folder, open a journal file in a program that keeps it locked", "Change its task and save; close the program and wait"],
+          expected: "The task is saved, the notice says the journal could not be written, and it is written once the file is free." }
       ]
     },
     {
@@ -369,7 +396,10 @@ window.UAT_DATA = {
           expected: "No page is served." },
         { id: "WEB-SEC-004", title: "A link to a dangerous address",
           steps: ["In a task's notes write <a href=javascript:alert(1)>x</a> and save"],
-          expected: "It shows as text; nothing can be pressed and nothing runs." }
+          expected: "It shows as text; nothing can be pressed and nothing runs." },
+        { id: "WEB-SEC-005", title: "A journal is never markup",
+          steps: ["In a copy of the example folder, edit a journal file: write <img src=x onerror=alert(1)> in the text of an entry, in by_name and in the from and to of a change", "Open its task"],
+          expected: "The text shows as written everywhere; no box of alert opens and no picture appears." }
       ]
     }
   ]
