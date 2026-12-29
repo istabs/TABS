@@ -1,6 +1,6 @@
 # Training
 
-Eight modules. Modules 1 to 3 are for everyone who will use TABS; the others as the role needs.
+Nine modules. Modules 1 to 3 are for everyone who will use TABS; the others as the role needs.
 
 | Module | For | Time |
 |---|---|---|
@@ -12,6 +12,7 @@ Eight modules. Modules 1 to 3 are for everyone who will use TABS; the others as 
 | 6 People, roles and links | administrators | 20 minutes |
 | 7 Work together | teams sharing a folder | 20 minutes |
 | 8 Restricted folders | who keeps what only some may see | 20 minutes |
+| 9 The journal of a task | everyone | 15 minutes |
 
 ## Module 1: Open and install
 
@@ -130,3 +131,20 @@ See [Shared Folder and Git](Shared%20Folder%20and%20Git.md).
 **Expected result:** step 2 shows the folder's name beside its tasks and its lists apart; step 3 says **Kept in** that folder and no file of the data folder has the title; step 4 leaves the file only in the restricted folder; step 5 adds nothing and says why; step 6 shows a notice that the folder can't be used, then removes it; step 7 shows none of its tasks and changes no file.
 
 See [Restricted folders](User%20Manual.md#restricted-folders).
+
+## Module 9: The journal of a task
+
+**Objective:** see what happened to a task, write in its journal and know what it is not.
+
+**For:** anyone who will use it. **Needs:** module 3; the demonstration is enough. For steps 5 and 6, module 8.
+
+1. Open a task, press **Edit**, change the due date, the assignee and the list, and save. Read the journal below the notes.
+2. Write an entry with `[[person:CSA]]` in it and press **Add**. Follow the link.
+3. Correct your entry with **Edit**, save, and look for the word "edited". Press **Written only**, then **All**.
+4. Choose an editor who did not write the entry in **Who am I?** and open the task: look for **Edit** and **Delete** on it. Choose an administrator and look again.
+5. With the example folders of module 8, take a task of the restricted folder that has a journal, **Edit** it and choose a list of the data folder. Read the question and press **Move without the journal**.
+6. Search the files of the data folder for a word that was in that journal.
+
+**Expected result:** step 1 shows one entry with three lines; step 3 says it was edited; in step 4 the editor has no buttons and the administrator has; step 5 leaves in the journal only that the task came from another folder; step 6 finds nothing.
+
+See [The journal of a task](User%20Manual.md#the-journal-of-a-task).

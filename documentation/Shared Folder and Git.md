@@ -35,7 +35,7 @@ When two computers change one file before they sync, the client keeps both, unde
 
 ## A git clone
 
-Make the data folder a repository of its own, separate from the application's. Each change TABS makes is one file, so commits are small and two people who change different tasks never conflict.
+Make the data folder a repository of its own, separate from the application's. Each change TABS makes is one task file and, when something was changed or written, its journal in `tasks/journal/`, so commits are small and two people who change different tasks never conflict. Two who change one task conflict in its journal, and resolve it as any other file: keep both sets of entries and changes.
 
 1. Put these lines in `.gitattributes` at the top of the data folder, so that Windows does not change the line endings:
 

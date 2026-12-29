@@ -23,6 +23,8 @@ Opened from an address, choose **Install** in the address bar (Chrome or Edge). 
 
 ## New versions
 
+Version 1.5.0 adds a journal to each task, in `tasks/journal/`, made with the first change: there is nothing to set up or to migrate. An older version goes on reading and writing the tasks but notes nothing, and lists the folder `tasks/journal` once among its problems: have everyone who uses a folder update.
+
 With a new version published or served, TABS shows **A new version of TABS is ready** with a **Reload** button (also in an installed app, within an hour or when you come back to it). Finish what you are typing first. From a copy of the project, take the new files and reload.
 
 The folders a browser remembers, and the permission to edit them, belong to the address the application was opened from (SEC-0005). Do not serve anything else on the same port, and prefer the local server to double click.
