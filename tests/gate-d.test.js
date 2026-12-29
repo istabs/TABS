@@ -387,6 +387,29 @@ test('while the people can\'t be read, a line still says who the page said acts;
   assert.deepEqual([gone.by, gone.by_name, known.by, known.by_name], [null, '', '1', 'CSA']);
 });
 
+// The same for what the file of the task says, by the owner's decision of 2026-12-29: a task created, completed or
+// repeated by a save that finds people.toml held names who the page said acts.
+// @relation(TSK-0010, scope=function)
+// @relation(TSK-0011, scope=function)
+test('while the people can\'t be read, a task made or completed says who the page said acts, as its journal does', async () => {
+  const w = await world({}, { a: '', r: 'due = 2027-01-08\n[repeat]\nevery = 1\nunit = "days"\nfrom = "due"\n' }), rd = w.storage.read.bind(w.storage);
+  w.storage.read = async (p, m) => { if (p === 'people.toml') throw Object.assign(new Error('in use'), { name: 'NoModificationAllowedError' }); return rd(p, m); };
+  w.storage.files['people.toml'].lastModified += 5;
+  await w.repo.refresh();
+  assert.ok(w.repo.model.unread.has('people.toml'));
+  const made = await V.save_task(w.repo, ADMIN, null, { title: 'New', list: '2' });
+  assert.equal(made.created_by, '1');
+  assert.equal((await V.complete_task(w.repo, ADMIN, 'a')).task.done_by, '1');
+  assert.deepEqual((await V.complete_task(w.repo, ADMIN, 'r')).task.completions.map((c) => c.by), ['1']);
+  assert.ok(read(w.storage, 'a').changes.every((c) => c.by === '1'));
+  // taken back, the completion is found by who made it
+  assert.equal((await V.reopen_task(w.repo, ADMIN, 'a')).done_by, null);
+  for (const person of [null, 7, '../1', 'A B', 'x'.repeat(41)]) assert.equal((await V.save_task(w.repo, { person, role: 'admin' }, null, { title: 'By nobody' })).created_by, null, String(person));
+  w.storage.read = rd;
+  await w.repo.refresh();
+  assert.equal((await V.save_task(w.repo, { person: '99', role: 'admin' }, null, { title: 'By one deleted' })).created_by, null);
+});
+
 /* ---------- a hostile file ---------- */
 
 test('completing a repeating task with very many completions takes time in proportion to them', () => {

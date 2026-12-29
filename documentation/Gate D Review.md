@@ -45,7 +45,6 @@ Each started with a test that failed (`tests/gate-d.test.js`).
 - **A journal left behind** by a move that stopped after the task was moved is reported under Problems, and the application does not try to take it along again: its lines from then on are in the new folder, and who puts the old file beside the task by hand must join the two.
 - **A first reading that hangs** has no limit, as a save has none (M10). A folder already known not to answer is refused at once (defect 3).
 - **`tasks/journal/A.toml`** is reported for its name. On a disk that ignores capitals it is also the journal of the task `a`: it is read and written as that, with what it holds kept.
-- **Who made or completed a task** (`created_by`, `done_by`) is still nobody when the save reads the folder again and finds `people.toml` held. That is in the task's file and older than the journal; it is for the owner to decide with M11's release.
 - **A journal is no proof.** "Who am I?" is a choice, and whoever can write the folder can edit the file. The manual is to say so (row 4).
 - Found sound by the reviewer: every change written to the file of a task has exactly its lines, in a journal or waiting, with none false, none twice and none in the journal of another task, in 4 000 sessions of two tabs before the fixes, but for defects 5 and 6; no entry lost unless it was deleted, its task was, or "without" was chosen; nothing of a restricted folder in another unless agreed; `namesOf` leaves out a list of another restricted folder; "without" and "none" write only the bare line `folder`, also when it is tried again; the gate of the workspace refuses the kind `journal`; hostile journals (keys and ids named like members of JavaScript objects, arrays and tables 20 000 deep, 400 000 empty changes, a file over 5 MB) never hold a save back, touch no prototype and are read in linear time; names in `tasks/journal` that are not ids are problems and never the journal of another task; a file of a task that can't be read for one reading keeps its lines.
 
@@ -56,9 +55,9 @@ Each started with a test that failed (`tests/gate-d.test.js`).
 | 3 (the page) | `ws.journal` is refused (`unavailable`) for a folder that can't be read: the section says so and does not wait. After each action and each reading, say what is in `repo.unnoted`: lines that wait with their reason, and an entry without lines, which is the reason why a change could not be told and is gone with the next save. Say that lines that wait are lost when the page is closed. Show who corrected an entry when it is not its author, and escape `edited_by_name` as `by_name`. A line or an entry with `by` and no `by_name` shows the person's reference of now |
 | 4 (manual, UAT) | The limits above: what is not noted, lines that wait, three equal changes in a second, a journal left behind by a move, a journal is no proof. UAT by hand: a journal held by another program in a shared folder, and two computers |
 
-## A question for the owner
+## Decided by the owner after the gate
 
-While `people.toml` can't be read, a task that is created or completed by a save that reads the folder again is still written as made or completed by nobody (`created_by`, `done_by`), as since M3. Should that follow decision 5, and name who the page said acts? It is a change of what the task's file says, outside the journal, so it was not made here.
+While `people.toml` can't be read, a task that is created or completed also names who the page said acts (`created_by`, `done_by`, and `by` of a completion), as the lines of its journal do (decision 5). Before, it said nobody, as since M3. Decided and done on 2026-12-29 (TSK-0010, TSK-0011).
 
 ## Not done
 
