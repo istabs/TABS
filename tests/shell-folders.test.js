@@ -13,6 +13,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const V = require('../app/js/services/tasks.js');
+const C = require('../app/js/services/common.js');
 const { shell, formEl } = require('./page-shell.js');
 const { base, board, hr, watched, task, lists, T } = require('./folders.js');
 const { texts } = require('./example.js');
@@ -384,7 +385,7 @@ test('a task that would go to another folder is asked about: moved when agreed, 
   s.w.TABS.shell.who = '1';
   let calls = 0;
   s.behaviour.action = async (ctx, el) => {
-    if (await ctx.run((repo, to) => { calls++; return V.save_task(repo, ctx.actor, el.getAttribute('data-id'), Object.assign({ list: el.getAttribute('data-list') || null, folder: el.getAttribute('data-list') ? undefined : '' }, to === undefined ? {} : { move: to })); })) ctx.done('Moved.');
+    if (await ctx.run((repo, to, journal) => { calls++; return V.save_task(repo, ctx.actor, el.getAttribute('data-id'), Object.assign({ list: el.getAttribute('data-list') || null, folder: el.getAttribute('data-list') ? undefined : '' }, to === undefined ? {} : { move: to, journal })); })) ctx.done('Moved.');
   };
   const go = (id, list) => s.click({ 'data-action': 'act', 'data-id': id, 'data-list': list });
   await go('m', 'b1');
@@ -392,9 +393,29 @@ test('a task that would go to another folder is asked about: moved when agreed, 
   assert.deepEqual([b.writes, one.writes, calls], [[], [], 1]);
   s.answers.push(true); await go('m', 'b1');
   assert.ok(one.text(T('m')) && !b.text(T('m')));
-  s.answers.push(true); await go('m', '');
-  assert.match(s.asked[2], /everybody who has the data folder can open it/);
+  // it has a journal now, which others would read: with it, without it, or not at all
+  // @relation(TSK-0020, scope=line)
+  await go('m', '');
+  assert.match(s.asked[2], /everybody who has the data folder can open it.* Its journal has 2 noted changes: .*without it, the journal is lost\.$/s);
+  assert.equal(Array.from(s.buttons[0], (x) => x.label + '=' + x.value).join(), 'Move without the journal=without,Move with the journal=with,Cancel=null');
+  assert.ok(one.text(T('m')), 'not answered: it stays');
+  s.answers.push('without'); await go('m', '');
+  assert.match(b.text('tasks/journal/m.toml'), /field = "folder"/);
   assert.ok(b.text(T('m')) && !one.text(T('m')), 'to the base, whose key is an empty text');
+});
+
+// @relation(TSK-0020, scope=function)
+test('a copy whose journal would be read by others: the same question in its own words, and the answer reaches the service', async () => {
+  const s = await opened(base(), [handle(board())]), got = [];
+  s.w.TABS.shell.who = '1';
+  s.behaviour.action = (ctx) => ctx.run((repo, to, journal) => {
+    got.push([to, journal]);
+    if (!journal) throw C.ServiceError('It has a journal.', { name: 'Moving', move: { from: 'x', to: 'y', copy: true, journal: { entries: 1, changes: 0 } } });
+  });
+  for (const answer of ['with', 'without', null]) { s.answers.push(answer); await s.click({ 'data-action': 'act' }); }
+  assert.deepEqual(got.map((x) => x.join()), [',', 'y,with', ',', 'y,without', ',']);
+  assert.equal(Array.from(s.buttons[0], (x) => x.label + '=' + x.value).join(), 'Remove with its journal=without,Remove, keep its journal=with,Cancel=null');
+  assert.deepEqual([...new Set(s.asked)], ['It has a journal.']);
 });
 
 test('a service that asks again after the answer is told as a refusal, not asked for ever', async () => {

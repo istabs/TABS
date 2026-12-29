@@ -9,7 +9,7 @@
  * BUILD is the fingerprint of those files (npm run stamp, tools/stamp.js; tests/pwa.test.js fails while it is stale):
  * a change to any file changes this file, so the browser installs the new worker, which replaces the old cache.
  * It also answers the buttons of a notification, and shows what came due when the browser wakes it while no page is open. */
-var BUILD = '0f6ac6350dc463a1';
+var BUILD = 'efcb386dcb494cb3';
 var CACHE = 'tabs-' + BUILD;
 var FILES = [
   './',
@@ -54,6 +54,7 @@ var FILES = [
   'app/js/services/settings.js',
   'app/js/services/people.js',
   'app/js/services/lists.js',
+  'app/js/services/journal.js',
   'app/js/services/tasks.js',
   'app/js/services/alerts.js',
   'app/js/repo.js',

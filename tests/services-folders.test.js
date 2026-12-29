@@ -38,9 +38,9 @@ test('a move asks first, then goes with its other changes, to a list or to none,
   // x links to a, and stays: from the board to the base is no news to who has the board
   const t = await V.save_task(ws, EDITOR, 'a', { list: 'b1', title: 'A2', move: 'board' });
   assert.deepEqual([t.id, t.title, t.list, where(ws, 'a'), ws.model.problems], ['a', 'A2', 'b1', 'board', []]);
-  assert.deepEqual([b.text(T('a')), b.writes, x.writes], [undefined, ['-' + T('a')], [T('a')]]);
+  assert.deepEqual([b.text(T('a')), b.writes, x.writes], [undefined, ['-' + T('a')], [T('a'), 'tasks/journal/a.toml']]);
   await assert.rejects(V.move_to_folder(ws, EDITOR, 'a', '', '1'), (e) => { assert.match(e.message, /everybody who has the data folder can open it/); return e.name === 'Moving'; });
-  await V.move_to_folder(ws, EDITOR, 'a', '', null, '');
+  await V.move_to_folder(ws, EDITOR, 'a', '', null, '', undefined, 'without');
   assert.deepEqual([where(ws, 'a'), ws.model.task.get('a').list, x.text(T('a'))], ['', null, undefined]);
   await V.move_to_folder(ws, EDITOR, 'a', 'board', undefined, 'board');
   assert.deepEqual([where(ws, 'a'), ws.model.task.get('a').list], ['board', null], 'the list stays where it is');
@@ -159,6 +159,8 @@ test('a move cut at any step leaves the task whole in one folder at least, and s
       else if (at.length === 2) {
         assert.ok(error.code === 'partial' || error.code === 'write', what);
         assert.equal(again.model.twins.size, 1);
+      } else if (at[0] === to && error.code === 'journal') { // there is none, and it could not be told
+        assert.equal(t.title, 'Moved', what);
       } else if (at[0] === to) { // removed, and then nothing could be read: it can only say "may be in both"
         assert.deepEqual([error.code, t.title], ['partial', 'Moved'], what); assert.match(error.message, /may now be in both/);
       } else assert.deepEqual([at, t.title], [[from], id.toUpperCase()], what);
@@ -439,7 +441,7 @@ test('the actions of a row work in each folder, compared with what the page show
   const done = await V.complete_task(ws, EDITOR, 's1', ws.seen('task', 's1'));
   await V.undo_complete(ws, EDITOR, done.undo);
   await V.move_to_day(ws, EDITOR, 's1', '2027-01-09');
-  assert.deepEqual([...new Set(x.writes)], [T('s1')]); quiet(b);
+  assert.deepEqual([...new Set(x.writes)], [T('s1'), 'tasks/journal/s1.toml']); quiet(b);
   // no room between 1 and 2: a neighbour moves too, each in its folder
   await V.move_task(ws, EDITOR, 'm2', 'todo', 's1');
   const order = ws.model.tasks.filter((t) => ['m1', 'm2', 's1'].includes(t.id)).sort((p, q) => p.position - q.position).map((t) => t.id);
@@ -485,7 +487,7 @@ test('after every action of every service, no file of the base has an id, a titl
   for (const [what, f] of Object.entries(tries)) { try { await f(); } catch (e) { failed.push(what); } look(what); }
   assert.deepEqual(failed, ['wrong quick add', 'a link', 'a list of the other', 'the base said', 'a move not agreed'], 'only what must be refused was');
   // moved to the base because the person said so: the task, and not where it was
-  const t = await V.move_to_folder(ws, EDITOR, 'ztask1', '', null, '');
+  const t = await V.move_to_folder(ws, EDITOR, 'ztask1', '', null, '', undefined, 'without');
   assert.equal(t.list, null);
   assert.doesNotMatch(Object.values(b.files).map((f) => f.text).join('\n'), /zlist|ZEBRA folder|ZEBRA list/);
 });

@@ -6,6 +6,8 @@
  *                                         `who`: {at, by, by_name}, put in each line
  *   namesOf(m, folder)                    how a journal kept in `folder` calls the lists and the people of the model
  *   join(a, b)                            two journals of one task as one
+ *   resumed(changes, lines)               changes with those of the lines it does not have yet: lines that were tried
+ *                                         before, as a write may fail after it was done
  *   rows(journal, task)                   what a page shows, the newest first
  *
  * What a line says is written as a person reads it (the name of the list, not its id), so that it still says something
@@ -165,6 +167,9 @@
     return { entries: Array.from(byId.values()), changes: a.changes.concat(more) };
   }
 
+  // @relation(TSK-0018, scope=function)
+  function resumed(changes, lines) { return join({ entries: [], changes: changes }, { entries: [], changes: lines }).changes; }
+
   // What a page shows, the newest first: {kind: 'entry', at, by, by_name, entry}, {kind: 'changes', at, by, by_name,
   // changes} for what one person changed in one second, which is one save, and last {kind: 'created', at, by}.
   // @relation(TSK-0016, scope=function)
@@ -183,5 +188,5 @@
     return out;
   }
 
-  return { changesOf: changesOf, namesOf: namesOf, join: join, rows: rows, empty: empty, isEmpty: isEmpty, repeatText: repeatText, reminderText: reminderText, SILENT: SILENT };
+  return { changesOf: changesOf, namesOf: namesOf, join: join, resumed: resumed, rows: rows, empty: empty, isEmpty: isEmpty, repeatText: repeatText, reminderText: reminderText, SILENT: SILENT };
 });

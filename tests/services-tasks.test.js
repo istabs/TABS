@@ -203,7 +203,7 @@ test('complete: a repeating task moves on in one file, the same from the button,
   await save(w, 'b', { status: 'done' });
   const moved = await T.move_task(w.repo, EDITOR, 'c', 'done', 'd');
   assert.deepEqual(moved.next, r.next);
-  assert.deepEqual(w.writes, [P('a'), P('b'), P('c')]);
+  assert.deepEqual(w.writes, ['a', 'b', 'c'].flatMap((id) => [P(id), 'tasks/journal/' + id + '.toml']));
   for (const id of ['b', 'c']) assert.equal(w.text(id).replace('Task ' + id, 'Task a'), w.text('a'));
 });
 

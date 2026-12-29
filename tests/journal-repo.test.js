@@ -130,6 +130,20 @@ test('one that would be too large is not written, and the task is; an empty file
   assert.deepEqual(noted(w, 'b'), ['Task b>Two']);
 });
 
+test('a write that did its work and then failed: the lines tried again are not written twice; two equal ones are both kept', async () => {
+  const w = await world({}, { a: '' }), write = w.storage.write;
+  w.storage.write = async (p, t) => { const r = await write(p, t); if (/journal/.test(p)) throw new Error('cut after'); return r; };
+  await rename(w.repo, 'a', 'One');
+  assert.deepEqual([noted(w, 'a'), waiting(w.repo).map((x) => x[1])], [['Task a>One'], [1]]);
+  w.storage.write = write;
+  await w.repo.refresh();
+  assert.deepEqual([noted(w, 'a'), waiting(w.repo)], [['Task a>One'], []]);
+  await rename(w.repo, 'a', 'Two');
+  assert.deepEqual([noted(w, 'a'), waiting(w.repo)], [['Task a>One', 'One>Two'], []]);
+  await w.repo.save([{ kind: 'task', id: 'a', data: w.repo.model.task.get('a'), note: () => [line('Two', 'One'), line('Two', 'One')] }]);
+  assert.equal(noted(w, 'a').length, 4, 'new lines are never taken for old ones');
+});
+
 test('a note that throws is kept as a reason until the next save, and holds nothing back', async () => {
   const w = await world({}, { a: '', b: '' });
   await w.repo.save([{ kind: 'task', id: 'a', data: w.repo.model.task.get('a'), note: () => { throw new Error('a defect'); } }]);
@@ -201,8 +215,8 @@ test('a journal that comes or goes elsewhere: its problem comes and goes with it
   await w.outside(JP('gone'), old('x'));
   assert.deepEqual(await problems(), [JP('gone')]);
   assert.match(w.repo.model.problems[0].message, /^is the journal of a task that is not here/);
-  await w.repo.changeJournal('gone', () => ({ entries: [], changes: [] }));
-  assert.deepEqual(w.repo.model.problems, []);
+  assert.equal(await w.repo.removeJournal('gone'), true);
+  assert.deepEqual([w.repo.model.problems, await w.repo.removeJournal('gone')], [[], false]);
   await w.outside(JP('gone'), old('x'));
   await problems();
   await w.storage.remove(JP('gone'));

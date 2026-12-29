@@ -120,7 +120,7 @@ ${!c ? html`<p class="muted"><code>${t ? x.path : model().pathOf(m, 'task', id)}
     : html`${c.differs.length ? html`<table class="data copies"><thead><tr><th scope="col">Field</th><th scope="col">Shown, kept</th><th scope="col">In the other copy, to be removed</th></tr></thead>
 <tbody>${c.differs.map(differs)}</tbody></table>` : html`<p class="muted">The two say the same.</p>`}
 ${may ? html`<p><button type="button" class="danger" data-action="remove-copy" data-id="${id}" data-folder="${x.folder}" data-print="${c.print}" data-confirm="${c.differs.length
-    ? 'Remove the copy that differs? What only it says is lost. The task shown stays.' : 'Remove the other copy? The task shown stays.'}">Remove the other copy</button></p>` : ''}`}</li>`);
+    ? 'Remove the copy that differs? What only it says is lost. The task shown stays, and the journals of the two are joined.' : 'Remove the other copy? The task shown stays, and the journals of the two are joined.'}">Remove the other copy</button></p>` : ''}`}</li>`);
       });
     });
     return html`<h2>Tasks in two folders</h2><ul class="plain copies-list">${out}</ul>`;
@@ -151,7 +151,7 @@ ${list.length > SHOWN ? html`<p>and ${list.length - SHOWN} more, shown when thes
     actions: {
       'remove-copy': async function (ctx, el) {
         var id = el.getAttribute('data-id'), folder = el.getAttribute('data-folder'), agreed = el.getAttribute('data-print');
-        var t = await ctx.run(function (repo) { return tasks().remove_copy(repo, ctx.actor, id, folder, agreed); });
+        var t = await ctx.run(function (repo, to, journal) { return tasks().remove_copy(repo, ctx.actor, id, folder, agreed, journal); });
         if (t) ctx.done("Removed the other copy of '" + t.title + "'.");
       }
     }

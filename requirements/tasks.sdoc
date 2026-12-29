@@ -90,7 +90,9 @@ UID: TSK-0012
 TITLE: Deleting a task
 STATEMENT: >>>
 An administrator or an editor shall delete a task, unless another task links to it; the
-refusal shall name those tasks.
+refusal shall name those tasks. Its journal (TSK-0016) shall be deleted after it, whatever it
+holds, and the question shall say so; when it can't be, it shall be said that the task was
+deleted and which file is left.
 <<<
 
 [REQUIREMENT]
@@ -509,8 +511,8 @@ cannot be removed the new one shall be taken back, and when neither can be, both
 said. If the two files are then found gone, the task shall be written again; a folder that is
 no longer there is not a file that was removed. A change made elsewhere to the task while it
 was being moved is told as that, with nothing to overwrite. The question shall say that the
-task is taken out of the calendar file of the folder it leaves (ALR-0014). At no moment
-shall the task be in no folder.
+task is taken out of the calendar file of the folder it leaves (ALR-0014), and what becomes of
+its journal (TSK-0020). At no moment shall the task be in no folder.
 <<<
 
 [REQUIREMENT]
@@ -632,4 +634,34 @@ When a task was saved and its journal can't be written, the task shall stay save
 not written shall be kept while the application is open, with the reason, and written with
 the next save or reading of the folder that allows it, before any newer line of that task.
 Those of a task that is no longer in the folder shall be dropped.
+<<<
+
+[REQUIREMENT]
+UID: TSK-0019
+TITLE: Written entries of a journal
+STATEMENT: >>>
+An administrator or an editor shall write entries in the journal of a task: a text of 1 to
+5000 characters, kept with its author and moment. An entry shall be corrected or deleted only
+by its author or by an administrator, and one without an author only by an administrator; a
+corrected one keeps its author and moment and says when it was corrected. An entry changed
+or deleted since the page showed it shall not be changed. No entry shall be written for a
+task that is no longer in its folder. What was noted of a change by itself (TSK-0017) shall
+not be changed or deleted in the application.
+<<<
+
+[REQUIREMENT]
+UID: TSK-0020
+TITLE: The journal of a task that goes to another folder
+STATEMENT: >>>
+A journal shall be kept only in the folder of its task. When a task leaves the base its
+journal shall go with it. When it leaves a restricted folder and has a journal, the person
+shall be told how many entries and changes that has and choose whether it goes with the task;
+without it the journal is lost, and the new one shall say only that the task came from another
+folder, with nothing else that save changed. The same shall be asked when a copy in a
+restricted folder is removed; the journal of a copy is joined to that of the task kept,
+each entry and change once. That a task came from another folder shall be noted without
+naming a folder. The old journal shall be removed only after the task is in its new folder and
+the new journal was read back, and only while it is what was read. One that can't be read
+shall hold the task back, with nothing written; one that could not follow after the task moved
+shall be said, with the file that is left.
 <<<

@@ -9,7 +9,9 @@
  *                                                       saved) or, only when `overwrite` is true, Overwrite (save it
  *                                                       over the change made outside; STO-0044)
  *   {show: 'move', text, to}                            a question: the task goes to another folder, `to` ('' is the
- *                                                       base), and others will be able to read it, or no longer (TSK-0013)
+ *                                                       base), and others will be able to read it, or no longer (TSK-0013).
+ *                                                       With `journal`, {entries, changes}, also asks whether its journal
+ *                                                       goes with it (TSK-0020); `copy`: it is a copy that is removed
  *   {show: 'message', text, links, reload, keep, gone}  an error message that stays in the page until the next
  *                                                       action (UI-0003); links: the records to change first; reload:
  *                                                       the folder was read again or partly written, so the view is
@@ -75,12 +77,12 @@
       return { show: 'form', errors: e.errors, text: text };
     }
     // @relation(TSK-0013, scope=line)
-    if (e && e.name === 'Moving' && e.move) return { show: 'move', text: text, to: e.move.to };
+    if (e && e.name === 'Moving' && e.move) return Object.assign({ show: 'move', text: text, to: e.move.to }, e.move.journal ? { journal: e.move.journal, copy: !!e.move.copy } : {});
     if (e && e.name && Array.isArray(e.blockers) && Object.prototype.hasOwnProperty.call(e, 'errors')) {
       // a ServiceError: Forbidden, NotFound, InUse, Unreadable (its message names the files and what to do)
       var links = e.blockers.map(function (b) { return blockerLink(m, b); }).filter(Boolean);
-      // CalendarLeft: the task was moved (ALR-0014); Changed: the page showed an older record, so it is drawn again (STO-0047)
-      return { show: 'message', text: text, links: links, reload: e.name === 'Changed' || e.name === 'CalendarLeft' };
+      // CalendarLeft, JournalLeft: the task was moved or deleted (ALR-0014, TSK-0020); Changed: the page showed an older record, so it is drawn again (STO-0047)
+      return { show: 'message', text: text, links: links, reload: ['Changed', 'CalendarLeft', 'JournalLeft'].indexOf(e.name) >= 0 };
     }
     return { show: 'message', text: text, links: [], reload: false, unexpected: true };
   }

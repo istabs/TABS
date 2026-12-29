@@ -272,7 +272,7 @@
   async function save(ctx, values) {
     var id = ctx.route.params.id || null, before = id ? ctx.model.task.get(id) || null : null;
     var fields = fieldsFrom(ctx.model, before, values);
-    var saved = await ctx.run(function (repo, to) { return V.save_task(repo, ctx.actor, id, to === undefined ? fields : Object.assign({}, fields, { move: to }), id ? ctx.seen('task', id) : undefined); },
+    var saved = await ctx.run(function (repo, to, journal) { return V.save_task(repo, ctx.actor, id, to === undefined ? fields : Object.assign({}, fields, { move: to, journal: journal }), id ? ctx.seen('task', id) : undefined); },
       { form: 'task', values: values, fields: NAMES.concat(['rep_every']) });
     if (!saved) return;
     var text = "Saved '" + saved.title + "'.";
@@ -332,7 +332,7 @@
 <div class="page-head"><h1>${TV.tick(ctx, t, prefix)} ${t.title}</h1>
   ${edit ? html`<div class="actions-row"><a class="button" href="${ctx.href('tasks:edit', { id: t.id })}">Edit</a>
   <button type="button" data-action="archive" data-id="${t.id}">${t.archived ? 'Unarchive' : 'Archive'}</button>
-  <button type="button" class="danger" data-action="delete" data-confirm="Delete this task?">Delete</button></div>` : ''}</div>
+  <button type="button" class="danger" data-action="delete" data-confirm="Delete this task and its journal?">Delete</button></div>` : ''}</div>
 <dl class="facts">
   ${fact('Status', TV.STATUS[t.status] + (t.archived ? ' (archived)' : ''))}
   ${fact('Priority', t.priority === 'none' ? '' : TV.PRIORITY[t.priority])}
@@ -396,7 +396,7 @@ ${formOf(ctx, null)}${F.actions({})}`;
       if (!ctx.canEdit(t)) return P.forbidden.render(ctx, t);
       ctx.seen('task', t.id);
       return html`<p><a data-back href="${ctx.href('tasks:detail', { id: t.id })}">‹ Back</a></p><h1>Edit ${t.title}</h1>
-${formOf(ctx, t)}${F.actions({ canDelete: true, deleteMessage: 'Delete this task?' })}`;
+${formOf(ctx, t)}${F.actions({ canDelete: true, deleteMessage: 'Delete this task and its journal?' })}`;
     },
     actions: { 'add-line': addLine, kept: kept },
     forms: { task: save, delete: function (ctx) { return remove(ctx, ctx.href('tasks:list')); } }

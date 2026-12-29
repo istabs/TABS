@@ -13,7 +13,8 @@
  *
  *   repo.journal(id)          the journal of a task, read now: {data, problems, blocked, waiting} (TSK-0016)
  *   repo.changeJournal(id, fn)  write it as fn(what it holds now) returns it; a journal with nothing left is removed
- *   repo.unnoted              Map id -> {lines, why}: what could not be written in the journal of a task that was saved;
+ *   repo.removeJournal(id)    removes the journal of a task that was deleted, whatever it holds
+ *   repo.unnoted              Map id -> {lines, why, tried: how many of them were tried before}: what could not be written in the journal of a task that was saved;
  *                             tried again with every save and refresh (TSK-0018)
  *
  * A change of save() may have `note`: a function that is given the task as the folder had it when it was written (null
@@ -66,10 +67,10 @@
 (function (root, factory) {
   var node = typeof module === 'object' && module.exports;
   var api = factory(node ? require('./util.js') : root.TABS.util, node ? require('./toml-io.js') : root.TABS.tomlIo,
-    node ? require('./model.js') : root.TABS.model);
+    node ? require('./model.js') : root.TABS.model, node ? require('./domain/tasks/journal.js') : root.TABS.taskJournal);
   if (node) module.exports = api;
   else (root.TABS = root.TABS || {}).repo = api;
-})(typeof self !== 'undefined' ? self : globalThis, function (U, IO, M) {
+})(typeof self !== 'undefined' ? self : globalThis, function (U, IO, M, J) {
   'use strict';
 
   var PARALLEL = 16; // files read at once
@@ -260,13 +261,14 @@
   // client or a person can put an empty folder where the data folder was (STO-0037); loading it again opens it.
   // `opts.hold`: paths whose text is kept as it was last read, unread: a save that reads the folder again before it
   // checks its links (STO-0039) still compares the file it writes with the text its form was drawn from (STO-0035).
+  // `opts.quiet`: nothing is written, not even the lines that wait for a journal: the caller has them written.
   // @relation(STO-0037, scope=function)
   // @relation(STO-0039, scope=function)
   Repo.prototype.refresh = function (opts) {
     var self = this;
     return this._serial(async function () {
       var out = await self._refresh(opts);
-      await self._noteAgain();
+      if (!(opts && opts.quiet)) await self._noteAgain();
       return out;
     });
   };
@@ -495,16 +497,16 @@
       if (!x.note) return;
       var waiting = self.unnoted.has(x.id) ? self.unnoted.get(x.id).lines : [], lines = [], why = '';
       // what changed could not be told: a defect, which is said and holds nothing back
-      try { lines = x.note(x.was) || []; } catch (e) { why = reasonOf(e); }
-      if (lines.length || why) self.unnoted.set(x.id, { lines: waiting.concat(lines), why: why });
+      try { lines = x.note(x.was, self.files.get(x.path).parsed.data) || []; } catch (e) { why = reasonOf(e); }
+      if (lines.length || why) self.unnoted.set(x.id, { lines: waiting.concat(lines), why: why, tried: waiting.length });
     });
     for (var id of Array.from(this.unnoted.keys())) {
-      var lines = this.unnoted.get(id).lines;
+      var lines = this.unnoted.get(id).lines, tried = this.unnoted.get(id).tried || 0;
       if (!lines.length) continue;
       try {
-        await this._changeJournal(id, function (j) { return { entries: j.entries, changes: j.changes.concat(lines) }; });
+        await this._changeJournal(id, function (j) { return { entries: j.entries, changes: J.resumed(j.changes, lines.slice(0, tried)).concat(lines.slice(tried)) }; });
         this.unnoted.delete(id);
-      } catch (e) { this.unnoted.set(id, { lines: lines, why: reasonOf(e) }); }
+      } catch (e) { this.unnoted.set(id, { lines: lines, why: reasonOf(e), tried: lines.length }); }
     }
   };
 
@@ -524,18 +526,32 @@
     return now.notText ? IO.notTextFile(path) : IO.parseFile(path, now.text);
   }
 
-  // Reads the journal of the task `id`, gives it to `fn` and writes what that returns (null: nothing to write). Under
-  // the lock of the tabs.
+  // The journal of the task `id` as it is now, to add to it or to take it elsewhere: {there, text, data}; refused when
+  // it can't be read or is not understood.
   // @relation(TSK-0016, scope=function)
-  Repo.prototype._changeJournal = async function (id, fn) {
-    var path = IO.pathOf('journal', id), wrong = folderProblem(this.folderProblems, path), now, was, next, text;
-    if (wrong) throw RepoError('blocked', path + ' can\'t be saved: ' + wrong.file + ' ' + wrong.message + '.', { paths: [wrong.file] });
+  Repo.prototype._readJournal = async function (id) {
+    var path = IO.pathOf('journal', id), now, was;
     try { now = await this.storage.read(path, IO.MAX_FILE); } catch (e) {
       throw RepoError('write', path + ' could not be read to add to it: ' + reasonOf(e), { paths: [], failed: path, cause: e });
     }
     was = journalIn(path, now);
     if (was.blocked) throw RepoError('blocked', path + ' has a problem that must be fixed before the application writes it: ' + firstError({ problems: was.problems }, path) + '.', { paths: [path] });
-    next = fn({ entries: was.data.entries, changes: was.data.changes });
+    return { there: !!now, text: now ? now.text : null, data: { entries: was.data.entries, changes: was.data.changes } };
+  };
+  // Refuses when the folder has something in the way of a journal (STO-0042).
+  Repo.prototype._journalWay = function (id) {
+    var path = IO.pathOf('journal', id), wrong = folderProblem(this.folderProblems, path);
+    if (wrong) throw RepoError('blocked', path + ' can\'t be saved: ' + wrong.file + ' ' + wrong.message + '.', { paths: [wrong.file] });
+  };
+
+  // Reads the journal of the task `id`, gives it to `fn` and writes what that returns (null: nothing to write). Under
+  // the lock of the tabs.
+  // @relation(TSK-0016, scope=function)
+  Repo.prototype._changeJournal = async function (id, fn) {
+    var path = IO.pathOf('journal', id), was, next, text;
+    this._journalWay(id);
+    was = await this._readJournal(id);
+    next = fn(was.data);
     if (!next) return false;
     var none = !next.entries.length && !next.changes.length;
     if (!none) {
@@ -543,7 +559,7 @@
       if (IO.overLimit(text)) throw RepoError('too-large', path + ' would be larger than ' + IO.MAX_FILE / 1024 / 1024 + ' MB, the most a file of the data folder can hold.', { paths: [path] });
     }
     try {
-      if (!none) await this.storage.write(path, text); else if (now) await this.storage.remove(path);
+      if (!none) await this.storage.write(path, text); else if (was.there) await this.storage.remove(path);
     } catch (e) {
       throw RepoError('write', path + ' could not be ' + (none ? 'removed' : 'saved') + ': ' + reasonOf(e), { paths: [], failed: path, cause: e });
     }
@@ -559,10 +575,35 @@
     var self = this;
     if (this.readOnly) throw RepoError('read-only', 'The folder is open for reading only.');
     return this._locked(async function () {
-      if (!self.journals.has(id)) self._notEmptied(await self._scan()); // a new file is not written into a folder put in the place of this one (STO-0037)
-      var had = self.journals.has(id), done = await self._changeJournal(id, fn);
-      if (had !== self.journals.has(id) && !self.model.folderOf.task.has(id)) self._rebuild(); // the problem of a journal without its task
-      return done;
+      var path = IO.pathOf('task', id), task;
+      try { task = await self.storage.read(path, 0); } catch (e) {
+        throw RepoError('write', path + ' could not be read to check it, so nothing was written in its journal: ' + reasonOf(e), { paths: [], failed: path, cause: e });
+      }
+      if (!task) {
+        self._notEmptied(await self._scan()); // nothing is written into a folder put in the place of this one (STO-0037)
+        throw RepoError('folder', path + ' is no longer there, so nothing was written in its journal: the task was deleted or moved.', { paths: [] });
+      }
+      return await self._changeJournal(id, fn);
+    });
+  };
+
+  // Removes the journal of a task that was deleted, whatever it holds, with the lines that wait for it. False when there
+  // was none.
+  // @relation(TSK-0012, scope=function)
+  Repo.prototype.removeJournal = function (id) { return this._serial(this._removeJournal.bind(this, id)); };
+  Repo.prototype._removeJournal = async function (id) {
+    var self = this, path = IO.pathOf('journal', id);
+    if (this.readOnly) throw RepoError('read-only', 'The folder is open for reading only.');
+    if (this.model.folderOf.task.has(id)) throw RepoError('folder', path + ' is the journal of a task that is here, so it was not removed.', { paths: [] });
+    return this._locked(async function () {
+      self.unnoted.delete(id);
+      var there;
+      try {
+        there = !!(await self.storage.read(path, 0));
+        if (there) await self.storage.remove(path);
+      } catch (e) { throw RepoError('write', path + ' could not be removed: ' + reasonOf(e), { paths: [], failed: path, cause: e }); }
+      if (self.journals.delete(id)) self._rebuild(); // the problem of a journal without its task
+      return there;
     });
   };
 

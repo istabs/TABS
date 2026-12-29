@@ -84,7 +84,7 @@ async function shell(files, opts = {}) {
   };
   const session = {}, local = Object.assign({}, opts.local);
   const store = (o) => ({ getItem: (k) => (k in o ? o[k] : null), setItem: (k, v) => { o[k] = String(v); }, removeItem: (k) => { delete o[k]; } });
-  const waited = [], conflicts = [], choices = [], asked = [], askedOptions = [], answers = [], scrolls = [], log = [], reopened = [], reloads = [];
+  const waited = [], conflicts = [], choices = [], asked = [], askedOptions = [], buttons = [], answers = [], scrolls = [], log = [], reopened = [], reloads = [];
   const intervals = [], closed = [], hold = { on: false, end: null, closes: true }; // a question left open
   const opened = {}, storage = opts.storage || new MemoryStorage(files, 'example');
   if (opts.readOnly) storage.readOnly = true;
@@ -103,7 +103,7 @@ async function shell(files, opts = {}) {
     html: H, router: require('../app/js/ui/router.js'), who: require('../app/js/ui/who.js'), errors: require('../app/js/ui/errors.js'),
     forms: require('../app/js/ui/forms.js'), repo: require('../app/js/repo.js'), names: require('../app/js/domain/names.js'),
     services: { common: require('../app/js/services/common.js'), tasks: require('../app/js/services/tasks.js') },
-    dialog: { close: () => { closed.push(1); if (hold.end && hold.closes) hold.end(null); }, confirm: (text, o) => { asked.push(text); askedOptions.push(o || null); if (hold.on) return new Promise((r) => { hold.end = (v) => { hold.end = null; r(v === true); }; }); return Promise.resolve(answers.length ? answers.shift() : false); }, conflict: (text, overwrite) => { conflicts.push([text, overwrite]); waited.push(body.classList.contains('working')); if (hold.on) return new Promise((r) => { hold.end = (v) => { hold.end = null; r(v); }; }); return Promise.resolve(choices.length ? choices.shift() : null); } },
+    dialog: { close: () => { closed.push(1); if (hold.end && hold.closes) hold.end(null); }, confirm: (text, o) => { asked.push(text); askedOptions.push(o || null); if (hold.on) return new Promise((r) => { hold.end = (v) => { hold.end = null; r(v === true); }; }); return Promise.resolve(answers.length ? answers.shift() : false); }, ask: (text, b) => { asked.push(text); buttons.push(b); return Promise.resolve(answers.length ? answers.shift() : null); }, conflict: (text, overwrite) => { conflicts.push([text, overwrite]); waited.push(body.classList.contains('working')); if (hold.on) return new Promise((r) => { hold.end = (v) => { hold.end = null; r(v); }; }); return Promise.resolve(choices.length ? choices.shift() : null); } },
     detailPanel: { wire: () => (opts.panel ? panel : null), layout: () => '', bar: () => H.html`` },
     // the real rules of ui/folders.js, over what the browser would keep
     folders: Object.assign({}, require('../app/js/ui/folders.js'), { load: () => Promise.resolve(opts.remembered ? [opts.remembered] : []), pick: () => { picks.push(1); return opts.picked ? Promise.resolve(opts.picked) : Promise.reject(Object.assign(new Error('x'), { name: 'AbortError' })); }, permission: () => Promise.resolve('prompt') }, opts.folders),
@@ -136,7 +136,7 @@ async function shell(files, opts = {}) {
   await settle();
   const messages = () => ids.messages.kids.map((k) => k.outerHTML);
   return {
-    w, ids, TABS, hold, closed, key: () => fire(docListeners)('keydown'), body, root, storage, asked, askedOptions, answers, scrolls, log, reopened, reloads, pageCalls, behaviour, messages, told,
+    w, ids, TABS, hold, closed, key: () => fire(docListeners)('keydown'), body, root, storage, asked, askedOptions, buttons, answers, scrolls, log, reopened, reloads, pageCalls, behaviour, messages, told,
     updateReady: () => fire(docListeners)('tabs-update'),
     click: (attrs) => fire(docListeners)('click', { target: target(attrs), button: 0 }),
     submit: (form) => fire(docListeners)('submit', { target: form }),

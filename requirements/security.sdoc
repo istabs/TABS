@@ -73,6 +73,8 @@ Whatever asks for a save, the system shall refuse, with nothing written, to put 
 list of another folder, a task of another folder (only a move takes it there), a task in a
 list of another folder or in a list that is not known, a new link to a task of another
 restricted folder or to a task that is not known, or a calendar without saying of which
-folder it is; and to put in a restricted folder anything but lists and tasks. What a file
-already had is kept.
+folder it is; and to put in a restricted folder anything but lists and tasks, with the
+journals of its tasks. The journal of a task shall be written only in the folder of the task,
+never name a list of another restricted folder, and leave a restricted folder only when the
+person chose so (TSK-0020). What a file already had is kept.
 <<<
