@@ -50,3 +50,7 @@ Nothing, since T3. The members of TABS's `services/common.js` that ContractMgr2'
 ## People
 
 Once plugged in, ContractMgr2's own delete of a person is used; since T3 it also refuses a person whom tasks name (its INT-0006).
+
+## The journals of the tasks (M11, not in ContractMgr2 yet)
+
+TABS is bringing in a journal for each task, in `tasks/journal/<id>.toml` ([Data Format](Data%20Format.md#tasksjournalidtoml)). ContractMgr2 1.15.1 does not know it: it lists the folder `tasks/journal` once among its problems, goes on reading and writing the tasks, and notes nothing of what is changed there. What it will need: the kind `journal` and `NOTED` of `toml-io.js`, `domain/tasks/journal.js`, and the journals of `repo.js` and `model.js`. The rest of M11 completes this list.

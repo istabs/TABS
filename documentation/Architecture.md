@@ -53,6 +53,7 @@ A static page: HTML, CSS and classic scripts in the namespace `TABS`, no build s
 | `domain/days.js` (M6) | `plain`, a day as people read it ("Fri 8 Jan 2027"), from `task-views.js`: the worker needs it too |
 | `ui/folders.js` (M6) | its IndexedDB code is now `idb.js`, shared with the alerts |
 | `main.js`, `ui/folders.js`, `ui/who.js`, `ui/errors.js`, `storage.js`, `tools/gen-example.js` (M9) | restricted folders: attach, detach, reopen and their states; `canEdit`; the question of a move; `demoStorage` takes a name; the example has a restricted folder |
+| `repo.js`, `toml-io.js` (M11) | the journals of the tasks: `note` in a change of `save`, `journal`, `changeJournal`, `unnoted`; the kind `journal` and the role of that name |
 | `repo.js` (M6) | `saveCalendar`; `_locked`, the wait for the other tabs, taken out of `save` |
 | `model.js` (M9) | `build(files, folders)`: the files of several folders. Beside the records: `folderOf` (which folder each task and list is of), `listsOf`, `twins`; `place`, `folderOf` and `pathOf` name a file of the model. With one folder nothing is different |
 | `sw.js` (M6) | loads the rules of the alerts, and answers `periodicsync` and `notificationclick` |
@@ -98,9 +99,20 @@ Pure: they are given the model, the moment and the person, and change neither th
 | `board.js` | `TABS.taskBoard` | the columns, and the new positions when a record moves (`place`, for lists too) |
 | `calendar.js` | `TABS.taskCalendar` | the weeks of a month, the tasks of each day, moving to a day |
 | `demo-dates.js` | `TABS.demoDates` | the example's dates moved to today, for the demonstration (STO-0046) |
+| `journal.js` | `TABS.taskJournal` | what a save changed in a task, as the lines of its journal (`changesOf`), and how a journal is joined with another (`join`) and shown (`rows`) (M11) |
 | `links.js` | `TABS.taskLinks` | the `[[kind:key]]` of the notes, as pieces and targets; no markup |
 
 A moment is always compared as UTC text to the second; a day is always that of the organisation's time zone.
+
+### The journal of a task (M11, TSK-0016 to TSK-0018)
+
+A file of its own, `tasks/journal/<id>.toml`, as the owner decided, and not a list inside the task's file as ContractMgr2's journals of contracts are: the task's file keeps its format, so other versions go on writing it, and two people who change one task in two git clones merge the task cleanly.
+
+- **What changed is compared, not told.** A change given to `repo.save` may carry `note(before)`; `before` is the task as the folder had it at the moment of writing, so after "Overwrite" the journal says what was really replaced. `changesOf` compares the two versions, and a test fails when a field of the task is neither noted nor in `SILENT`.
+- **The task first, then its journal**, under the same lock and in the same turn of the queue. The journal is read then, the lines are added, and it is written: read and written in one go, it is never in conflict, so it is not in `repo.files` and has no "seen".
+- **It never makes a save fail.** What can't be written waits in `repo.unnoted` and is tried again with each save and each refresh. The page is to say it (row 3). The alternative, the journal first, could note what was never saved.
+- **Known by name, not read** (`roleOf` gives `journal`): `repo.journals` holds the ids, `model.js` warns of those without their task, `repo.journal(id)` reads one.
+- From ContractMgr2: the name of the author kept beside the id (`author_name`), changes apart from entries, and the order of its `rows`. Its entries are formatted text with pictures and todos; these are plain text, as the notes of a task.
 
 ### What a person does (`app/js/services/`, M3)
 

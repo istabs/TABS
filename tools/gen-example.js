@@ -32,7 +32,7 @@ function walk(dir, rel = '') {
 // {path: text} of the TOML files, in a fixed order
 function read(dir) {
   const files = {};
-  for (const p of walk(dir)) if (io.roleOf(p) === 'toml') files[p] = fs.readFileSync(path.join(dir, p), 'utf8');
+  for (const p of walk(dir)) if (['toml', 'journal'].includes(io.roleOf(p))) files[p] = fs.readFileSync(path.join(dir, p), 'utf8');
   return files;
 }
 function build(dir = EX, restricted = RESTRICTED) {
