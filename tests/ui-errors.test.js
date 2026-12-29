@@ -27,12 +27,16 @@ test('conflict: a question, Reload or Overwrite, with the files; no Overwrite wh
 // @relation(STO-0049, scope=function)
 test('several folders: a move is a question; a folder that can\'t be used is said, and the view drawn again with what was typed', () => {
   for (const to of ['board', '']) assert.deepEqual(E.describe(C.ServiceError('It would go.', { name: 'Moving', move: { from: 'x', to } })), { show: 'move', text: 'It would go.', to });
+  // @relation(TSK-0020, scope=line)
+  for (const copy of [undefined, true]) assert.deepEqual(E.describe(C.ServiceError('It would go.', { name: 'Moving', move: { from: 'x', to: '', journal: { entries: 1, changes: 0 }, copy } })), { show: 'move', text: 'It would go.', to: '', journal: { entries: 1, changes: 0 }, copy: !!copy });
   for (const code of ['unavailable', 'folder']) assert.deepEqual(E.describe(RepoError(code, 'msg')), { show: 'message', text: 'msg', links: [], reload: true, keep: true });
 });
 
 test('a task moved whose calendar could not be changed: said, and the view drawn again', () => {
-  const d = E.describe(C.ServiceError('It has moved.', { name: 'CalendarLeft' }));
-  assert.deepEqual([d.show, d.text, d.reload, !!d.keep], ['message', 'It has moved.', true, false]);
+  for (const name of ['CalendarLeft', 'JournalLeft']) {
+    const d = E.describe(C.ServiceError('It has moved.', { name }));
+    assert.deepEqual([d.show, d.text, d.reload, !!d.keep], ['message', 'It has moved.', true, false]);
+  }
 });
 
 test('the other codes of the repository: a message that stays; drawn again when the folder was read or partly written', () => {

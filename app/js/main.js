@@ -600,7 +600,7 @@ Chrome or Edge.</p>`);
     var p = Object.create(repo);
     p.save = function (changes, opts) { return repo.save(changes, Object.assign({}, opts, { force: true })); };
     p.refresh = function (opts) { return repo.refresh(opts); };
-    p.load = function () { return repo.load(); };
+    ['load', 'journal', 'changeJournal', 'removeJournal'].forEach(function (k) { p[k] = function () { return repo[k].apply(repo, arguments); }; });
     return p;
   }
 
@@ -671,9 +671,10 @@ Chrome or Edge.</p>`);
       return false;
     }
     if (d.show === 'move' && !asked) {
-      var agreed = await ask(function () { return DLG.confirm(d.text + ' Move it?', { ok: 'Move', danger: true }); });
+      // with a journal that would be read by others: with it, without it, or not at all (TSK-0020)
+      var agreed = await ask(function () { return d.journal ? DLG.ask(d.text, journalChoices(d.copy)) : DLG.confirm(d.text + ' Move it?', { ok: 'Move', danger: true }); });
       if (moved(at)) return false;
-      if (agreed) return await attempt(function (r) { return fn(r, d.to); }, repo, opts, at, true);
+      if (agreed) return await attempt(function (r) { return fn(r, d.to, d.journal ? agreed : undefined); }, repo, opts, at, true);
       asSaved(opts); // a form stays as it was typed
       return false;
     }
@@ -689,6 +690,12 @@ Chrome or Edge.</p>`);
     // read again, or written in part: show it as it is
     if (d.reload) { paintBar(); if (!moved(at) || !shell.dirty) again(opts.form); } else asSaved(opts);
     return false;
+  }
+
+  // @relation(TSK-0020, scope=function)
+  function journalChoices(copy) {
+    return [{ label: copy ? 'Remove with its journal' : 'Move without the journal', value: 'without', cls: 'danger default' },
+      { label: copy ? 'Remove, keep its journal' : 'Move with the journal', value: 'with', cls: 'danger' }, { label: 'Cancel', value: null }];
   }
 
   // An action refused from a box or a choice of the page (not a form of a record) leaves it as the person set it: it

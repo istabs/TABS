@@ -1,6 +1,7 @@
 /*
- * What a person does with a task. Every action but one writes one file: moving a task on the board may also give new
- * positions to neighbours (domain/tasks/board.js), written after it.
+ * What a person does with a task. Every action but one writes one task: moving a task on the board may also give new
+ * positions to neighbours (domain/tasks/board.js), written after it. What each changed is noted in the journal of the
+ * task (services/journal.js), written after it too.
  *
  * An editor or an administrator does all of it, deleting included (archiving keeps the task). `fields` holds only what
  * changes: a field that is not given stays as it is, and one sent back as it was is kept as written, even when a rule
@@ -18,10 +19,11 @@
     node ? require('../domain/names.js') : root.TABS.names, node ? require('../domain/tasks/recurrence.js') : root.TABS.recurrence,
     node ? require('../domain/tasks/status.js') : root.TABS.taskStatus, node ? require('../domain/tasks/board.js') : root.TABS.taskBoard,
     node ? require('../domain/tasks/calendar.js') : root.TABS.taskCalendar, node ? require('../domain/tasks/quick-add.js') : root.TABS.quickAdd,
-    node ? require('./common.js') : root.TABS.services.common, node ? require('../domain/tasks/ics.js') : root.TABS.ics);
+    node ? require('./common.js') : root.TABS.services.common, node ? require('../domain/tasks/ics.js') : root.TABS.ics,
+    node ? require('./journal.js') : root.TABS.services.journal);
   if (node) module.exports = api;
   else ((root.TABS = root.TABS || {}).services = root.TABS.services || {}).tasks = api;
-})(typeof self !== 'undefined' ? self : globalThis, function (U, IO, M, D, N, R, S, B, K, Q, C, I) {
+})(typeof self !== 'undefined' ? self : globalThis, function (U, IO, M, D, N, R, S, B, K, Q, C, I, J) {
   'use strict';
 
   var MINUTES = 525600;
@@ -224,7 +226,9 @@
   }
 
   function textOf(t) { return IO.serialize('task', t); }
-  function change(t) { return { kind: 'task', id: t.id, data: t }; }
+  // `t` as it is to be saved, with what tells its journal the change.
+  // @relation(TSK-0017, scope=function)
+  function change(repo, m, actor, t) { return { kind: 'task', id: t.id, data: t, note: J.noteOf(repo, m, actor, M.folderOf(m, 'task', t.id)) }; }
   // Refuses what would leave one task as two, or bring back another copy of it, while it is in more than one folder.
   // @relation(STO-0050, scope=function)
   function onlyOne(m, self, what, but) {
@@ -238,8 +242,8 @@
   }
 
   // Writes the task unless it is what it was. `seen`: the text its form was drawn from (STO-0045).
-  async function put(repo, self, t, seen) {
-    if (!self || textOf(self) !== textOf(t)) await repo.save([change(t)], self ? C.seenOf('task', t.id, seen, repo.model) : undefined);
+  async function put(repo, actor, self, t, seen) {
+    if (textOf(self) !== textOf(t)) await repo.save([change(repo, repo.model, actor, t)], C.seenOf('task', t.id, seen, repo.model));
     return repo.model.task.get(t.id);
   }
 
@@ -261,6 +265,8 @@
   // Also folder ('' is the base), for a task with no list: a task is kept in the folder of its list. Changing it, or
   // choosing a list of another folder, moves the task there with the other changes. Who can read it changes then, so it
   // is a refusal, 'Moving' (error.move: {from, to}), until fields.move is the folder it goes to: the person was asked.
+  // Out of a restricted folder with a journal, error.move.journal is what that holds ({entries, changes}), and it is asked
+  // until fields.journal is 'with' or 'without' too (TSK-0020).
   // `seen`: what repo.seen('task', id) gave when the form was drawn. With it, a task that was read again since, by
   // another action or when the window got the focus, is asked about like one changed elsewhere (STO-0045).
   // When a link to another record is chosen, what changed in the folder is read again first, so that one deleted
@@ -307,19 +313,20 @@
       return out;
     });
     t = withStatus(repo, m, actor, t, status).task;
-    if (moving) return moveTo(repo, m, self, t, from, to, C.field(fields, 'move'), seen);
+    if (moving) return moveTo(repo, m, actor, self, t, from, to, C.field(fields, 'move'), seen, C.field(fields, 'journal'));
     if (fresh) {
       t.position = lastPosition(m, t.status);
       await repo.save([{ kind: 'task', id: t.id, folder: to, data: t }]);
       return repo.model.task.get(t.id);
     }
-    return put(repo, self, t, seen);
+    return put(repo, actor, self, t, seen);
   }
 
   // `self`, as `t`, from the folder `from` to `to`: what forbids it, then the question, then the workspace does it.
   // @relation(TSK-0013, scope=function)
   // @relation(LNK-0005, scope=function)
-  async function moveTo(repo, m, self, t, from, to, agreed, seen) {
+  // @relation(TSK-0020, scope=function)
+  async function moveTo(repo, m, actor, self, t, from, to, agreed, seen, journal) {
     onlyOne(m, self, 'moved', to);
     var there = (m.twins.get(self.id) || [])[0], other = there ? differing(self, there.data) : [];
     if (other.length) throw C.ServiceError("'" + self.title + "' is already in " + C.folderLabel(m, to) + ', as ' + there.path + ', and differs in: ' + other.join(', ') + '. Compare the two and remove one first.', { name: 'TaskError' });
@@ -327,15 +334,33 @@
     if (users.length) {
       throw C.ServiceError("'" + self.title + "' is linked from " + C.count(users.length, 'task', 'tasks') + ' outside ' + C.folderLabel(m, to) + ", so it can't be moved there. Remove the link first.", { name: 'InUse', blockers: users });
     }
-    if (agreed !== to) {
+    var held = await J.leaving(repo, m, self, from), some = held.entries + held.changes > 0, asks = !!from && some;
+    if (agreed !== to || (asks && !answered(journal))) {
       throw C.ServiceError("'" + self.title + "' would go from " + C.folderLabel(m, from) + ' to ' + C.folderLabel(m, to) + ': from then on ' +
         (to ? 'only who has that folder can open it' : 'everybody who has the data folder can open it') + '. The copies and old versions that the shared folder or other people keep of its file stay where they are. It is taken out of the calendar file kept in ' +
-        C.folderLabel(m, from) + ', if there is one.',
-        { name: 'Moving', move: { from: from, to: to } });
+        C.folderLabel(m, from) + ', if there is one.' + (asks ? ' Its journal has ' + contents(held) + ': with it, who can open the task can read all of that; without it, the journal is lost.' : some ? ' Its journal goes with it.' : ''),
+        { name: 'Moving', move: Object.assign({ from: from, to: to }, asks ? { journal: held } : {}) });
     }
-    await repo.move({ id: self.id, from: from, to: to, data: t }, { seen: seen });
-    await outOfCalendar(repo, m, from, self, 'was moved');
+    await leave(repo, m, from, self, 'was moved', function () {
+      return repo.move({ id: self.id, from: from, to: to, data: t, journal: asks ? journal : 'none', note: J.movedNote(repo, m, actor, to) }, { seen: seen, base: m });
+    });
     return repo.model.task.get(self.id);
+  }
+
+  function answered(journal) { return journal === 'with' || journal === 'without'; }
+  function contents(held) {
+    return [held.entries ? C.count(held.entries, 'written entry', 'written entries') : '', held.changes ? C.count(held.changes, 'noted change', 'noted changes') : ''].filter(Boolean).join(' and ');
+  }
+
+  // Runs `act`, which takes the file of the task `self` out of the folder `from`, then takes it out of the calendar kept
+  // there. A journal that could not follow is said after both: what is left behind is read by who should not.
+  // @relation(TSK-0020, scope=function)
+  async function leave(repo, m, from, self, done, act) {
+    var left = null, calendar = null;
+    try { await act(); } catch (e) { if (!e || e.code !== 'journal') throw e; left = e; }
+    try { await outOfCalendar(repo, m, from, self, done); } catch (e) { calendar = e; }
+    if (left) throw C.ServiceError("'" + self.title + "' " + done + ', but ' + left.message + (calendar ? ' ' + calendar.message : ''), { name: 'JournalLeft', paths: left.paths });
+    if (calendar) throw calendar;
   }
 
   // Takes the task `self`, which is no longer in the folder `from`, out of the calendar file kept there: who reads it may
@@ -349,13 +374,14 @@
     }
   }
 
-  // Moves a task to another folder, into a list of it or into none. `agreed`: the folder, once the person was asked.
+  // Moves a task to another folder, into a list of it or into none. `agreed`: the folder, once the person was asked;
+  // `journal`: 'with' or 'without', once asked too.
   // @relation(TSK-0013, scope=function)
-  async function move_to_folder(repo, actor, id, folder, list, agreed, seen) {
+  async function move_to_folder(repo, actor, id, folder, list, agreed, seen, journal) {
     C.need(actor, 'editor');
     // without a folder it would be a save that only takes the task out of its list
     if (typeof folder !== 'string') throw C.ServiceError('That folder is not open, so nothing was saved.', { name: 'NotFound' });
-    return save_task(repo, actor, id, { folder: folder, list: list === undefined ? null : list, move: agreed }, seen);
+    return save_task(repo, actor, id, { folder: folder, list: list === undefined ? null : list, move: agreed, journal: journal }, seen);
   }
 
   function twinOf(m, id, folder) { return (m.twins.get(id) || []).filter(function (x) { return x.folder === folder; })[0]; }
@@ -375,9 +401,11 @@
 
   // Removes the other copy of a task that is in two folders, in `folder`, when it says the same as the one shown. Of
   // two that differ it is removed only when `agreed` is the print of compare_copy for the two as they are now: the
-  // person saw those fields and asked.
+  // person saw those fields and asked. The journal of the copy is joined to that of the task; that of a copy in a restricted
+  // folder is asked about, as when a task leaves it: 'Moving', with error.move.copy, until `journal` says it.
   // @relation(STO-0050, scope=function)
-  async function remove_copy(repo, actor, id, folder, agreed) {
+  // @relation(TSK-0020, scope=function)
+  async function remove_copy(repo, actor, id, folder, agreed, journal) {
     C.need(actor, 'editor');
     await C.reread(repo);
     var m = repo.model, self = taskOf(repo, m, id);
@@ -395,8 +423,14 @@
       throw C.ServiceError('The copy in ' + C.folderLabel(m, folder) + ", " + copy.path + ", is not the same as '" + self.title + "': it differs in " + other.join(', ') +
         (agreed ? '. The two changed since they were shown, so nothing was removed: look at them again.' : '. Look at what differs before removing it.'), { name: 'TaskError' });
     }
-    await repo.save([{ kind: 'task', id: self.id, folder: folder, remove: true }]);
-    await outOfCalendar(repo, m, folder, self, 'has no other copy now');
+    var held = await J.leaving(repo, m, self, folder), asks = !!folder && held.entries + held.changes > 0;
+    if (asks && !answered(journal)) {
+      throw C.ServiceError('The copy in ' + C.folderLabel(m, folder) + ' has a journal, with ' + contents(held) + '. It can be joined to that of the task, which is in ' + C.folderLabel(m, own) +
+        ': who has that folder can then read all of it. Else it is lost with the copy.', { name: 'Moving', move: { from: folder, to: own, journal: held, copy: true } });
+    }
+    await leave(repo, m, folder, self, 'has no other copy now', function () {
+      return repo.save([{ kind: 'task', id: self.id, folder: folder, remove: true, journal: asks ? journal : 'none' }], { base: m });
+    });
     return repo.model.task.get(self.id);
   }
 
@@ -444,7 +478,7 @@
     var m = repo.model, self = shownTask(repo, id, seen);
     if (self.status === 'done') throw C.ServiceError("'" + self.title + "' is already done.", { name: 'TaskError' });
     var r = withStatus(repo, m, actor, self, 'done');
-    var saved = await put(repo, self, r.task);
+    var saved = await put(repo, actor, self, r.task);
     return { task: saved, next: r.next, undo: undoOf(self, r.task) };
   }
 
@@ -461,7 +495,7 @@
     if (textOf(self) !== undo.after) throw C.ServiceError("'" + self.title + "' has changed since it was completed, so that can't be undone.", { name: 'TaskError' });
     var was = typeof undo.before === 'string' ? IO.parseFile(IO.pathOf('task', self.id), undo.before) : null;
     if (!was || was.blocked || !was.data) throw C.ServiceError("That can't be undone: how '" + self.title + "' was before is no longer known.", { name: 'TaskError' });
-    return put(repo, self, was.data);
+    return put(repo, actor, self, was.data);
   }
 
   // Opens a task that is done again.
@@ -470,7 +504,7 @@
     C.need(actor, 'editor');
     var self = shownTask(repo, id, seen);
     if (self.status !== 'done') throw C.ServiceError("'" + self.title + "' is not done.", { name: 'TaskError' });
-    return put(repo, self, withStatus(repo, repo.model, actor, self, 'todo').task);
+    return put(repo, actor, self, withStatus(repo, repo.model, actor, self, 'todo').task);
   }
 
   // Ticks one line of the checklist, or clears it.
@@ -479,7 +513,7 @@
     C.need(actor, 'editor');
     var self = shownTask(repo, id, seen);
     if (!self.checklist.some(function (x) { return x.id === item; })) throw C.ServiceError('That line of the checklist no longer exists.', { name: 'NotFound' });
-    return put(repo, self, Object.assign({}, self, { checklist: self.checklist.map(function (x) { return x.id === item ? Object.assign({}, x, { done: !!done }) : x; }) }));
+    return put(repo, actor, self, Object.assign({}, self, { checklist: self.checklist.map(function (x) { return x.id === item ? Object.assign({}, x, { done: !!done }) : x; }) }));
   }
 
   // Moves a task on the board to the column `status`, before the task `before` or last when that is null or no longer
@@ -507,7 +541,7 @@
       self = taskOf(repo, m, id);
       p = placed(repo, m, actor, self, status, before);
     }
-    var changes = (textOf(p.task) === textOf(self) ? [] : [p.task]).concat(p.others).map(change);
+    var changes = (textOf(p.task) === textOf(self) ? [] : [p.task]).concat(p.others).map(function (x) { return change(repo, m, actor, x); });
     if (changes.length) await repo.save(changes);
     var completed = status === 'done' && self.status !== 'done';
     return { task: repo.model.task.get(id), next: p.next, undo: completed ? undoOf(self, p.task) : null };
@@ -539,10 +573,10 @@
     if (!U.isDate(day)) throw C.ServiceError(C.MESSAGES.date, { name: 'TaskError' });
     var t = Object.assign({}, self, K.moveTo(self, day) || {});
     C.form(function (add) { rules(add, t, self); });
-    return put(repo, self, t);
+    return put(repo, actor, self, t);
   }
 
-  // Deletes a task, unless another links to it. A file that is not understood does not hold it back, as it would a list
+  // Deletes a task with its journal, unless another links to it. A file that is not understood does not hold it back, as it would a list
   // or a person: a link to a task that is gone is only a warning.
   // @relation(TSK-0012, scope=function)
   // @relation(STO-0030, scope=function)
@@ -556,7 +590,11 @@
       throw C.ServiceError("'" + self.title + "' is linked from " + C.count(users.length, 'task', 'tasks') + ", so it can't be deleted. Remove the link first, or archive this task.",
         { name: 'InUse', blockers: users });
     }
+    var folder = M.folderOf(m, 'task', self.id);
     await repo.save([{ kind: 'task', id: self.id, remove: true }]);
+    try { await repo.removeJournal(self.id, folder); } catch (e) {
+      throw C.ServiceError("'" + self.title + "' was deleted, but its journal was not: " + String(e && e.message ? e.message : e).replace(/\.$/, '') + '. Delete that file: it still says what happened to the task.', { name: 'JournalLeft', paths: e && e.paths || [] });
+    }
   }
 
   return { save_task: save_task, move_to_folder: move_to_folder, remove_copy: remove_copy, quick_add: quick_add, complete_task: complete_task, undo_complete: undo_complete, reopen_task: reopen_task,

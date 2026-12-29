@@ -14,7 +14,9 @@
  *                                   can't be read), 'empty', 'own' (it is a data folder of its own) or 'clash' (it has a
  *                                   list of another folder); `shown`: its records are in the model; `emptied`: it is
  *                                   unavailable because it has no file any more, which retry(key, {empty}) accepts
- *   ws.move({id, from, to, data}, {seen, base})   a task to another folder, see below
+ *   ws.move({id, from, to, data, journal, note}, {seen, base})   a task to another folder with its journal, see below
+ *   ws.journal(id, folder), changeJournal(id, fn), removeJournal(id, folder), unnoted   as those of Repo, in the folder of
+ *                                   the task, or in the one said (the copy of a task, a task that was deleted)
  *   load, refresh, save, seen, saveCalendar, newId, instant, model, files, storage, readOnly   as those of Repo
  *
  * Each folder has a Repo of its own, unchanged: its conflicts, its files not understood and its absence are its own. A
@@ -29,6 +31,12 @@
  * ws.model is that of the files of every folder that can be used (model.js). A file of a restricted folder is named
  * "<label>: <path>" wherever a path is given or taken: model, problems, files, opts.hold, opts.seen, errors.
  *
+ * The journal of a task is only ever in the folder of the task (TSK-0020). What becomes of it when the task leaves a
+ * folder, by a move or because a copy is removed, is said by the caller: 'with' (joined to that of the task where it
+ * now is), 'without' (lost) or 'none' (there is none). Out of the base it always goes along; out of a restricted folder
+ * nothing said is 'none', and one that is there all the same refuses the whole before anything is written. Once the
+ * task is where it should be, a journal that could not follow is the RepoError 'journal': the task has moved.
+ *
  * A change goes to the folder of its record: change.folder when given ('' is the base), else the one the model says; a
  * new task goes with its list. Before anything is written, guard() refuses what would put in a folder a list or a link
  * that belongs to a more restricted one, whatever the service that asks (SEC-0008).
@@ -38,13 +46,15 @@
 // @relation(STO-0051, scope=file)
 // @relation(STO-0057, scope=file)
 // @relation(SEC-0008, scope=file)
+// @relation(TSK-0020, scope=file)
 (function (root, factory) {
   var node = typeof module === 'object' && module.exports;
   var api = factory(node ? require('./util.js') : root.TABS.util, node ? require('./toml-io.js') : root.TABS.tomlIo,
-    node ? require('./model.js') : root.TABS.model, node ? require('./repo.js') : root.TABS.repo);
+    node ? require('./model.js') : root.TABS.model, node ? require('./repo.js') : root.TABS.repo,
+    node ? require('./domain/tasks/journal.js') : root.TABS.taskJournal);
   if (node) module.exports = api;
   else (root.TABS = root.TABS || {}).workspace = api;
-})(typeof self !== 'undefined' ? self : globalThis, function (U, IO, M, R) {
+})(typeof self !== 'undefined' ? self : globalThis, function (U, IO, M, R, J) {
   'use strict';
 
   var MAX_LABEL = 60; // characters of a folder's name shown before each of its files
@@ -199,7 +209,7 @@
   // @relation(STO-0057, scope=function)
   function read(repo, whole, had, hold) {
     var w = { repo: repo, whole: whole, had: had, over: false, out: nothing(), error: null };
-    w.done = (whole ? repo.load().then(function () { w.out.added = Array.from(repo.files.keys()); }) : repo.refresh({ hold: hold }).then(function (out) { w.out = out; }))
+    w.done = (whole ? repo.load().then(function () { w.out.added = Array.from(repo.files.keys()); }) : repo.refresh({ hold: hold, quiet: true }).then(function (out) { w.out = out; }))
       .catch(function (e) { w.error = e || new Error('unknown'); }).then(function () { w.over = true; });
     return w;
   }
@@ -215,6 +225,7 @@
     // one that was read and is asked for whole (retry) keeps what was read when it has nothing now
     var lost = !w.error && w.whole && f.loaded && w.had && !w.repo.files.size ? { code: 'gone' } : w.error;
     if (lost) { f.failed = lossOf(lost); f.emptied = wasEmptied(lost); return nothing(); }
+    w.repo.unnoted = f.repo.unnoted; // what could not be written yet is not in what was read
     f.repo = w.repo;
     f.had = w.had || w.repo.files.size > 0;
     f.loaded = true;
@@ -276,6 +287,7 @@
     var out = await this.base.refresh({ hold: hold });
     var each = await Promise.all(this.restricted.map(function (f) { return readFolder(f, within(m, f.key, hold), self.limit); }));
     this._join();
+    await this._noteAgain();
     each.forEach(function (r, i) {
       var f = self.restricted[i];
       if (f.reason) return; // nothing of it is shown
@@ -285,6 +297,16 @@
     var bare = function (text) { return text.replace(/"files":\d+,/g, ''); };
     out.folders = bare(states) !== bare(JSON.stringify(this.folders()));
     return out;
+  };
+
+  // The lines that wait for a journal of a restricted folder, tried again now that it was read: in its turn of the queue,
+  // and not by the reading itself, which may end when nobody waits for it.
+  // @relation(TSK-0018, scope=function)
+  Workspace.prototype._noteAgain = async function () {
+    for (var i = 0; i < this.restricted.length; i++) {
+      var f = this.restricted[i];
+      if (f.repo.unnoted.size && !f.reason && f.failed === null && !f.refused) await f.repo._noteAgain();
+    }
   };
 
   // The paths of `paths` that are of the folder `key`, as that folder names them.
@@ -353,6 +375,8 @@
   // @relation(LNK-0005, scope=function)
   function guard(m, c, folder, from) {
     var moving = from !== undefined;
+    // a journal is written with what it holds, by what knows which task it is of
+    if (c.kind === 'journal') refuse('The journal of a task is not saved as a file, so nothing was saved.');
     if (c.kind !== 'task' && c.kind !== 'lists') {
       if (folder) refuse('Only lists and tasks are kept in a restricted folder, so nothing was saved.');
       return;
@@ -408,27 +432,35 @@
     return ws._serial(ws._save.bind(ws, changes, opts || {}, base));
   };
   Workspace.prototype._save = async function (changes, opts, base) {
-    var self = this, m = this.model, runs = [], written = [], copies = [];
+    var self = this, m = this.model, runs = [], written = [], copies = [], left = null;
     if (base !== m) throw R.RepoError('stale', 'The data folder was read again or another change was saved while this one was being made, so nothing was written. Try again.');
     (changes || []).forEach(function (c) {
       var folder = target(m, c), last = runs[runs.length - 1];
       self._usable(folder);
       guard(m, c, folder);
       // the copy of a task that is in another folder (STO-0050): see _whole and _still
-      if (c.remove && c.kind === 'task' && m.folderOf.task.has(c.id) && M.folderOf(m, 'task', c.id) !== folder) copies.push({ id: c.id, own: M.folderOf(m, 'task', c.id), folder: folder });
+      if (c.remove && c.kind === 'task' && m.folderOf.task.has(c.id) && M.folderOf(m, 'task', c.id) !== folder) copies.push({ id: c.id, own: M.folderOf(m, 'task', c.id), folder: folder, journal: journalOf(c, folder) });
       var bare = { kind: c.kind, id: c.id };
-      if (c.remove) bare.remove = true; else bare.data = c.data;
+      if (c.remove) bare.remove = true; else { bare.data = c.data; bare.note = c.note; }
       if (last && last.folder === folder) last.changes.push(bare); else runs.push({ folder: folder, changes: [bare] });
     });
     if (runs.length > 1 && this.readOnly) throw R.RepoError('read-only', 'The folder is open for reading only.');
-    for (var k = 0; k < copies.length; k++) await this._whole(m, copies[k]);
+    for (var k = 0; k < copies.length; k++) {
+      await this._whole(m, copies[k]);
+      await this._journalFree(m, copies[k].id, copies[k].folder, copies[k].own, copies[k].journal);
+    }
     try {
       for (var i = 0; i < runs.length; i++) {
         await this._saveIn(runs[i], opts, written);
-        for (var j = 0; j < copies.length; j++) if (copies[j].folder === runs[i].folder) await this._still(m, copies[j].own, copies[j].folder, IO.pathOf('task', copies[j].id));
+        for (var j = 0; j < copies.length; j++) {
+          if (copies[j].folder !== runs[i].folder) continue;
+          await this._still(m, copies[j].own, copies[j].folder, IO.pathOf('task', copies[j].id));
+          left = (await this._takeJournal(m, { id: copies[j].id, from: copies[j].folder, to: copies[j].own, journal: copies[j].journal })) || left;
+        }
         runs[i].changes.forEach(function (c) { written.push(M.place(m, runs[i].folder, IO.pathOf(c.kind, c.id))); });
       }
     } finally { this._join(); }
+    if (left) throw left;
     return this.model;
   };
 
@@ -505,7 +537,7 @@
       if (code === 'gone') { code = 'unavailable'; f.failed = message = lossOf(e); f.emptied = wasEmptied(e); message += '. Nothing was saved.'; }
       // The browser can't say beforehand that a shared folder is only to be read: the first write refused tells it
       // (which of the two names it gives depends on the browser and on the share)
-      if (e.cause && ['NotAllowedError', 'NoModificationAllowedError'].indexOf(e.cause.name) >= 0 && (code === 'write' || code === 'partial') && !/ could not be read to check it /.test(e.message)) f.refused = true;
+      if (e.cause && ['NotAllowedError', 'NoModificationAllowedError'].indexOf(e.cause.name) >= 0 && (code === 'write' || code === 'partial') && !/ could not be read to (check|add to) it/.test(e.message)) f.refused = true;
       message = f.label + ': ' + message;
     }
     if (written.length) {
@@ -520,6 +552,7 @@
   // change nobody saw, with the file that held it.
   // When it can't be removed the new copy is taken back, but only while the old file is seen to be there: a remove that
   // failed after it was done would leave none. What can't be put right leaves both, which the model reports (STO-0050).
+  // `c.journal`: what becomes of its journal (see the top of this file); `c.note(before, after)`: the lines for it.
   // @relation(TSK-0013, scope=function)
   Workspace.prototype.move = function (c, opts) {
     var ws = this.own, base = (opts && opts.base) || ws.model;
@@ -538,6 +571,8 @@
       refuse('The task is linked from a task outside ' + nameOf(m, c.to) + ', so it was not moved there.');
     }
     var known = from.files.get(path), now, before = to.files.get(path), why, removed = false;
+    var how = journalOf(c, c.from), left;
+    await this._journalFree(m, c.id, c.from, c.to, how);
     try { now = await from.storage.read(path, IO.MAX_FILE); } catch (e) {
       throw R.RepoError('write', old + ' could not be read to check it before moving it, so nothing was saved: ' + reasonOf(e), { paths: [], failed: old, cause: e });
     }
@@ -558,10 +593,101 @@
         removed = true;
       } catch (e) { why = this._told(e, c.from, []); }
       this._wrote(c.from); this._wrote(c.to);
-      if (!removed) return await this._undo(c, from, to, before, old, fresh, why);
-      await this._still(m, c.to, c.from, path); // the two folders may be one
-      return this._join();
+      if (!removed) await this._undo(c, from, to, before, old, fresh, why); // thrown, but for the one that ends well
+      else await this._still(m, c.to, c.from, path); // the two folders may be one
+      var said = noted(c, known, to.files.get(path));
+      left = await this._takeJournal(m, { id: c.id, from: c.from, to: c.to, journal: how, lines: said.lines });
+      if (said.why && !to.unnoted.has(c.id)) to.unnoted.set(c.id, { lines: [], why: said.why });
     } finally { self._join(); }
+    if (left) throw left;
+    return this.model;
+  };
+
+  // What the save of a move changed. A note that throws is a defect: it is said, and holds nothing back.
+  // @relation(TSK-0018, scope=function)
+  function noted(c, was, now) {
+    if (typeof c.note !== 'function') return { lines: [], why: '' };
+    try { return { lines: c.note(was.parsed.data, now.parsed.data) || [], why: '' }; } catch (e) { return { lines: [], why: reasonOf(e) }; }
+  }
+
+  /* ---------- the journal of a task that leaves a folder ---------- */
+
+  // What was said becomes of it. Who has a restricted folder has the base too, so nothing is asked of what leaves the base.
+  // @relation(TSK-0020, scope=function)
+  // @relation(SEC-0008, scope=function)
+  function journalOf(c, from) { return !from || c.journal === 'with' ? 'with' : c.journal === 'without' ? 'without' : 'none'; }
+
+  // Before anything is written: can the journal of the task `id` leave `from` for `to` as `how` says? One that can't be
+  // read holds the task back: nobody can say what would be lost, or shown to others.
+  // @relation(TSK-0020, scope=function)
+  Workspace.prototype._journalFree = async function (m, id, from, to, how) {
+    var at = from, was, waiting;
+    try {
+      was = await this._repo(from)._readJournal(id);
+      waiting = this._repo(from).unnoted.has(id) && this._repo(from).unnoted.get(id).lines.length > 0;
+      at = to;
+      if (was.there || waiting) this._repo(to)._journalWay(id);
+      await this._repo(to)._readJournal(id);
+    } catch (e) {
+      var told = this._told(e, at, []);
+      throw R.RepoError(told.code, told.message.replace(/\.$/, '') + '. What the journal of the task says would be lost or left behind, so nothing was saved.', { paths: told.paths || [], failed: told.failed, cause: e });
+    }
+    if (how === 'none' && (was.there || waiting)) {
+      refuse('The task has a journal, ' + M.place(m, from, IO.pathOf('journal', id)) + ', and it was not said whether it goes with it, so nothing was saved.');
+    }
+  };
+
+  // The task c.id was in c.from and is now in c.to: its journal follows as c.journal says, c.lines are noted there, and
+  // the old file goes, once the new one was read back. Without the journal, out of a restricted folder, only that the
+  // task came from another folder is noted: what else the save changed was said to those who had that folder. Returns
+  // what went wrong, for the caller to throw once the rest is done, or null. Lines that can't be written wait (TSK-0018).
+  // @relation(TSK-0020, scope=function)
+  // @relation(SEC-0008, scope=function)
+  Workspace.prototype._takeJournal = async function (m, c) {
+    var id = c.id, path = IO.pathOf('journal', id), from = this._repo(c.from), to = this._repo(c.to), all = c.journal === 'with';
+    var waiting = from.unnoted.has(id) ? from.unnoted.get(id).lines : [], noted = false, why = null;
+    var lines = all ? c.lines || [] : (c.lines || []).filter(function (l) { return l.field === 'folder'; }).map(function (l) { return Object.assign({}, l, { from: '', to: '' }); });
+    from.unnoted.delete(id); // the task is not there any more
+    var later = function (e) {
+      noted = true;
+      var x = to.unnoted.get(id);
+      var left = (x ? x.lines : []).concat(all ? waiting : [], lines);
+      if (left.length) to.unnoted.set(id, { lines: left, why: reasonOf(e), tried: left.length });
+    };
+    try {
+      await to._locked(async function () {
+        var was = await from._readJournal(id), before = to.unnoted.has(id) ? to.unnoted.get(id).lines : [], next = null, now;
+        if (c.journal === 'none' && was.there) throw new Error('it came while the task was being moved');
+        try {
+          await to._changeJournal(id, function (j) {
+            next = all ? J.join(j, was.data) : { entries: j.entries, changes: j.changes };
+            next.changes = J.resumed(next.changes, before.concat(all ? waiting : [])).concat(lines);
+            if (IO.serialize('journal', next) === IO.serialize('journal', j)) next = null;
+            return next;
+          });
+          noted = true;
+          to.unnoted.delete(id);
+        } catch (e) {
+          if (all && was.there) throw e;
+          later(e); // as after any other save: the task is saved
+        }
+        if (!was.there) return;
+        if (all && next) {
+          now = await to.storage.read(path, IO.MAX_FILE);
+          if (!now || now.text !== IO.serialize('journal', next)) throw new Error('the new file does not read back as it was written');
+        }
+        now = await from.storage.read(path, IO.MAX_FILE);
+        if (now && now.text !== was.text) throw new Error('it was changed while the task was being moved');
+        if (now) await from.storage.remove(path);
+      });
+      from.journals.delete(id);
+    } catch (e) {
+      if (!noted) later(e);
+      why = e;
+    }
+    if (!why) return null;
+    return R.RepoError('journal', 'its journal could not be ' + (all ? 'taken along' : 'removed from where it was') + ': ' + reasonOf(why) + '. ' + M.place(m, c.from, path) + ' may still be there, for who can open that folder to read.',
+      { paths: [M.place(m, c.from, path)], cause: why });
   };
 
   // The task is in both folders and should be in the first: takes the new copy back, or says that both are there. The one
@@ -598,6 +724,44 @@
     this._usable(folder);
     try { return await this._repo(folder).saveCalendar(text, same); } catch (e) { throw this._told(e, folder, []); }
   }.bind(this.own)); };
+
+  /* ---------- the journals ---------- */
+
+  // The journal of a task where the task is, or in `folder`; its problems by the names of this model. Not in the queue, as
+  // that of Repo.
+  // @relation(TSK-0016, scope=function)
+  Workspace.prototype.journal = async function (id, folder) {
+    var ws = this.own, m = ws.model, key = typeof folder === 'string' ? folder : M.folderOf(m, 'task', id);
+    var j = await ws._repo(key).journal(id);
+    if (key) j.problems = j.problems.map(function (p) { return Object.assign({}, p, { file: M.place(m, key, p.file) }); });
+    return j;
+  };
+
+  // @relation(TSK-0016, scope=function)
+  // @relation(SEC-0008, scope=function)
+  Workspace.prototype.changeJournal = function (id, fn) { return this.own._serial(async function () {
+    if (!this.model.task.has(id)) refuse('That task is no longer here, so nothing was written in its journal.');
+    var folder = M.folderOf(this.model, 'task', id);
+    this._usable(folder);
+    try { return await this._repo(folder).changeJournal(id, fn); } catch (e) { throw this._told(e, folder, []); }
+  }.bind(this.own)); };
+
+  // @relation(TSK-0012, scope=function)
+  Workspace.prototype.removeJournal = function (id, folder) { return this.own._serial(async function () {
+    if (typeof folder !== 'string') refuse('It was not said which folder the journal is in, so it was not removed.');
+    this._usable(folder);
+    try { return await this._repo(folder).removeJournal(id); } catch (e) { throw this._told(e, folder, []); } finally { this._join(); }
+  }.bind(this.own)); };
+
+  // Of every folder that is shown: Map id -> {lines, why, folder}.
+  // @relation(TSK-0018, scope=function)
+  Object.defineProperty(Workspace.prototype, 'unnoted', { get: function () {
+    var ws = this.own, out = new Map();
+    [{ key: '', repo: ws.base }].concat(ws.restricted.filter(function (f) { return !f.reason; })).forEach(function (f) {
+      f.repo.unnoted.forEach(function (x, id) { if (!out.has(id) || M.folderOf(ws.model, 'task', id) === f.key) out.set(id, { lines: x.lines, why: x.why, folder: f.key }); });
+    });
+    return out;
+  } });
 
   return { Workspace: Workspace, labelFor: labelFor };
 });

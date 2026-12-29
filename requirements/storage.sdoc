@@ -545,7 +545,7 @@ list and the place on the board; else the refusal shall name the fields that dif
 shall be removed only once the person was shown the two values of each of those fields, whole,
 and asked for it, and only while the two are still as shown. It shall
 be removed only after the task itself was read again, at that moment, where it is kept, and
-found as it was. A copy whose file is not understood whole, or that tasks of its folder link to
+found as it was; its journal is then joined to that of the task (TSK-0020). A copy whose file is not understood whole, or that tasks of its folder link to
 while the task is in a restricted folder, shall not be removed, and the reason said. The task shall
 not be deleted while there are two. While nothing was read of the restricted folder
 because it is unavailable, the copy in the base is shown and can be changed as any task.

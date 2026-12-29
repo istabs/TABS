@@ -279,6 +279,8 @@ Each `[[changes]]` is one thing that was changed. The changes of one save have t
 
 A longer text is cut and ends with `…`. The names are copies, on purpose: they still say what they said when the list is renamed or the person is gone, and nothing in a journal keeps a list or a person from being deleted. A list of a restricted folder is not named in a journal kept elsewhere.
 
+It is always in the folder of its task. A task that goes to another folder takes it along when it leaves the base; when it leaves a [restricted folder](#restricted-folders), the person chooses, and without it the new journal has only the line `folder`, which names no folder. A move that stops after the task was moved leaves the old journal where it was: it is listed among the problems. A task that is deleted takes its journal with it.
+
 A journal is no proof: whoever can write in the folder can edit the file.
 
 ```toml

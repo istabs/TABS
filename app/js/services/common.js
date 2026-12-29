@@ -22,7 +22,8 @@
   // `extra.name`: the kind of refusal (FormError, NotFound, Forbidden, InUse, Unreadable, ReadFailed, TaskError,
   // SettingsError); `extra.blockers`: the records that caused it; `extra.errors`: {field: [message]} for a form;
   // `extra.paths`: the files that caused it (Unreadable); `extra.move`: {from, to}, the folders of a task that would go
-  // from one to the other (Moving: a question for the person, services/tasks.js).
+  // from one to the other (Moving: a question for the person, services/tasks.js), with `journal` when what
+  // becomes of its journal is asked too.
   function ServiceError(message, extra) {
     extra = extra || {};
     var e = new Error(message);
