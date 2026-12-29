@@ -2,7 +2,8 @@
  * The journal of a task (domain/tasks/journal.js): what a person writes in it, and what the actions on tasks note there.
  *
  *   add_entry(repo, actor, id, text)                      writes an entry: who can change the task
- *   edit_entry(repo, actor, id, entry, text, shown)       corrects one: who wrote it, or an administrator
+ *   edit_entry(repo, actor, id, entry, text, shown)       corrects one: who wrote it, or an administrator. The entry
+ *                                                         keeps who wrote it and when, and says who corrected it last
  *   delete_entry(repo, actor, id, entry, shown)           the same
  *   noteOf(repo, m, actor, folder)      what a change of a task kept in `folder` gives the repository as its `note`
  *   movedNote(repo, m, actor, to)       the same for a task that goes to the folder `to`
@@ -42,7 +43,7 @@
   async function add_entry(repo, actor, id, text) {
     C.need(actor, 'editor');
     var m = repo.model, task = C.lookup(repo, m, 'task', id, 'task');
-    var entry = Object.assign({ id: repo.newId() }, who(repo, m, actor), { text: textOf(text), edited_at: null });
+    var entry = Object.assign({ id: repo.newId() }, who(repo, m, actor), { text: textOf(text), edited_at: null, edited_by: null, edited_by_name: '' });
     await repo.changeJournal(task.id, function (j) { return { entries: j.entries.concat(entry), changes: j.changes }; });
     return entry;
   }
@@ -72,8 +73,9 @@
     C.need(actor, 'editor');
     var m = repo.model, task = C.lookup(repo, m, 'task', id, 'task'), out;
     await repo.changeJournal(task.id, function (j) {
-      var e = mine(m, actor, j, entry, shown), t = textOf(text, e.text);
-      out = t === e.text ? e : Object.assign({}, e, { text: t, edited_at: repo.instant() });
+      var e = mine(m, actor, j, entry, shown), t = textOf(text, e.text), by = who(repo, m, actor);
+      // who corrects it now, nobody included: never who corrected it before
+      out = t === e.text ? e : Object.assign({}, e, { text: t, edited_at: by.at, edited_by: by.by, edited_by_name: by.by_name });
       return out === e ? null : { entries: j.entries.map(function (x) { return x === e ? out : x; }), changes: j.changes };
     });
     return out;

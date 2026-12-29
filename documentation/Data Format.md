@@ -265,6 +265,8 @@ Each `[[entries]]` is what a person wrote:
 | `by_name` | text, at most 200 | the reference of that person when they wrote it, so that it can still be read then |
 | `text` | text, required, at most 5000, not blank | plain text, with links as in the notes of a task |
 | `edited_at` | moment | when it was last corrected; absent, never |
+| `edited_by` | id | who corrected it last: the person who wrote it, or an administrator. Absent when it was never corrected, when who corrected it had not said who they are, and in an entry corrected before this field existed |
+| `edited_by_name` | text, at most 200 | the reference of that person then, as `by_name` |
 
 Each `[[changes]]` is one thing that was changed. The changes of one save have the same moment and person:
 

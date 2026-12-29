@@ -603,7 +603,7 @@ UID: TSK-0016
 TITLE: The journal of a task
 STATEMENT: >>>
 A task may have a journal: what people wrote about it, each entry with its text, author and
-moment and when it was last corrected, and what was changed in it, each change with its
+moment and when and by whom it was last corrected, and what was changed in it, each change with its
 moment, its author, what changed and the values before and after. It shall be one file for
 each task (tasks/journal/), beside the task's own, which shall hold nothing of it. The
 journals shall not be read when the folder is read. A journal shall be written as the folder
@@ -643,10 +643,11 @@ STATEMENT: >>>
 An administrator or an editor shall write entries in the journal of a task: a text of 1 to
 5000 characters, kept with its author and moment. An entry shall be corrected or deleted only
 by its author or by an administrator, and one without an author only by an administrator; a
-corrected one keeps its author and moment and says when it was corrected. An entry changed
-or deleted since the page showed it shall not be changed. No entry shall be written for a
-task that is no longer in its folder. What was noted of a change by itself (TSK-0017) shall
-not be changed or deleted in the application.
+corrected one keeps its author and moment and says when it was last corrected and by whom,
+with the reference that person had then; corrected by somebody who did not say who they are,
+it names nobody. An entry changed or deleted since the page showed it shall not be changed.
+No entry shall be written for a task that is no longer in its folder. What was noted of a
+change by itself (TSK-0017) shall not be changed or deleted in the application.
 <<<
 
 [REQUIREMENT]
