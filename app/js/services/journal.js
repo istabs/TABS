@@ -16,17 +16,22 @@
 // @relation(TSK-0019, scope=file)
 (function (root, factory) {
   var node = typeof module === 'object' && module.exports;
-  var api = factory(node ? require('../domain/tasks/journal.js') : root.TABS.taskJournal, node ? require('./common.js') : root.TABS.services.common);
+  var api = factory(node ? require('../domain/tasks/journal.js') : root.TABS.taskJournal, node ? require('./common.js') : root.TABS.services.common,
+    node ? require('../util.js') : root.TABS.util);
   if (node) module.exports = api;
   else ((root.TABS = root.TABS || {}).services = root.TABS.services || {}).journal = api;
-})(typeof self !== 'undefined' ? self : globalThis, function (J, C) {
+})(typeof self !== 'undefined' ? self : globalThis, function (J, C, U) {
   'use strict';
 
   var MAX = 5000; // characters of an entry, as in toml-io.js
 
   // Who acts, and when, as every line and entry says it: the reference too, which stays when the person is deleted.
+  // While the file of the people can't be read (held by another program for a moment, when a save reads the folder
+  // again), nobody is known: who acts is then who the page said, without the reference, and not nobody (Gate D).
+  // @relation(TSK-0017, scope=function)
   function who(repo, m, actor) {
     var id = C.actorId(m, actor);
+    if (id === null && actor && U.isId(actor.person) && m.unread.has('people.toml')) return { at: repo.instant(), by: actor.person, by_name: '' };
     return { at: repo.instant(), by: id, by_name: id ? m.person.get(id).ref || '' : '' };
   }
 

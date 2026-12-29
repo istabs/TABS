@@ -16,7 +16,8 @@
  *                                   unavailable because it has no file any more, which retry(key, {empty}) accepts
  *   ws.move({id, from, to, data, journal, note}, {seen, base})   a task to another folder with its journal, see below
  *   ws.journal(id, folder), changeJournal(id, fn), removeJournal(id, folder), unnoted   as those of Repo, in the folder of
- *                                   the task, or in the one said (the copy of a task, a task that was deleted)
+ *                                   the task, or in the one said (the copy of a task, a task that was deleted);
+ *                                   journal() is refused, 'unavailable', for a folder that can't be read now
  *   load, refresh, save, seen, saveCalendar, newId, instant, model, files, storage, readOnly   as those of Repo
  *
  * Each folder has a Repo of its own, unchanged: its conflicts, its files not understood and its absence are its own. A
@@ -34,7 +35,8 @@
  * The journal of a task is only ever in the folder of the task (TSK-0020). What becomes of it when the task leaves a
  * folder, by a move or because a copy is removed, is said by the caller: 'with' (joined to that of the task where it
  * now is), 'without' (lost) or 'none' (there is none). Out of the base it always goes along; out of a restricted folder
- * nothing said is 'none', and one that is there all the same refuses the whole before anything is written. Once the
+ * nothing said is 'none', and one that holds something all the same refuses the whole before anything is written; a
+ * file with nothing in it is no journal to ask about, and goes with the old file of the task (Gate D). Once the
  * task is where it should be, a journal that could not follow is the RepoError 'journal': the task has moved.
  *
  * A change goes to the folder of its record: change.folder when given ('' is the base), else the one the model says; a
@@ -226,6 +228,7 @@
     var lost = !w.error && w.whole && f.loaded && w.had && !w.repo.files.size ? { code: 'gone' } : w.error;
     if (lost) { f.failed = lossOf(lost); f.emptied = wasEmptied(lost); return nothing(); }
     w.repo.unnoted = f.repo.unnoted; // what could not be written yet is not in what was read
+    w.repo.unsure = f.repo.unsure;
     f.repo = w.repo;
     f.had = w.had || w.repo.files.size > 0;
     f.loaded = true;
@@ -284,7 +287,7 @@
   Workspace.prototype.refresh = function (opts) { var ws = this.own; return ws._serial(ws._refresh.bind(ws, opts)); };
   Workspace.prototype._refresh = async function (opts) {
     var self = this, m = this.model, hold = (opts && opts.hold) || [], states = JSON.stringify(this.folders());
-    var out = await this.base.refresh({ hold: hold });
+    var out = await this.base.refresh({ hold: hold, quiet: true }); // what waits for a journal: _noteAgain, once every folder was read
     var each = await Promise.all(this.restricted.map(function (f) { return readFolder(f, within(m, f.key, hold), self.limit); }));
     this._join();
     await this._noteAgain();
@@ -299,13 +302,26 @@
     return out;
   };
 
-  // The lines that wait for a journal of a restricted folder, tried again now that it was read: in its turn of the queue,
-  // and not by the reading itself, which may end when nobody waits for it.
+  // The lines that wait for a journal, tried again now that the folders were read: in this turn of the queue, and not by
+  // the reading of a restricted folder itself, which may end when nobody waits for it.
+  // A task that left the base took its journal along, whoever moved it (TSK-0020): the lines that waited for it in the
+  // base follow it, as tried, since the journal that went may have them. Those of a task that left a restricted folder
+  // are dropped with it by its Repo: whether its journal went along was another person's answer (Gate D).
   // @relation(TSK-0018, scope=function)
+  // @relation(TSK-0020, scope=function)
   Workspace.prototype._noteAgain = async function () {
+    var self = this, m = this.model;
+    this.base.unnoted.forEach(function (x, id) {
+      var key = m.task.has(id) ? M.folderOf(m, 'task', id) : '';
+      if (!key || !x.lines.length) return;
+      var to = self._repo(key), there = to.unnoted.get(id), lines = x.lines.concat(there ? there.lines : []);
+      to.unnoted.set(id, { lines: lines, why: x.why, tried: lines.length });
+      self.base.unnoted.delete(id);
+    });
+    await this.base._noteAgain();
     for (var i = 0; i < this.restricted.length; i++) {
       var f = this.restricted[i];
-      if (f.repo.unnoted.size && !f.reason && f.failed === null && !f.refused) await f.repo._noteAgain();
+      if ((f.repo.unnoted.size || f.repo.unsure.size) && !f.reason && f.failed === null && !f.refused) await f.repo._noteAgain();
     }
   };
 
@@ -616,6 +632,10 @@
   // @relation(TSK-0020, scope=function)
   // @relation(SEC-0008, scope=function)
   function journalOf(c, from) { return !from || c.journal === 'with' ? 'with' : c.journal === 'without' ? 'without' : 'none'; }
+  // Does the journal read (Repo._readJournal) say anything? A file that a save interrupted, or a person, left with
+  // nothing in it does not: nobody is asked about it, and it keeps no task where it is.
+  // @relation(TSK-0020, scope=function)
+  function holds(was) { return was.data.entries.length + was.data.changes.length > 0; }
 
   // Before anything is written: can the journal of the task `id` leave `from` for `to` as `how` says? One that can't be
   // read holds the task back: nobody can say what would be lost, or shown to others.
@@ -632,7 +652,7 @@
       var told = this._told(e, at, []);
       throw R.RepoError(told.code, told.message.replace(/\.$/, '') + '. What the journal of the task says would be lost or left behind, so nothing was saved.', { paths: told.paths || [], failed: told.failed, cause: e });
     }
-    if (how === 'none' && (was.there || waiting)) {
+    if (how === 'none' && (holds(was) || waiting)) {
       refuse('The task has a journal, ' + M.place(m, from, IO.pathOf('journal', id)) + ', and it was not said whether it goes with it, so nothing was saved.');
     }
   };
@@ -657,7 +677,7 @@
     try {
       await to._locked(async function () {
         var was = await from._readJournal(id), before = to.unnoted.has(id) ? to.unnoted.get(id).lines : [], next = null, now;
-        if (c.journal === 'none' && was.there) throw new Error('it came while the task was being moved');
+        if (c.journal === 'none' && holds(was)) throw new Error('it came while the task was being moved');
         try {
           await to._changeJournal(id, function (j) {
             next = all ? J.join(j, was.data) : { entries: j.entries, changes: j.changes };
@@ -728,10 +748,13 @@
   /* ---------- the journals ---------- */
 
   // The journal of a task where the task is, or in `folder`; its problems by the names of this model. Not in the queue, as
-  // that of Repo.
+  // that of Repo. A folder that can't be read now is not asked, though its tasks are still shown: it may never answer
+  // (STO-0057), and what waits for a journal, such as a move, would wait for good (Gate D). Refused then: 'unavailable'.
   // @relation(TSK-0016, scope=function)
+  // @relation(STO-0057, scope=function)
   Workspace.prototype.journal = async function (id, folder) {
-    var ws = this.own, m = ws.model, key = typeof folder === 'string' ? folder : M.folderOf(m, 'task', id);
+    var ws = this.own, m = ws.model, key = typeof folder === 'string' ? folder : M.folderOf(m, 'task', id), f = key ? ws._folder(key) : null;
+    if (f && (f.reason || f.failed !== null)) throw R.RepoError('unavailable', messageOf(f) + ' So the journal of the task can\'t be read, and nothing was done.', { paths: [] });
     var j = await ws._repo(key).journal(id);
     if (key) j.problems = j.problems.map(function (p) { return Object.assign({}, p, { file: M.place(m, key, p.file) }); });
     return j;
@@ -743,14 +766,23 @@
     if (!this.model.task.has(id)) refuse('That task is no longer here, so nothing was written in its journal.');
     var folder = M.folderOf(this.model, 'task', id);
     this._usable(folder);
-    try { return await this._repo(folder).changeJournal(id, fn); } catch (e) { throw this._told(e, folder, []); }
+    try { return await this._repo(folder).changeJournal(id, fn); } catch (e) { throw this._toldOfJournal(e, folder); }
   }.bind(this.own)); };
+
+  // As _told. A journal that can't be written says nothing of its folder: one file held by another program is not a
+  // share that is only to be read, and no task is held back by a journal (Gate D). The write of a task tells that.
+  // @relation(TSK-0018, scope=function)
+  Workspace.prototype._toldOfJournal = function (e, folder) {
+    var f = folder ? this._folder(folder) : null, was = f ? f.refused : false, told = this._told(e, folder, []);
+    if (f) f.refused = was;
+    return told;
+  };
 
   // @relation(TSK-0012, scope=function)
   Workspace.prototype.removeJournal = function (id, folder) { return this.own._serial(async function () {
     if (typeof folder !== 'string') refuse('It was not said which folder the journal is in, so it was not removed.');
     this._usable(folder);
-    try { return await this._repo(folder).removeJournal(id); } catch (e) { throw this._told(e, folder, []); } finally { this._join(); }
+    try { return await this._repo(folder).removeJournal(id); } catch (e) { throw this._toldOfJournal(e, folder); } finally { this._join(); }
   }.bind(this.own)); };
 
   // Of every folder that is shown: Map id -> {lines, why, folder}.
