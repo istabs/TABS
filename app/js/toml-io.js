@@ -125,13 +125,14 @@
       ]
     },
     // What happened to a task, in a file of its own, so that the task's file keeps to what the task is: what people
-    // wrote, and the changes, which the application notes. Not read with the folder (roleOf).
+    // wrote, and the changes, which the application notes. Not read with the folder (roleOf). An entry says who
+    // corrected it last as it says who wrote it: an administrator may correct that of another person.
     // @relation(TSK-0016, scope=line)
     journal: {
       path: 'tasks/journal/<id>.toml',
       arrays: [
         { name: 'entries', sort: byTime, fields: [id, f('at', 'datetime', { required: true }), f('by', 'id'), str('by_name', { max: 200 }),
-          str('text', { required: true, max: 5000, nonblank: true }), f('edited_at', 'datetime')] },
+          str('text', { required: true, max: 5000, nonblank: true }), f('edited_at', 'datetime'), f('edited_by', 'id'), str('edited_by_name', { max: 200 })] },
         { name: 'changes', sort: byAt, fields: [f('at', 'datetime', { required: true }), f('by', 'id'), str('by_name', { max: 200 }),
           f('field', 'enum', { required: true, values: NOTED }), str('from', { max: 300 }), str('to', { max: 300 })] }
       ]

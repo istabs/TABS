@@ -13,7 +13,7 @@ const { board, joined } = require('./folders.js');
 const T = (id) => 'tasks/items/' + id + '.toml', JP = (id) => 'tasks/journal/' + id + '.toml';
 const AT = '2027-01-05T10:00:00Z';
 const line = (to, from = '') => ({ at: AT, by: '1', by_name: 'CSA', field: 'title', from, to });
-const entry = (id, text = id) => ({ id, at: AT, by: '1', by_name: 'CSA', text, edited_at: null });
+const entry = (id, text = id) => ({ id, at: AT, by: '1', by_name: 'CSA', text, edited_at: null, edited_by: null, edited_by_name: '' });
 const old = (to) => io.serialize('journal', { entries: [], changes: [line(to)] });
 // a save of the title of `id`, which notes the title the folder had and the new one
 const rename = (repo, id, title, opts) => repo.save([{ kind: 'task', id, data: Object.assign({}, repo.model.task.get(id), { title }), note: (b) => (b ? [line(title, b.title)] : []) }], opts);

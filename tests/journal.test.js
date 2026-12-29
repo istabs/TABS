@@ -20,7 +20,7 @@ const lines = (before, after, names = NAMES) => J.changesOf(before, after, names
 const from = (fields, change) => { const a = task(fields); return [a, Object.assign({}, a, change)]; };
 const change = (fields, c) => lines(...from(fields, c));
 const line = (o) => Object.assign({ at: AT, by: '1', by_name: 'CSA', field: 'due', from: '', to: '' }, o);
-const entry = (o) => Object.assign({ id: 'e1', at: AT, by: '1', by_name: 'CSA', text: 'x', edited_at: null }, o);
+const entry = (o) => Object.assign({ id: 'e1', at: AT, by: '1', by_name: 'CSA', text: 'x', edited_at: null, edited_by: null, edited_by_name: '' }, o);
 
 /* ---------- the file ---------- */
 
@@ -33,6 +33,16 @@ test('a journal is written sorted and read back the same, whatever its texts hol
   assert.deepEqual(new Set(r.data.entries.map((e) => e.text)), new Set(nasty));
   assert.deepEqual(r.data.changes.map((c) => c.from), nasty, 'the lines of one second stay in the order they were noted');
   assert.deepEqual(r.data.entries.map((e) => e.at + e.id), r.data.entries.map((e) => e.at + e.id).sort());
+});
+
+test('who corrected an entry last: kept as written; a name of 200 characters and not 201; an entry corrected before there was a name', () => {
+  const at = (more) => parse('[[entries]]\nid = "1"\nat = ' + AT + '\ntext = "x"\nedited_at = ' + AT + '\n' + more);
+  const e = entry({ edited_at: AT, edited_by: '2', edited_by_name: '\u{1F600}'.repeat(200) }), r = io.parseFile(PATH, io.serialize('journal', { entries: [e], changes: [] }));
+  assert.deepEqual([r.problems, r.data.entries], [[], [e]]);
+  assert.deepEqual(where(at('edited_by_name = "' + 'x'.repeat(201) + '"\n'), 'warning').concat(where(at('edited_by = "../1"\n'), 'error')), ['entries[id 1].edited_by_name', 'entries[id 1].edited_by']);
+  const old = at('');
+  assert.deepEqual([old.problems, old.data.entries[0].edited_by, old.data.entries[0].edited_by_name], [[], null, '']);
+  assert.doesNotMatch(io.serialize('journal', { entries: [entry({})], changes: [] }), /edited/, 'nothing of it for one never corrected');
 });
 
 test('an empty journal; what is missing, wrong, twice or not known blocks the file and keeps the rest', () => {
@@ -179,9 +189,10 @@ test('names: a list of another restricted folder is not named, one of the base o
 
 test('join: an entry in both once, as corrected last; a change in both once; twice in one stays twice', () => {
   const a = { entries: [entry({ text: 'old' }), entry({ id: 'e2' })], changes: [line({ to: '1' }), line({ to: '1' }), line({ to: '2' })] };
-  const b = { entries: [entry({ text: 'new', edited_at: '2027-01-06T10:00:00Z' }), entry({ id: 'e3' })], changes: [line({ to: '1' }), line({ to: '3' })] };
+  const b = { entries: [entry({ text: 'new', edited_at: '2027-01-06T10:00:00Z', edited_by: '2', edited_by_name: 'JPM' }), entry({ id: 'e3' })], changes: [line({ to: '1' }), line({ to: '3' })] };
   for (const j of [J.join(a, b), J.join(b, a)]) {
     assert.deepEqual(j.entries.map((e) => e.id + e.text).sort(), ['e1new', 'e2x', 'e3x']);
+    assert.deepEqual(j.entries.filter((e) => e.id === 'e1').map((e) => e.edited_by_name), ['JPM'], 'with who corrected it');
     assert.deepEqual(j.changes.map((c) => c.to).sort(), ['1', '1', '2', '3']);
   }
   assert.deepEqual(J.join(a, J.empty()), a);

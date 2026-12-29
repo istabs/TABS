@@ -124,7 +124,7 @@ The only code that writes. Each function is `(repo, actor, …)`, with `actor = 
 | File | Functions |
 |---|---|
 | `tasks.js` | `save_task`, `move_to_folder`, `remove_copy`, `quick_add`, `complete_task`, `undo_complete`, `reopen_task`, `check_item`, `move_task`, `move_to_day`, `delete_task` |
-| `journal.js` (M11) | `add_entry`, `edit_entry`, `delete_entry`, `may_change`; for `tasks.js`: `noteOf`, `movedNote`, `leaving` |
+| `journal.js` (M11) | `add_entry`, `edit_entry` (the entry says who corrected it last, `edited_by`, as an administrator may correct that of another person), `delete_entry`, `may_change`; for `tasks.js`: `noteOf`, `movedNote`, `leaving` |
 | `lists.js` | `save_list`, `move_list`, `delete_list`, `save_defaults` |
 | `people.js` | `save_person`, `save_title`, `delete_person`, `delete_title` |
 | `settings.js` | `save_settings`, `set_roles` |

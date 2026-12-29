@@ -249,7 +249,7 @@ test('the rule of each field is a warning and the value is kept: maximum length 
       }
     }
   }
-  assert.equal(checked, 16, 'every field with a rule');
+  assert.equal(checked, 17, 'every field with a rule');
 });
 
 // @relation(LNK-0001, scope=function)

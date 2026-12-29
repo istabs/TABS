@@ -15,7 +15,7 @@ const { ADMIN, EDITOR, NOW, world, refused, code, form, forbidden, forcing } = r
 const { task, T, base, board, hr, joined } = require('./folders.js');
 
 const JP = (id) => 'tasks/journal/' + id + '.toml';
-const entry = (id, more) => Object.assign({ id, at: '2027-01-01T08:00:00Z', by: '2', by_name: 'JPM', text: 'Text ' + id, edited_at: null }, more);
+const entry = (id, more) => Object.assign({ id, at: '2027-01-01T08:00:00Z', by: '2', by_name: 'JPM', text: 'Text ' + id, edited_at: null, edited_by: null, edited_by_name: '' }, more);
 const line = (field, from = '', to = '', more) => Object.assign({ at: '2027-01-02T08:00:00Z', by: '1', by_name: 'CSA', field, from, to }, more);
 const file = (entries = [], changes = []) => io.serialize('journal', { entries, changes });
 const read = (s, id) => { const f = s.files[JP(id)]; if (!f) return null; const d = io.parseFile(JP(id), f.text).data; return { entries: d.entries, changes: d.changes }; };
@@ -81,7 +81,7 @@ const written = async (who, more) => world({ [JP('a')]: file([entry('e1', more),
 test('an entry: who writes it and when; with the changes, and only in the journal', async () => {
   const w = await world({}, { a: '' });
   const e = await J.add_entry(w.repo, EDITOR, 'a', '  First\r\nsecond [[task:a]] <b>\u{1F600}  ');
-  assert.deepEqual(Object.assign({}, e, { id: '' }), { id: '', at: NOW, by: '2', by_name: 'JPM', text: 'First\nsecond [[task:a]] <b>\u{1F600}', edited_at: null });
+  assert.deepEqual(Object.assign({}, e, { id: '' }), { id: '', at: NOW, by: '2', by_name: 'JPM', text: 'First\nsecond [[task:a]] <b>\u{1F600}', edited_at: null, edited_by: null, edited_by_name: '' });
   assert.deepEqual([w.writes, read(w.storage, 'a')], [[JP('a')], { entries: [e], changes: [] }]);
   await V.save_task(w.repo, EDITOR, 'a', { title: 'New' });
   assert.deepEqual(short(read(w.storage, 'a')), [e.text, 'title|Task a|New']);
@@ -112,12 +112,21 @@ test('an entry is corrected and deleted by who wrote it and by an administrator;
   assert.deepEqual(w.writes, []);
   w.at('2027-01-06T09:00:00Z');
   const e = await J.edit_entry(w.repo, EDITOR, 'a', 'e1', 'Better\r\n');
-  assert.deepEqual(e, entry('e1', { text: 'Better', edited_at: '2027-01-06T09:00:00Z' }), 'still of its author and moment');
+  assert.deepEqual(e, entry('e1', { text: 'Better', edited_at: '2027-01-06T09:00:00Z', edited_by: '2', edited_by_name: 'JPM' }), 'still of its author and moment');
   assert.deepEqual(read(w.storage, 'a').entries[0], e);
-  assert.equal((await J.edit_entry(w.repo, ADMIN, 'a', 'e1', 'By another')).by, '2');
+  w.at('2027-01-06T10:00:00Z');
+  const by = entry('e1', { text: 'By another', edited_at: '2027-01-06T10:00:00Z', edited_by: '1', edited_by_name: 'CSA' });
+  assert.deepEqual([await J.edit_entry(w.repo, ADMIN, 'a', 'e1', 'By another'), read(w.storage, 'a').entries[0]], [by, by], 'of its author, and corrected by the administrator');
   const n = w.writes.length;
   await J.edit_entry(w.repo, ADMIN, 'a', 'e3', 'Text e3');
-  assert.equal(w.writes.length, n, 'the same text: nothing to write');
+  await J.edit_entry(w.repo, EDITOR, 'a', 'e1', 'By another');
+  assert.equal(w.writes.length, n, 'the same text: nothing to write, and who corrected it stays');
+  assert.deepEqual(read(w.storage, 'a').entries[0], by);
+  // an administrator who did not say who they are, or who is gone: nobody, and not who corrected it before
+  for (const [person, text] of [[null, 'Nobody'], ['99', 'Gone']]) {
+    await J.edit_entry(w.repo, { person, role: 'admin' }, 'a', 'e1', text);
+    assert.deepEqual(read(w.storage, 'a').entries[0], Object.assign({}, by, { text, edited_by: null, edited_by_name: '' }));
+  }
   await J.delete_entry(w.repo, EDITOR, 'a', 'e1');
   for (const id of ['e2', 'e3']) await J.delete_entry(w.repo, ADMIN, 'a', id);
   assert.deepEqual(read(w.storage, 'a'), { entries: [], changes: [line('title', 'x', 'y')] }, 'what was noted stays');
