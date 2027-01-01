@@ -645,6 +645,8 @@
     try {
       was = await this._repo(from)._readJournal(id);
       waiting = this._repo(from).unnoted.has(id) && this._repo(from).unnoted.get(id).lines.length > 0;
+      // the old file is removed too: never one the disk only gives because it ignores capitals
+      if (was.there) this._repo(from)._journalWay(id);
       at = to;
       if (was.there || waiting) this._repo(to)._journalWay(id);
       await this._repo(to)._readJournal(id);

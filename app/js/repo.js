@@ -221,6 +221,20 @@
     return known.text !== null && f.text === known.text;
   }
 
+  // The names of `files` that have capitals, by the name a disk that ignores them knows them by (STO-0042).
+  function twinsOf(files) {
+    var twins = new Map();
+    files.forEach(function (f, p) { if (p !== p.toLowerCase()) twins.set(p.toLowerCase(), p); });
+    return twins;
+  }
+  function refuseTwin(twins, path) {
+    var twin = twins.get(path.toLowerCase());
+    if (twin && twin !== path) {
+      throw RepoError('blocked', path + ' can\'t be saved: ' + twin + ' is the same file written with other capitals, and a disk that ignores capitals ' +
+        'would write over it. Rename it first.', { paths: [twin] });
+    }
+  }
+
   // A folder that had files and now has none at all is gone, not emptied (STO-0037).
   // @relation(STO-0037, scope=function)
   Repo.prototype._notEmptied = function (scan) {
@@ -338,6 +352,14 @@
   };
   Repo.prototype._save = async function (changes, opts, base) {
     var self = this, force = !!(opts && opts.force);
+    // a journal is written with what it holds, by what knows its task: as a file of a save it would be written over
+    // unread, or removed whatever it holds
+    // @relation(TSK-0023, scope=line)
+    (changes || []).forEach(function (c) {
+      if (c.kind !== 'journal') return;
+      var path = IO.pathOf('journal', c.id);
+      throw RepoError('blocked', path + ' is the journal of a task, which is not saved as a file, so nothing was saved.', { paths: [path] });
+    });
     if (base !== this.model) throw RepoError('stale', 'The data folder was read again or another change was saved while this one was being made, so nothing was written. Try again.');
     if (this.readOnly) throw RepoError('read-only', 'The folder is open for reading only.');
     if (!changes || !changes.length) return this.model;
@@ -358,16 +380,11 @@
     // @relation(STO-0042, scope=line)
     // nor to a name another file has in other capitals (People.toml): a disk that ignores capitals would give that
     // file for this name, and "overwrite" would write over what was never read
-    var twins = new Map();
-    this.files.forEach(function (f, p) { if (p !== p.toLowerCase()) twins.set(p.toLowerCase(), p); });
+    var twins = twinsOf(this.files);
     changes.forEach(function (c) {
       var path = IO.pathOf(c.kind, c.id), wrong = folderProblem(self.folderProblems, path);
       if (wrong) throw RepoError('blocked', path + ' can\'t be saved: ' + wrong.file + ' ' + wrong.message + '.', { paths: [wrong.file] });
-      var twin = twins.get(path.toLowerCase());
-      if (twin && twin !== path) {
-        throw RepoError('blocked', path + ' can\'t be saved: ' + twin + ' is the same file written with other capitals, and a disk that ignores capitals ' +
-          'would write over it. Rename it first.', { paths: [twin] });
-      }
+      refuseTwin(twins, path);
     });
     // everything is checked before the first write: the paths, the texts, blocked files and conflicts
     var plan = changes.map(function (c) {
@@ -408,6 +425,8 @@
   // @relation(STO-0020, scope=function)
   Repo.prototype._write = async function (plan, force, seen) {
     var conflicts = [], removed = [], created = false, unknown = [], why = '', whole = [];
+    var said = new Map(); // the reasons without lines, which this save ends if it writes something (TSK-0018)
+    this.unnoted.forEach(function (x, id) { if (!x.lines.length) said.set(id, x); });
     for (var i = 0; i < plan.length; i++) {
       var known = this.files.get(plan[i].path), now;
       try { now = await this.storage.read(plan[i].path, IO.MAX_FILE); } catch (e) {
@@ -492,13 +511,13 @@
       var done = plan.slice(0, written.length), cut = plan[written.length], held = cut.note ? await this._holds(cut) : false;
       if (held) done.push(Object.assign({}, cut, { now: IO.parseFile(cut.path, cut.text).data }));
       else if (held === null) this.unsure.set(cut.id, cut);
-      await this._note(done);
+      await this._note(done, said);
       this._rebuild();
       var failed = plan[written.length].path;
       throw RepoError(written.length ? 'partial' : 'write', (written.length ? written.join(', ') + ' saved, but ' : '') + failed +
         ' could not be ' + (plan[written.length].remove ? 'removed' : 'saved') + ': ' + (e && e.message ? e.message : String(e)), { paths: written, failed: failed, cause: e });
     }
-    await this._note(plan);
+    await this._note(plan, said);
     return this._rebuild();
   };
 
@@ -508,12 +527,17 @@
   // that task, which would else note the same change again.
   // @relation(TSK-0017, scope=function)
   Repo.prototype._settle = function (id, text) {
-    var x = this.unsure.get(id), had = this.unnoted.get(id), lines = [];
+    var x = this.unsure.get(id), had = this.unnoted.get(id), lines = [], why = '';
     if (!x) return;
     this.unsure.delete(id);
     if (text !== x.text) return;
-    try { lines = x.note(x.was, IO.parseFile(x.path, x.text).data) || []; } catch (e) { /* as if it had not changed */ }
-    if (lines.length) this.unnoted.set(id, { lines: (had ? had.lines : []).concat(lines), why: had ? had.why : '', tried: had ? had.lines.length : 0 });
+    try { lines = x.note(x.was, IO.parseFile(x.path, x.text).data) || []; } catch (e) { why = reasonOf(e); }
+    if (!lines.length && !why) return;
+    var waiting = had ? had.lines : [];
+    // that a change could not be told, now or before, stays to be said once the lines are written; with lines that
+    // wait, `why` is the reason they were not written
+    var untold = why || (had ? had.untold || (waiting.length ? '' : had.why) : '');
+    this.unnoted.set(id, Object.assign({ lines: waiting.concat(lines), why: waiting.length ? had.why : untold || '', tried: waiting.length }, untold ? { untold: untold } : {}));
   };
 
   // Does the folder hold the file of `x` as it was to be written? Null when it can't be read: it is not taken for written.
@@ -530,10 +554,10 @@
   // that task is there: one deleted or moved elsewhere gets no journal again (Gate D); the next reading drops its lines,
   // or finds the file, which was only late.
   // @relation(TSK-0018, scope=function)
-  Repo.prototype._note = async function (written) {
+  Repo.prototype._note = async function (written, said) {
     var self = this;
     // a reason without lines was said since; a reading of the folder (nothing written) leaves it for the page to say
-    if (written.length) this.unnoted.forEach(function (x, id) { if (!x.lines.length) self.unnoted.delete(id); });
+    if (written.length && said) said.forEach(function (x, id) { if (self.unnoted.get(id) === x) self.unnoted.delete(id); });
     written.forEach(function (x) {
       if (!x.note) return;
       var had = self.unnoted.get(x.id), waiting = had ? had.lines : [], lines = [], why = '';
@@ -597,6 +621,7 @@
   Repo.prototype._journalWay = function (id) {
     var path = IO.pathOf('journal', id), wrong = folderProblem(this.folderProblems, path);
     if (wrong) throw RepoError('blocked', path + ' can\'t be saved: ' + wrong.file + ' ' + wrong.message + '.', { paths: [wrong.file] });
+    refuseTwin(twinsOf(this.files), path); // @relation(STO-0042, scope=line)
   };
 
   // Reads the journal of the task `id`, gives it to `fn` and writes what that returns (null: nothing to write). Under
@@ -622,8 +647,8 @@
     return true;
   };
 
-  // What a person writes in the journal of a task; also written with what waits for it. Throws a RepoError when it can't
-  // be written: here nothing else was saved.
+  // What a person writes in the journal of a task. Throws a RepoError when it can't be written: here nothing else was
+  // saved. The lines that wait for the task are not written by it: the next save or reading of the folder does that.
   // @relation(TSK-0016, scope=function)
   Repo.prototype.changeJournal = function (id, fn) { return this._serial(this._changeJournalOf.bind(this, id, fn)); };
   Repo.prototype._changeJournalOf = async function (id, fn) {
@@ -643,16 +668,22 @@
   };
 
   // Removes the journal of a task that was deleted, whatever it holds, with the lines that wait for it. False when there
-  // was none.
+  // was none. The folder is asked for the task: one deleted here may be back, brought by a synchronisation.
   // @relation(TSK-0012, scope=function)
+  // @relation(TSK-0023, scope=function)
   Repo.prototype.removeJournal = function (id) { return this._serial(this._removeJournal.bind(this, id)); };
   Repo.prototype._removeJournal = async function (id) {
-    var self = this, path = IO.pathOf('journal', id);
+    var self = this, path = IO.pathOf('journal', id), here = path + ' is the journal of a task that is here, so it was not removed.';
     if (this.readOnly) throw RepoError('read-only', 'The folder is open for reading only.');
-    if (this.model.folderOf.task.has(id)) throw RepoError('folder', path + ' is the journal of a task that is here, so it was not removed.', { paths: [] });
+    if (this.model.folderOf.task.has(id)) throw RepoError('folder', here, { paths: [] });
     return this._locked(async function () {
+      var task, there;
+      try { task = await self.storage.read(IO.pathOf('task', id), 0); } catch (e) {
+        throw RepoError('write', IO.pathOf('task', id) + ' could not be read to check it, so its journal was not removed: ' + reasonOf(e), { paths: [], failed: path, cause: e });
+      }
+      if (task) throw RepoError('folder', here, { paths: [] });
+      refuseTwin(twinsOf(self.files), path); // @relation(STO-0042, scope=line)
       self.unnoted.delete(id);
-      var there;
       try {
         there = !!(await self.storage.read(path, 0));
         if (there) await self.storage.remove(path);
