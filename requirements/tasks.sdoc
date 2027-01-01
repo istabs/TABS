@@ -705,3 +705,13 @@ the folder, and the person shall be asked before it is lost, also by closing the
 showing another task in it. A correction of an entry that was changed elsewhere meanwhile shall be
 refused, keeping what was typed and showing what the entry now says.
 <<<
+
+[REQUIREMENT]
+UID: TSK-0023
+TITLE: A journal is no file of a save
+STATEMENT: >>>
+The journal of a task shall be written only by adding to what its file holds: a save that names a
+journal among its files shall be refused and write nothing, overwriting included. A journal shall
+be removed with its deleted task only while the file of that task is not in the folder; when that
+can't be asked, it shall be kept.
+<<<

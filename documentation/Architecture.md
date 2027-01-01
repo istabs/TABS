@@ -55,6 +55,7 @@ A static page: HTML, CSS and classic scripts in the namespace `TABS`, no build s
 | `ui/folders.js` (M6) | its IndexedDB code is now `idb.js`, shared with the alerts |
 | `main.js`, `ui/folders.js`, `ui/who.js`, `ui/errors.js`, `storage.js`, `tools/gen-example.js` (M9) | restricted folders: attach, detach, reopen and their states; `canEdit`; the question of a move; `demoStorage` takes a name; the example has a restricted folder |
 | `repo.js`, `toml-io.js` (M11) | the journals of the tasks: `note` in a change of `save`, `journal`, `changeJournal`, `removeJournal`, `unnoted`; the kind `journal` and the role of that name |
+| `repo.js`, `workspace.js` (the review of the journals in ContractMgr2, its Gate A) | a save refuses the kind `journal` (TSK-0023); `removeJournal` asks the folder for the task; the rule of capitals (STO-0042) holds for journals, also for the one a move takes away; a reason kept is not lost when a lost write is settled |
 | `repo.js` (M6) | `saveCalendar`; `_locked`, the wait for the other tabs, taken out of `save` |
 | `model.js` (M9) | `build(files, folders)`: the files of several folders. Beside the records: `folderOf` (which folder each task and list is of), `listsOf`, `twins`; `place`, `folderOf` and `pathOf` name a file of the model. With one folder nothing is different |
 | `sw.js` (M6) | loads the rules of the alerts, and answers `periodicsync` and `notificationclick` |
